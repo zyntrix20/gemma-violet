@@ -1,0 +1,1532 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>OrbitOS Watch</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#07080b">
+<meta name="description" content="Симулятор RTOS для умных часов: планировщик, IPC, драйверы и UI прямо в браузере">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Раскладка: часы-«устройство» сверху (на десктопе — слева, sticky), под ними отладочная панель как стенд разработчика. */
+:root{
+  --bg:#07080b; --panel:#0d0f15; --panel2:#131623; --line:#1f2433; --fg:#e7e9f0; --muted:#8b93a7; --dim:#565e73;
+  --accent:#ffb547; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171;
+  --fd:"Chakra Petch","Rajdhani","Segoe UI",system-ui,sans-serif;
+  --fm:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--fg)}
+body{font:14px/1.45 var(--fd);overflow-x:hidden;-webkit-tap-highlight-color:transparent;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 24px}
+button{font:inherit;color:inherit;touch-action:manipulation}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- верхняя строка статуса ---------- */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);display:flex;align-items:center;gap:10px;padding-block:10px;border-bottom:1px solid var(--line)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
+.brand{font-weight:700;letter-spacing:.04em;white-space:nowrap}
+.brand small{color:var(--muted);font-weight:500;letter-spacing:.08em;margin-left:4px;font-size:11px}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;min-width:0;flex:1}
+.chips::-webkit-scrollbar{display:none}
+.chip{font:12px var(--fm);font-variant-numeric:tabular-nums;white-space:nowrap;padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--muted)}
+.chip b{color:var(--fg);font-weight:600}
+.chip.mode-ACTIVE b{color:var(--ok)} .chip.mode-LIGHT b{color:var(--warn)} .chip.mode-DEEP b{color:#818cf8}
+#install{display:none;border:1px solid var(--accent);background:transparent;color:var(--accent);border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer}
+
+/* ---------- основная сетка ---------- */
+.app{display:grid;grid-template-columns:1fr;gap:16px;max-width:1240px;margin:0 auto;padding-top:14px}
+@media (min-width:920px){.app{grid-template-columns:minmax(380px,460px) 1fr;align-items:start}.device{position:sticky;top:70px}}
+.device{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:0}
+
+/* ---------- корпус часов ---------- */
+.watch{--s:min(80vw,46vh,400px);position:relative;width:calc(var(--s) + 34px);height:calc(var(--s) + 34px);margin:26px 0 30px}
+.strap{position:absolute;left:50%;transform:translateX(-50%);width:58%;height:30px;background:linear-gradient(#15171f,#0c0d12);border:1px solid #1b1e29}
+.strap.t{top:-22px;border-radius:14px 14px 4px 4px}.strap.b{bottom:-22px;border-radius:4px 4px 14px 14px}
+.bezel{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 210deg,#3a3f4d,#1a1d26 25%,#4a4f5e 45%,#15171e 70%,#3a3f4d);padding:7px;box-shadow:0 18px 50px rgba(0,0,0,.7),inset 0 0 0 1px rgba(255,255,255,.06)}
+.bezel-in{width:100%;height:100%;border-radius:50%;background:#000;padding:10px;box-shadow:inset 0 0 0 2px #050507}
+#screen{display:block;width:100%;height:100%;border-radius:50%;background:#000;touch-action:none;cursor:pointer;transition:filter .35s}
+.crown{position:absolute;right:-13px;top:50%;transform:translateY(-50%);width:20px;height:64px;border-radius:6px;border:1px solid #2a2e3b;
+  background:repeating-linear-gradient(#3b404e 0 2px,#22252f 2px 4px);cursor:pointer;touch-action:none;padding:0}
+.crown:active{right:-10px}
+.hint{font-size:12px;color:var(--muted);text-align:center;max-width:420px}
+.hint kbd{font:11px var(--fm);border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--fg)}
+.running{font:12px var(--fm);color:var(--muted);text-align:center;min-height:18px;font-variant-numeric:tabular-nums}
+.running b{font-weight:600}
+
+/* ---------- отладочная панель ---------- */
+.debug{background:var(--panel);border:1px solid var(--line);border-radius:12px;min-width:0;overflow:hidden}
+.tabs{display:flex;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:1;background:none;border:0;padding:11px 10px;color:var(--muted);font-weight:600;font-size:13px;letter-spacing:.03em;white-space:nowrap;cursor:pointer;border-bottom:2px solid transparent}
+.tab[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+.pane{padding:14px;display:flex;flex-direction:column;gap:14px}
+.sec h3{margin:0 0 8px;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 11px;font-size:13px;cursor:pointer;color:var(--fg)}
+.btn:hover{border-color:#2d3447}
+.btn.on{border-color:var(--accent);color:var(--accent)}
+.btn.sm{padding:3px 8px;font-size:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:var(--panel2);border:0;border-right:1px solid var(--line);padding:6px 10px;font-size:12.5px;cursor:pointer;color:var(--muted)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:#221c10;color:var(--accent)}
+.mono{font-family:var(--fm);font-variant-numeric:tabular-nums}
+.tlwrap{background:#090a0f;border:1px solid var(--line);border-radius:8px;padding:6px}
+#tl{display:block;width:100%;height:190px}
+.legend{font-size:12px;color:var(--muted)}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font:12.5px var(--fm);font-variant-numeric:tabular-nums}
+th{text-align:left;color:var(--dim);font-weight:400;padding:4px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:5px 6px;border-bottom:1px solid #161a25;white-space:nowrap}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.st{font-size:11px;padding:1px 6px;border-radius:4px;font-weight:600}
+.st-RUNNING{background:#14301f;color:var(--ok)} .st-READY{background:#2a2410;color:var(--warn)}
+.st-BLOCKED{background:#1b1d2e;color:#a5b4fc} .st-SUSPENDED{background:#2c1515;color:var(--bad)}
+.bar{height:6px;background:#1a1e2b;border-radius:3px;overflow:hidden;min-width:50px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.card .name{font:600 13px var(--fm);display:flex;justify-content:space-between;gap:8px}
+.card .meta{font:11.5px var(--fm);color:var(--muted)}
+.items{display:flex;gap:4px;flex-wrap:wrap;min-height:22px}
+.item{font:11px var(--fm);background:#1d2232;border:1px solid #283048;border-radius:4px;padding:1px 6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty{font:11px var(--fm);color:var(--dim)}
+.leds{display:flex;gap:6px;flex-wrap:wrap}
+.led{font:10.5px var(--fm);display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--muted);min-width:42px}
+.led i{width:14px;height:14px;border-radius:50%;background:#1b1f2c;border:1px solid #2a3044}
+.led.on i{background:var(--accent);box-shadow:0 0 10px var(--accent);border-color:var(--accent)}
+.waiter{color:#a5b4fc}
+#log{height:340px;overflow:auto;background:#090a0f;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:11.5px/1.55 var(--fm)}
+.ln{white-space:pre-wrap;word-break:break-word}
+.ln .t{color:var(--dim);margin-right:6px}
+.ln .who{margin-right:6px;font-weight:600}
+.k-warn{color:var(--bad)} .k-pi{color:#f0abfc} .k-pwr{color:#93c5fd} .k-mem{color:#86efac} .k-cs{color:var(--dim)} .k-isr{color:#fcd34d}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.memb{display:flex;height:16px;border-radius:5px;overflow:hidden;background:#1a1e2b}
+.memb i{display:block;height:100%}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font:12.5px var(--fm);font-variant-numeric:tabular-nums}
+.kv span:nth-child(odd){color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+label.ctl{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted);min-width:0;flex:1 1 200px}
+.note{font-size:12px;color:var(--muted);margin:0}
+@media (prefers-reduced-motion:reduce){#screen{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">OrbitOS<small>RTOS SIM</small></div>
+  <div class="chips" id="chips"></div>
+  <button id="install" type="button">Установить</button>
+</header>
+
+<div class="app">
+  <section class="device" aria-label="Эмулятор часов">
+    <div class="watch">
+      <div class="strap t"></div><div class="strap b"></div>
+      <div class="bezel"><div class="bezel-in"><canvas id="screen" width="454" height="454" aria-label="Экран часов 454×454"></canvas></div></div>
+      <button class="crown" id="crown" type="button" aria-label="Кнопка часов: нажатие — домой/меню, удержание — сон"></button>
+    </div>
+    <div class="running" id="running"></div>
+    <p class="hint">Свайп ← меню · → сменить циферблат · ↓ уведомления · долгий тап — циферблат · кнопка справа: тап — домой, удержание — сон.<br>Клавиатура: <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> свайпы, <kbd>Enter</kbd> кнопка, <kbd>S</kbd> сон.</p>
+  </section>
+
+  <section class="debug" aria-label="Отладочная панель">
+    <nav class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="sched" aria-selected="true">Планировщик</button>
+      <button class="tab" role="tab" data-tab="ipc" aria-selected="false">IPC</button>
+      <button class="tab" role="tab" data-tab="log" aria-selected="false">Syscalls</button>
+      <button class="tab" role="tab" data-tab="res" aria-selected="false">Ресурсы</button>
+      <button class="tab" role="tab" data-tab="ctl" aria-selected="false">Пульт</button>
+    </nav>
+
+    <div class="pane" data-pane="sched">
+      <div class="sec">
+        <h3><span>Timeline · <span id="tlwin">250</span> тиков (1 тик = 1 мс)</span>
+          <span class="row"><span class="seg" id="winSeg"><button data-w="100">100</button><button data-w="250" class="on">250</button><button data-w="1000">1000</button></span>
+          <button class="btn sm" id="freeze">Пауза</button></span></h3>
+        <div class="tlwrap"><canvas id="tl"></canvas></div>
+        <p class="legend">Каждая строка — задача; закрашено = задача владела CPU в этот тик. Жёлтые риски сверху — прерывания (IRQ). Сбавьте скорость во вкладке «Пульт», чтобы разглядеть вытеснение.</p>
+      </div>
+      <div class="sec">
+        <h3><span>Задачи (TCB)</span><span class="mono" id="cssum"></span></h3>
+        <div class="tw"><table><thead><tr><th>Задача</th><th>Prio</th><th>Состояние</th><th>CPU</th><th>Стек HWM</th><th>Ждёт</th><th>PC / PSP</th></tr></thead><tbody id="tasks"></tbody></table></div>
+      </div>
+    </div>
+
+    <div class="pane" data-pane="ipc" hidden>
+      <div class="sec"><h3>Event flags · sysEvents</h3><div class="leds" id="leds"></div><div class="meta mono" id="flagw" style="font-size:12px;color:var(--muted);margin-top:8px"></div></div>
+      <div class="sec"><h3>Очереди сообщений</h3><div class="grid2" id="queues"></div></div>
+      <div class="sec"><h3>Мьютексы (с наследованием приоритета)</h3><div class="grid2" id="mutexes"></div></div>
+      <div class="sec"><h3>Семафоры</h3><div class="grid2" id="sems"></div></div>
+    </div>
+
+    <div class="pane" data-pane="log" hidden>
+      <div class="sec">
+        <h3><span>Лог системных вызовов</span><span class="row"><button class="btn sm" id="logPause">Пауза</button><button class="btn sm" id="logClear">Очистить</button></span></h3>
+        <div class="filters" id="kinds"></div>
+        <div class="row" style="margin-top:8px"><select id="logTask" class="btn sm" aria-label="Фильтр по задаче"><option value="">все задачи</option></select></div>
+      </div>
+      <div id="log" role="log"></div>
+    </div>
+
+    <div class="pane" data-pane="res" hidden>
+      <div class="sec"><h3><span>RAM · 256 КБ SRAM</span><span class="mono" id="ramsum"></span></h3><div class="memb" id="ramb"></div><div class="legend" id="raml" style="margin-top:6px"></div></div>
+      <div class="sec"><h3><span>Flash · 2 МБ</span><span class="mono" id="flsum"></span></h3><div class="memb" id="flb"></div><div class="legend" id="fll" style="margin-top:6px"></div></div>
+      <div class="sec"><h3>Куча (heap_4)</h3><div class="items" id="heap"></div></div>
+      <div class="sec"><h3>Питание и производительность</h3><div class="kv" id="perf"></div></div>
+    </div>
+
+    <div class="pane" data-pane="ctl" hidden>
+      <div class="sec"><h3>Скорость симуляции (виртуальных мс за 1 реальную)</h3>
+        <div class="seg" id="speedSeg"><button data-s="0.02">0.02×</button><button data-s="0.1">0.1×</button><button data-s="0.25">0.25×</button><button data-s="1" class="on">1×</button><button data-s="4">4×</button></div>
+        <p class="note" style="margin-top:6px">На 0.02× один тик длится 50 мс реального времени — в timeline видно каждое переключение контекста. Секундомер и шагомер живут по виртуальному времени и тоже замедлятся.</p></div>
+      <div class="sec"><h3>Акселерометр (эмуляция)</h3>
+        <div class="row"><span class="seg" id="actSeg"><button data-a="still">Покой</button><button data-a="walk" class="on">Ходьба</button><button data-a="run">Бег</button></span>
+        <button class="btn" id="phoneSens">Датчики телефона</button></div>
+        <div class="row" style="margin-top:8px"><label class="ctl">Наклон запястья: <span class="mono" id="tiltv">10°</span><input id="tilt" type="range" min="0" max="90" value="10"></label>
+        <button class="btn" id="raise">Поднять запястье</button></div></div>
+      <div class="sec"><h3>События</h3>
+        <div class="row"><button class="btn" id="injNotif">Прислать уведомление (BLE)</button><button class="btn" id="burst">BLE burst: нагрузить CPU</button>
+        <button class="btn" id="sleepBtn">Уснуть</button><button class="btn" id="rebootBtn">Перезагрузить ОС</button></div></div>
+      <div class="sec"><h3>Батарея</h3>
+        <div class="row"><span class="seg" id="drainSeg"><button data-d="1">разряд 1×</button><button data-d="30" class="on">30×</button><button data-d="300">300×</button></span>
+        <button class="btn" id="charge">Зарядка: выкл</button></div></div>
+      <div class="sec"><h3>Лог переключений контекста</h3>
+        <div class="row"><button class="btn" id="csLog">Писать ctx_switch в лог: выкл</button></div></div>
+    </div>
+  </section>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   OrbitOS — симулятор RTOS умных часов.
+   Модули: 0 утилиты · 1 KERNEL · 2 DRIVERS · 3 SYSTEM (задачи ОС) · 4 UI · 5 APPS (экраны)
+           6 DEBUG (панель) · 7 MAIN LOOP (аппаратный «такт»)
+   ===================================================================== */
+
+/* ============================ 0. УТИЛИТЫ ============================ */
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const pad = (n, l = 2) => String(n).padStart(l, '0');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const hex = n => '0x' + (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
+const fmtNum = n => Math.round(n).toLocaleString('ru-RU');
+function fmt(m) { // короткое представление сообщения для лога/IPC-панели
+  if (m == null) return 'null';
+  if (typeof m !== 'object') return String(m);
+  let s = m.type || '';
+  if (m.v !== undefined) s += '=' + m.v;
+  if (m.dir) s += ':' + m.dir;
+  if (m.app) s += ':' + m.app;
+  return s || JSON.stringify(m).slice(0, 24);
+}
+const DAYS = ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'];
+const MONTHS = ['ЯНВ', 'ФЕВ', 'МАР', 'АПР', 'МАЯ', 'ИЮН', 'ИЮЛ', 'АВГ', 'СЕН', 'ОКТ', 'НОЯ', 'ДЕК'];
+
+/* ============================ 1. KERNEL ============================
+   Как эмулируется RTOS в однопоточном JS:
+   • Задача = генератор (function*). Каждый `yield` — это системный вызов (SVC):
+     задача отдаёт ядру объект-запрос {op:'delay'|'qrecv'|...}, ядро решает, что дальше.
+   • «Контекст» задачи = состояние её генератора + поля TCB (PC, PSP, оставшаяся работа).
+     Контекст-свитч = ядро просто начинает продвигать другой генератор. Ничего не копируется —
+     JS-генератор и есть сохранённый стек.
+   • sys.work(n) — «вычисления» длиной n тиков. Работа может быть прервана на любом тике
+     (вытеснение), остаток хранится в TCB.work и доедается после возврата задачи.
+   • Системный тик = 1 виртуальная мс. На каждом тике: SysTick (таймауты) → планировщик
+     (выбор READY-задачи с макс. приоритетом, round-robin внутри приоритета) → 1 тик работы.
+   • Прерывания (IRQ) приходят из реальных событий браузера (касание, кадр экрана) и
+     используют только ISR-безопасные функции (*FromISR). Переключение после них — на
+     следующем тике (аналог PendSV).
+   ==================================================================== */
+const ST = { READY: 'READY', RUNNING: 'RUNNING', BLOCKED: 'BLOCKED', SUSP: 'SUSPENDED' };
+const SLICE = 4;          // квант round-robin для задач одного приоритета, тиков
+const TRACE_LEN = 4096;   // глубина истории timeline, тиков
+const FOREVER = Infinity;
+
+// API системных вызовов: задачи делают `yield sys.xxx(...)`
+const sys = {
+  work: n => ({ op: 'work', n }),                                    // занять CPU на n тиков
+  delay: ms => ({ op: 'delay', ms }),                                // vTaskDelay
+  qSend: (q, msg) => ({ op: 'qsend', q, msg }),                      // xQueueSend (без ожидания)
+  qRecv: (q, timeout = FOREVER) => ({ op: 'qrecv', q, timeout }),    // xQueueReceive
+  semTake: (s, timeout = FOREVER) => ({ op: 'semtake', s, timeout }),
+  semGive: s => ({ op: 'semgive', s }),
+  lock: (m, timeout = FOREVER) => ({ op: 'lock', m, timeout }),      // мьютекс с наследованием приоритета
+  unlock: m => ({ op: 'unlock', m }),
+  waitFlags: (g, mask, o = {}) => ({ op: 'wait', g, mask, all: !!o.all, clear: o.clear !== false, timeout: o.timeout ?? FOREVER }),
+  setFlags: (g, bits) => ({ op: 'setflags', g, bits }),
+  clearFlags: (g, bits) => ({ op: 'clrflags', g, bits }),
+  yield: () => ({ op: 'yield' }),
+  malloc: (bytes, tag) => ({ op: 'malloc', bytes, tag }),
+  free: id => ({ op: 'free', id }),
+  log: text => ({ op: 'log', text }),
+  call: (fn, name) => ({ op: 'call', fn, name }),                    // вызов драйвера в контексте задачи
+};
+
+class Task { // TCB — Task Control Block
+  constructor(id, name, prio, color, fn, stack, stackBase) {
+    Object.assign(this, { id, name, prio, base: prio, color, stack, stackBase });
+    this.state = ST.READY; this.work = 0; this.ret = undefined;
+    this.wakeAt = FOREVER; this.waitOn = null; this.wait = ''; this.op = '';
+    this.cpu = 0; this.cpuWin = 0; this.cpuPct = 0; this.runs = 0; this.slice = 0; this.lastRun = -1;
+    this.held = new Set();          // захваченные мьютексы (для наследования приоритета)
+    this.stackUse = stackBase; this.hwm = stackBase;
+    this.pc = 0x08004000 + id * 0x2400; this.psp = 0x20001000 + id * 0x800 + stack;
+    this.gen = fn(this);            // «стек» задачи — это генератор
+  }
+}
+
+class Kernel {
+  constructor() {
+    this.now = 0; this.tasks = []; this.cur = null;
+    this.cs = 0; this.csWin = 0; this.csRate = 0; this.irqs = 0; this.irqWin = 0; this.irqRate = 0;
+    this.piEvents = 0; this.cpuLoad = 0; this.statT = 0; this.isrPending = 0; this.inIsr = null;
+    this.trace = new Uint8Array(TRACE_LEN); this.isrTrace = new Uint8Array(TRACE_LEN);
+    this.log = []; this.logSeq = 0; this.logCS = false;
+    this.queues = []; this.sems = []; this.mutexes = []; this.groups = [];
+    this.heap = new Map(); this.heapSeq = 1; this.hooks = [];
+  }
+  /* ---- объекты ядра ---- */
+  spawn(name, prio, color, fn, stack = 1024, stackBase = 200) {
+    const t = new Task(this.tasks.length, name, prio, color, fn, stack, stackBase);
+    this.tasks.push(t); this.klog(null, `xTaskCreate("${name}", prio=${prio}, stack=${stack})`, 'sys');
+    return t;
+  }
+  queue(name, cap, itemSize = 16) { const q = { kind: 'queue', name, cap, itemSize, items: [], rx: [], sent: 0, recv: 0, dropped: 0, peak: 0 }; this.queues.push(q); return q; }
+  sem(name, count, max) { const s = { kind: 'sem', name, count, max, waiters: [], gives: 0, takes: 0 }; this.sems.push(s); return s; }
+  mutex(name) { const m = { kind: 'mutex', name, owner: null, waiters: [], locks: 0, contention: 0 }; this.mutexes.push(m); return m; }
+  group(name, names) { const g = { kind: 'flags', name, bits: 0, names, waiters: [] }; this.groups.push(g); return g; }
+
+  klog(t, text, kind = 'sys') {
+    const who = t ? t.name : (this.inIsr ? 'ISR:' + this.inIsr : 'kernel');
+    const color = t ? t.color : (this.inIsr ? '#fcd34d' : '#9ca3af');
+    this.log.push({ n: ++this.logSeq, t: this.now, who, color, text, kind });
+    if (this.log.length > 2400) this.log.splice(0, 800);
+  }
+
+  /* ---- один системный тик (1 мс виртуального времени) ---- */
+  tick() {
+    const now = ++this.now;
+    // SysTick ISR: будим задачи с истёкшим таймаутом/задержкой
+    for (const t of this.tasks) if (t.state === ST.BLOCKED && t.wakeAt <= now) this.timeoutTask(t);
+    for (const h of this.hooks) h(now);
+    if (this.cur && this.cur.state === ST.RUNNING) this.cur.slice++;
+    this.schedule();
+    // Выполняем текущую задачу ровно один тик. Системные вызовы «бесплатны» (выполняются
+    // мгновенно), время тратит только sys.work(). guard — защита от задачи без work().
+    let ran = 0;
+    for (let guard = 0; guard < 32; guard++) {
+      const t = this.cur; if (!t) break;
+      if (t.work > 0) {
+        t.work--; t.cpu++; t.cpuWin++; t.pc += 2 + ((now * 7 + t.id) % 6) * 2;
+        ran = t.id + 1; break;
+      }
+      this.step(t); this.schedule();
+    }
+    this.trace[now % TRACE_LEN] = ran;
+    this.isrTrace[now % TRACE_LEN] = this.isrPending; this.isrPending = 0;
+    if (now - this.statT >= 500) this.stats();
+  }
+
+  /* ---- планировщик: приоритетный, вытесняющий, round-robin внутри приоритета ---- */
+  schedule() {
+    let best = null;
+    for (const t of this.tasks)
+      if (t.state === ST.READY && (!best || t.prio > best.prio || (t.prio === best.prio && t.lastRun < best.lastRun))) best = t;
+    const c = this.cur;
+    if (c && c.state === ST.RUNNING) {
+      if (!best) return;
+      if (best.prio > c.prio) this.switchTo(best, 'preempt');
+      else if (best.prio === c.prio && c.slice >= SLICE) this.switchTo(best, 'slice');
+      return;
+    }
+    if (best) this.switchTo(best, c ? (c.state === ST.BLOCKED ? 'block' : 'exit') : 'start'); else this.cur = null;
+  }
+  // Контекст-свитч: «сохранить регистры» старой задачи и «восстановить» новой.
+  // В JS это смена активного TCB — генератор старой задачи замирает на своём yield.
+  switchTo(n, why) {
+    const p = this.cur;
+    if (p) { if (p.state === ST.RUNNING) p.state = ST.READY; p.lastRun = this.now; p.psp = 0x20001000 + p.id * 0x800 + p.stack - p.stackUse; }
+    n.state = ST.RUNNING; n.slice = 0; n.runs++; this.cur = n;
+    if (p && p !== n) {
+      this.cs++; this.csWin++;
+      if (this.logCS) this.klog(null, `ctx_switch ${p.name} → ${n.name} (${why}) PSP=${hex(n.psp)}`, 'cs');
+    }
+  }
+  // Продвинуть генератор задачи до следующего системного вызова
+  step(t) {
+    let r;
+    try { r = t.gen.next(t.ret); }
+    catch (e) { this.klog(t, `HardFault: ${e.message}`, 'warn'); console.error(e); t.state = ST.SUSP; return; }
+    t.ret = undefined;
+    if (r.done) { t.state = ST.SUSP; this.klog(t, 'task exited', 'sys'); return; }
+    t.stackUse = t.stackBase + ((this.now * 13 + t.id * 31) % 40) * 4;  // имитация глубины стека
+    if (t.stackUse > t.hwm) t.hwm = t.stackUse;
+    this.dispatch(t, r.value);
+  }
+  // Обработчик SVC: выполняет системный вызов задачи t
+  dispatch(t, c) {
+    switch (c.op) {
+      case 'work': t.work = Math.max(1, c.n | 0); return;
+      case 'delay': this.klog(t, `vTaskDelay(${c.ms})`); this.block(t, null, `delay ${c.ms}мс`, c.ms, 'delay'); return;
+      case 'qsend': t.ret = this.qPut(c.q, c.msg, t); return;
+      case 'qrecv': {
+        const q = c.q;
+        if (q.items.length) { t.ret = q.items.shift(); q.recv++; this.klog(t, `xQueueReceive(${q.name}) → ${fmt(t.ret)}`, 'ipc'); return; }
+        if (c.timeout === 0) { t.ret = null; return; }
+        q.rx.push(t); this.klog(t, `xQueueReceive(${q.name}) → BLOCKED`, 'ipc');
+        this.block(t, q, `queue ${q.name}`, c.timeout, 'qrecv'); return;
+      }
+      case 'semtake': {
+        const s = c.s;
+        if (s.count > 0) { s.count--; s.takes++; t.ret = true; this.klog(t, `xSemaphoreTake(${s.name}) ok`, 'ipc'); return; }
+        if (c.timeout === 0) { t.ret = false; return; }
+        s.waiters.push(t); this.klog(t, `xSemaphoreTake(${s.name}) → BLOCKED`, 'ipc');
+        this.block(t, s, `sem ${s.name}`, c.timeout, 'sem'); return;
+      }
+      case 'semgive': this.semGive(c.s, t); t.ret = true; return;
+      case 'lock': {
+        const m = c.m;
+        if (!m.owner) { m.owner = t; t.held.add(m); m.locks++; t.ret = true; this.klog(t, `mutex_lock(${m.name}) ok`, 'ipc'); return; }
+        if (m.owner === t) { t.ret = true; return; }
+        m.contention++; m.waiters.push(t);
+        this.klog(t, `mutex_lock(${m.name}) → BLOCKED, владелец ${m.owner.name}`, 'ipc');
+        this.block(t, m, `mutex ${m.name}`, c.timeout, 'mutex');
+        this.inherit(m); return;
+      }
+      case 'unlock': this.unlock(c.m, t); t.ret = true; return;
+      case 'wait': {
+        const g = c.g, hit = g.bits & c.mask, ok = c.all ? hit === c.mask : hit !== 0;
+        if (ok) { if (c.clear) g.bits &= ~c.mask; t.ret = hit; return; }
+        if (c.timeout === 0) { t.ret = 0; return; }
+        g.waiters.push({ t, mask: c.mask, all: c.all, clear: c.clear });
+        this.block(t, g, `flags ${this.maskNames(g, c.mask)}`, c.timeout, 'flags'); return;
+      }
+      case 'setflags': this.setFlags(c.g, c.bits, t); return;
+      case 'clrflags': c.g.bits &= ~c.bits; this.klog(t, `xEventGroupClearBits(${this.maskNames(c.g, c.bits)})`, 'ipc'); return;
+      case 'yield': t.slice = SLICE; return;
+      case 'malloc': {
+        const id = this.heapSeq++; this.heap.set(id, { id, bytes: c.bytes, tag: c.tag, owner: t.name });
+        t.ret = id; this.klog(t, `pvPortMalloc(${c.bytes}) → #${id} [${c.tag}]`, 'mem'); return;
+      }
+      case 'free': if (this.heap.delete(c.id)) this.klog(t, `vPortFree(#${c.id})`, 'mem'); return;
+      case 'log': this.klog(t, c.text, 'app'); return;
+      case 'call': t.ret = c.fn(); if (c.name) this.klog(t, c.name, 'app'); return;
+    }
+  }
+  block(t, obj, desc, timeout, op) {
+    t.state = ST.BLOCKED; t.waitOn = obj; t.wait = desc; t.op = op;
+    t.wakeAt = timeout === FOREVER ? FOREVER : this.now + Math.max(1, timeout);
+  }
+  ready(t, ret) { t.state = ST.READY; t.ret = ret; t.wakeAt = FOREVER; t.waitOn = null; t.wait = ''; t.op = ''; }
+  timeoutTask(t) {
+    const o = t.waitOn, op = t.op;
+    if (o) {
+      if (o.kind === 'queue') o.rx = o.rx.filter(x => x !== t);
+      else if (o.kind === 'sem' || o.kind === 'mutex') o.waiters = o.waiters.filter(x => x !== t);
+      else if (o.kind === 'flags') o.waiters = o.waiters.filter(w => w.t !== t);
+    }
+    this.ready(t, op === 'delay' ? true : op === 'flags' ? 0 : (op === 'sem' || op === 'mutex') ? false : null);
+    if (o && o.kind === 'mutex' && o.owner) this.recompute(o.owner);
+  }
+  // Из списка ожидающих берём задачу с наибольшим приоритетом (FIFO при равенстве)
+  popBest(list, get = x => x) {
+    let bi = 0; for (let i = 1; i < list.length; i++) if (get(list[i]).prio > get(list[bi]).prio) bi = i;
+    return list.splice(bi, 1)[0];
+  }
+  qPut(q, msg, t) {
+    q.sent++;
+    if (q.rx.length) { const w = this.popBest(q.rx); q.recv++; this.ready(w, msg); this.klog(t, `xQueueSend(${q.name}, ${fmt(msg)}) → разбудил ${w.name}`, 'ipc'); return true; }
+    if (q.items.length < q.cap) { q.items.push(msg); q.peak = Math.max(q.peak, q.items.length); this.klog(t, `xQueueSend(${q.name}, ${fmt(msg)})`, 'ipc'); return true; }
+    q.dropped++; this.klog(t, `xQueueSend(${q.name}) FULL → сообщение потеряно`, 'warn'); return false;
+  }
+  semGive(s, t) {
+    s.gives++;
+    if (s.waiters.length) { const w = this.popBest(s.waiters); s.takes++; this.ready(w, true); this.klog(t, `xSemaphoreGive(${s.name}) → разбудил ${w.name}`, 'ipc'); }
+    else { s.count = Math.min(s.max, s.count + 1); if (t) this.klog(t, `xSemaphoreGive(${s.name})`, 'ipc'); }
+  }
+  // Наследование приоритета: владелец мьютекса временно получает приоритет самого
+  // приоритетного ожидающего. Это лечит инверсию приоритетов (классика Mars Pathfinder).
+  recompute(t) { let p = t.base; for (const m of t.held) for (const w of m.waiters) p = Math.max(p, w.prio); t.prio = p; }
+  inherit(m) {
+    const o = m.owner; if (!o) return; const old = o.prio; this.recompute(o);
+    if (o.prio > old) { this.piEvents++; this.klog(o, `priority inheritance: ${o.name} ${old} → ${o.prio} (держит ${m.name})`, 'pi'); }
+  }
+  unlock(m, t) {
+    if (m.owner !== t) { this.klog(t, `mutex_unlock(${m.name}) — не владелец!`, 'warn'); return; }
+    t.held.delete(m); m.owner = null;
+    const old = t.prio; this.recompute(t);
+    if (old !== t.prio) this.klog(t, `priority restore ${old} → ${t.prio}`, 'pi');
+    if (m.waiters.length) {
+      const w = this.popBest(m.waiters); m.owner = w; w.held.add(m); m.locks++; this.ready(w, true);
+      this.klog(t, `mutex_unlock(${m.name}) → владелец ${w.name}`, 'ipc'); this.inherit(m);
+    } else this.klog(t, `mutex_unlock(${m.name})`, 'ipc');
+  }
+  setFlags(g, bits, t) {
+    g.bits |= bits; let clr = 0;
+    for (const w of [...g.waiters]) {
+      const hit = g.bits & w.mask, ok = w.all ? hit === w.mask : hit !== 0;
+      if (ok) { g.waiters.splice(g.waiters.indexOf(w), 1); this.ready(w.t, hit); if (w.clear) clr |= w.mask; }
+    }
+    g.bits &= ~clr;
+    if (t) this.klog(t, `xEventGroupSetBits(${this.maskNames(g, bits)})`, 'ipc');
+  }
+  maskNames(g, mask) { return g.names.filter((_, i) => mask & (1 << i)).join('|'); }
+
+  /* ---- прерывания: вызываются из «железа» (событий браузера) ---- */
+  irq(name, fn) {
+    this.irqs++; this.irqWin++; this.isrPending = 1; this.inIsr = name;
+    try { this.klog(null, `IRQ ${name}`, 'isr'); fn && fn(); } finally { this.inIsr = null; }
+  }
+  qSendFromISR(q, msg) { return this.qPut(q, msg, null); }
+  setFlagsFromISR(g, bits) { this.setFlags(g, bits, null); }
+  semGiveFromISR(s) { this.semGive(s, null); }
+
+  stats() {
+    const span = this.now - this.statT; this.statT = this.now;
+    for (const t of this.tasks) { t.cpuPct = t.cpuPct * 0.4 + (t.cpuWin / span * 100) * 0.6; t.cpuWin = 0; }
+    this.csRate = this.csRate * 0.4 + (this.csWin * 1000 / span) * 0.6; this.csWin = 0;
+    this.irqRate = this.irqRate * 0.4 + (this.irqWin * 1000 / span) * 0.6; this.irqWin = 0;
+    const idle = this.tasks[0]; this.cpuLoad = idle ? clamp(100 - idle.cpuPct, 0, 100) : 0;
+  }
+}
+
+/* ============================ 2. DRIVERS ============================
+   Виртуальная периферия. Драйверы не знают о задачах — они только генерируют данные
+   и поднимают прерывания через kernel.irq().                                        */
+const SIM = { speed: 1, bootAt: 0, rebootReq: false, drainX: 30, charging: false };
+const NVS = { // энергонезависимая память = localStorage (если доступен)
+  key: 'orbitos.nvs.v1',
+  load() { try { return JSON.parse(localStorage.getItem(this.key)) || {}; } catch (e) { return {}; } },
+  save(o) { try { localStorage.setItem(this.key, JSON.stringify(o)); return true; } catch (e) { return false; } },
+  erase() { try { localStorage.removeItem(this.key); } catch (e) { /* нет доступа */ } },
+};
+const D = {
+  display: { on: true, frameReady: false, frames: 0, lastAod: 0, blanked: false, flush() { this.frameReady = true; this.frames++; } },
+  rtc: { now: () => new Date() },
+  haptic: { buzz(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* нет вибро */ } } },
+  // Акселерометр: синтетическая походка (синус + шум) или реальный devicemotion телефона
+  accel: {
+    mode: 'walk', tilt: 10, phone: null, phoneAt: 0, phoneOn: false,
+    sample(tms) {
+      const g = 9.81;
+      if (this.phoneOn && this.phone && performance.now() - this.phoneAt < 600) {
+        const a = this.phone; return { x: a.x, y: a.y, z: a.z, mag: Math.hypot(a.x, a.y, a.z) };
+      }
+      const f = this.mode === 'run' ? 2.8 : this.mode === 'walk' ? 1.8 : 0;
+      const A = this.mode === 'run' ? 6 : this.mode === 'walk' ? 3 : 0;
+      const tr = this.tilt * Math.PI / 180;
+      const mag = g + A * Math.sin(2 * Math.PI * f * tms / 1000) + rnd(-0.25, 0.25);
+      return { x: mag * Math.sin(tr), y: rnd(-0.2, 0.2), z: mag * Math.cos(tr), mag };
+    },
+  },
+  // Оптический пульсометр (PPG): правдоподобный пульс, зависящий от активности
+  ppg: {
+    hr: 72,
+    read(mode) {
+      const target = 66 + (mode === 'walk' ? 28 : mode === 'run' ? 74 : 0);
+      this.hr += (target - this.hr) * 0.18 + rnd(-1.6, 1.6);
+      return Math.round(this.hr);
+    },
+  },
+};
+
+/* ============================ 3. SYSTEM ============================
+   Задачи ОС и глобальные объекты IPC. boot() пересоздаёт всё — это «перезагрузка».  */
+const EVN = ['VSYNC', 'INPUT', 'NOTIF', 'WAKE', 'SLEEP', 'LOWBAT', 'SYNC', 'BTN'];
+const EV = Object.fromEntries(EVN.map((n, i) => [n, 1 << i]));
+const ACCENTS = [
+  { name: 'Фиалка', c: '#a78bfa' }, { name: 'Лёд', c: '#67e8f9' }, { name: 'Янтарь', c: '#fbbf24' },
+  { name: 'Мята', c: '#6ee7b7' }, { name: 'Коралл', c: '#fb7185' },
+];
+const DEFAULTS = { brightness: 0.8, accent: 0, timeout: 15, aod: true, raise: true, face: 0 };
+const CAP_MAH = 300;
+const SAMPLE_NOTIFS = [
+  { app: 'Сообщения', text: 'Аня: встречаемся в 19:00 у входа?', color: '#60a5fa' },
+  { app: 'Календарь', text: 'Стендап через 10 минут, переговорная 3', color: '#f59e0b' },
+  { app: 'Погода', text: 'Дождь начнётся через 20 минут', color: '#67e8f9' },
+  { app: 'Фитнес', text: 'Пора размяться: 250 шагов до цели часа', color: '#34d399' },
+  { app: 'Почта', text: 'Счёт за ноябрь готов к оплате', color: '#f472b6' },
+  { app: 'Банк', text: 'Списание 349 ₽ · Кофейня «Зерно»', color: '#a3e635' },
+  { app: 'Такси', text: 'Водитель прибудет через 4 минуты', color: '#fde047' },
+];
+let k, M, ev, Q, MX, SEM;
+const dayKey = () => new Date().toDateString();
+
+function freshModel(nv) {
+  const same = nv.day === dayKey();
+  const hours = same && Array.isArray(nv.hourSteps) ? nv.hourSteps : [420, 980, 310, 1250, 640, 880, 520, 0];
+  return {
+    settings: Object.assign({}, DEFAULTS, nv.settings || {}),
+    steps: same ? (nv.steps || 0) : 3240, stepGoal: 8000, hourSteps: hours, hourMark: new Date().getHours(),
+    hr: 72, hrHist: [], hrAt: -1,
+    battery: typeof nv.battery === 'number' ? clamp(nv.battery, 0, 100) : 86, charging: false, mA: 0, drainX: 30,
+    mode: 'ACTIVE', lastActivity: 0, modeSince: 0,
+    notifs: [],
+    sw: { running: false, elapsed: 0, last: 0, laps: [], jitter: 0, periods: 0 },
+  };
+}
+function persist() {
+  return NVS.save({ settings: M.settings, steps: M.steps, hourSteps: M.hourSteps, day: dayKey(), battery: Math.round(M.battery * 10) / 10 });
+}
+
+function setMode(t, mode, why) { // вызывается задачей power
+  if (M.mode === mode) return;
+  k.klog(t, `power: ${M.mode} → ${mode} (${why})`, 'pwr');
+  M.mode = mode; M.modeSince = k.now;
+  D.display.on = mode !== 'DEEP';
+  D.display.blanked = false;
+  if (mode === 'DEEP') { UI.screen = 'face'; UI.tr = null; UI.shadeT = 0; UI.shade = 0; }
+  applyBrightness();
+}
+function applyBrightness() {
+  const b = M.mode === 'LIGHT' ? 0.4 : M.settings.brightness;
+  $('#screen').style.filter = `brightness(${0.35 + b * 0.75})`;
+}
+
+/* ---------------- задачи ----------------
+   Приоритеты: power 6 > ui 5 > pedo/stopwatch 4 > health/clock 3 > hr/notif 2 > ble 1 > idle 0 */
+
+function* idleTask() {          // работает, когда больше некому. В сне = WFI (ядро спит)
+  for (;;) yield sys.work(1000);
+}
+
+function* powerTask(t) {       // энергоменеджер: режимы сна, батарея, wake-on-tap
+  let lowWarned = false, saveAt = 0;
+  for (;;) {
+    const bits = yield sys.waitFlags(ev, EV.WAKE | EV.SLEEP, { timeout: 100 });
+    yield sys.work(1);
+    if (bits & EV.WAKE) {
+      M.lastActivity = k.now;
+      if (M.mode !== 'ACTIVE') {
+        if (M.battery <= 0 && !M.charging) k.klog(t, 'power: wake отклонён — батарея пуста', 'warn');
+        else setMode(t, 'ACTIVE', 'wake');
+      }
+    }
+    if (bits & EV.SLEEP) setMode(t, 'DEEP', 'кнопка');
+    const idle = k.now - M.lastActivity, to = M.settings.timeout * 1000;
+    if (M.mode === 'ACTIVE' && idle > to) setMode(t, M.settings.aod ? 'LIGHT' : 'DEEP', 'тайм-аут ' + M.settings.timeout + 'с');
+    else if (M.mode === 'LIGHT' && idle > to + 20000) setMode(t, 'DEEP', 'нет активности');
+    // модель потребления: экран + ядро CPU + датчики
+    let mA = M.mode === 'ACTIVE' ? 12 + 16 * M.settings.brightness : M.mode === 'LIGHT' ? 3.2 : 0.45;
+    mA += k.cpuLoad / 100 * 9 + (M.mode === 'DEEP' ? 0.15 : 0.9);
+    M.mA = mA;
+    const k100 = 0.1 / 3600 / CAP_MAH * 100 * M.drainX;   // % батареи на 1 мА за 100 мс
+    if (M.charging) M.battery = Math.min(100, M.battery + 400 * k100);
+    else M.battery = Math.max(0, M.battery - mA * k100);
+    if (M.battery < 15 && !lowWarned && !M.charging) {
+      lowWarned = true;
+      yield sys.setFlags(ev, EV.LOWBAT);
+      yield sys.qSend(Q.bleRx, { type: 'sys', app: 'Система', text: `Батарея ${Math.round(M.battery)}% — подключите зарядку`, color: '#f87171' });
+    }
+    if (M.battery > 20) { lowWarned = false; ev.bits &= ~EV.LOWBAT; }
+    if (M.battery <= 0 && M.mode !== 'DEEP') setMode(t, 'DEEP', 'батарея разряжена');
+    if (k.now - saveAt > 5000) { saveAt = k.now; yield sys.work(1); } // «пинок» сторожевого таймера
+  }
+}
+
+function* uiTask() {            // UI: события ввода, уведомления, композиция кадров по VSYNC
+  for (;;) {
+    const bits = yield sys.waitFlags(ev, EV.VSYNC | EV.INPUT | EV.NOTIF);
+    let m;
+    while ((m = yield sys.qRecv(Q.input, 0))) { yield sys.work(1); UI.input(m); for (const c of UI.drain()) yield c; }
+    while ((m = yield sys.qRecv(Q.notif, 0))) { UI.addNotif(m); for (const c of UI.drain()) yield c; }
+    if ((bits & EV.VSYNC) && D.display.on) {
+      yield sys.work(UI.cost());                    // композиция кадра стоит CPU
+      const ok = yield sys.semTake(SEM.dma, 50);    // ждём, пока DMA отдаст прошлый кадр
+      if (ok) D.display.flush();
+    }
+  }
+}
+
+function* pedoTask() {          // шагомер: опрос акселерометра по I2C 20 Гц, детектор пиков
+  let lp = 9.81, above = false, lastStep = -1e9, pending = 0, lastSend = 0;
+  for (;;) {
+    yield sys.lock(MX.i2c);
+    yield sys.work(1);                                      // I2C-транзакция
+    const s = D.accel.sample(k.now);
+    yield sys.unlock(MX.i2c);
+    lp = lp * 0.55 + s.mag * 0.45;
+    if (!above && lp > 9.81 + 1.4 && k.now - lastStep > 250) { above = true; lastStep = k.now; pending++; }
+    else if (above && lp < 9.81 + 0.4) above = false;
+    if (k.now - lastSend >= 1000) { lastSend = k.now; if (pending) { yield sys.qSend(Q.sensor, { type: 'steps', v: pending }); pending = 0; } }
+    yield sys.delay(M.mode === 'DEEP' ? 100 : 50);          // в глубоком сне ODR снижается до 10 Гц
+  }
+}
+
+function* hrTask() {            // пульсометр: долгая транзакция на той же шине I2C
+  for (;;) {
+    yield sys.lock(MX.i2c);
+    yield sys.work(6);                                      // PPG-замер держит шину 6 мс
+    const v = D.ppg.read(D.accel.mode);
+    yield sys.unlock(MX.i2c);
+    yield sys.work(2);                                      // фильтрация сигнала
+    yield sys.qSend(Q.sensor, { type: 'hr', v });
+    yield sys.delay(M.mode === 'DEEP' ? 5000 : 1000);
+  }
+}
+
+function* healthTask() {        // сервис здоровья: потребитель sensorQ, пишет NVS во flash
+  let saveAt = k.now;
+  for (;;) {
+    const m = yield sys.qRecv(Q.sensor, 2000);
+    if (m) {
+      yield sys.work(1);
+      if (m.type === 'steps') { M.steps += m.v; M.hourSteps[7] += m.v; }
+      else if (m.type === 'hr') { M.hr = m.v; M.hrHist.push(m.v); if (M.hrHist.length > 60) M.hrHist.shift(); M.hrAt = k.now; }
+    }
+    if (k.now - saveAt > 10000) {
+      saveAt = k.now;
+      yield sys.lock(MX.flash);
+      yield sys.work(6);                                    // стирание/запись страницы flash
+      yield sys.call(persist, 'NVS: сохранены шаги и настройки');
+      yield sys.unlock(MX.flash);
+    }
+  }
+}
+
+function* clockTask() {         // RTC: раз в секунду, смена часа/дня
+  let lastMin = -1;
+  for (;;) {
+    const d = D.rtc.now(); yield sys.work(1);
+    if (d.getMinutes() !== lastMin) { lastMin = d.getMinutes(); yield sys.log(`RTC ${pad(d.getHours())}:${pad(d.getMinutes())}`); }
+    if (d.getHours() !== M.hourMark) {
+      M.hourMark = d.getHours(); M.hourSteps.shift(); M.hourSteps.push(0);
+      if (d.getHours() === 0) { M.steps = 0; yield sys.log('новые сутки: счётчик шагов сброшен'); }
+    }
+    yield sys.delay(1000);
+  }
+}
+
+function* notifTask() {         // приём уведомлений по BLE (или генерация «из воздуха»)
+  for (;;) {
+    let m = yield sys.qRecv(Q.bleRx, Math.round(rnd(25000, 50000)));
+    if (!m) m = pick(SAMPLE_NOTIFS);
+    yield sys.work(3);                                      // разбор пакета
+    const id = yield sys.malloc(96 + m.text.length * 2, 'notif');
+    const ok = yield sys.qSend(Q.notif, { type: 'notif', app: m.app, text: m.text, color: m.color, heap: id, at: Date.now() });
+    if (!ok) { yield sys.free(id); continue; }
+    yield sys.setFlags(ev, EV.NOTIF | EV.WAKE);             // разбудить UI и экран
+    yield sys.call(() => D.haptic.buzz([40, 60, 40]), 'haptic: вибро-отклик');
+  }
+}
+
+function* stopwatchTask(t) {    // секундомер: спит на семафоре, пока не запущен
+  const sw = M.sw;
+  for (;;) {
+    while (!sw.running) { yield sys.semTake(SEM.sw); sw.last = k.now; }
+    yield sys.delay(10);
+    yield sys.work(1);                                      // инкремент счётчика
+    const dt = k.now - sw.last; sw.last = k.now;
+    if (sw.running) { sw.elapsed += dt; sw.periods++; if (sw.periods > 2) sw.jitter = Math.max(sw.jitter, dt - 10); }
+  }
+}
+
+function* bleTask() {           // фоновая синхронизация: «пожиратель» CPU с низшим приоритетом
+  for (;;) {
+    const bits = yield sys.waitFlags(ev, EV.SYNC, { timeout: 3000 });
+    const heavy = !!(bits & EV.SYNC);
+    yield sys.log(heavy ? 'BLE: массовая синхронизация (burst)' : 'BLE: connection event');
+    for (let i = 0; i < (heavy ? 24 : 3); i++) yield sys.work(heavy ? 25 : 5);
+    yield sys.lock(MX.flash);                               // запись журнала во flash
+    yield sys.work(heavy ? 40 : 4);
+    yield sys.unlock(MX.flash);
+  }
+}
+
+function boot() {
+  k = new Kernel();
+  M = freshModel(NVS.load()); M.drainX = SIM.drainX; M.charging = SIM.charging;
+  k.klog(null, 'OrbitOS 1.0 · Cortex-M33 @ 96 МГц (эмуляция) · SRAM 256K · Flash 2M', 'sys');
+  ev = k.group('sysEvents', EVN);
+  Q = { input: k.queue('inputQ', 16, 12), notif: k.queue('notifQ', 4, 32), sensor: k.queue('sensorQ', 8, 8), bleRx: k.queue('bleRxQ', 4, 64) };
+  MX = { i2c: k.mutex('i2c_bus'), flash: k.mutex('flash') };
+  SEM = { dma: k.sem('disp_dma', 1, 1), sw: k.sem('sw_run', 0, 1) };
+  k.spawn('idle', 0, '#4b5563', idleTask, 256, 64);
+  k.spawn('ui', 5, '#a78bfa', uiTask, 4096, 1400);
+  k.spawn('power', 6, '#60a5fa', powerTask, 768, 220);
+  k.spawn('pedo', 4, '#34d399', pedoTask, 1024, 300);
+  k.spawn('hr', 2, '#fb7185', hrTask, 1024, 340);
+  k.spawn('health', 3, '#f59e0b', healthTask, 1536, 420);
+  k.spawn('clock', 3, '#22d3ee', clockTask, 768, 180);
+  k.spawn('notif', 2, '#f472b6', notifTask, 1536, 460);
+  k.spawn('stopwatch', 4, '#e879f9', stopwatchTask, 512, 140);
+  k.spawn('ble', 1, '#a3e635', bleTask, 2048, 600);
+  k.klog(null, 'vTaskStartScheduler()', 'sys');
+  D.display.on = true; D.display.frameReady = false; D.display.blanked = false;
+  UI.reset(); SIM.bootAt = performance.now();
+  applyBrightness();
+  Debug.onBoot();
+}
+
+/* ============================ 4. UI ============================
+   UI-фреймворк поверх canvas 454×454: экраны, переходы, жесты, шторка, тосты.
+   UI.input() вызывается ТОЛЬКО из задачи ui. Если обработчику нужен системный вызов
+   (освободить память, отпустить семафор), он кладёт его в UI.sysq, а задача ui
+   выполняет их через yield — так вызовы честно проходят через ядро.             */
+const W = 454, C = 227, R = 227;
+const FD = '"Chakra Petch","Rajdhani","Segoe UI",system-ui,sans-serif';
+const FM = '"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace';
+const PARENT = { menu: 'face', steps: 'menu', heart: 'menu', stopwatch: 'menu', tasks: 'menu', settings: 'menu', inbox: 'menu' };
+const accent = () => ACCENTS[M.settings.accent].c;
+
+const UI = {
+  screen: 'face', tr: null, shade: 0, shadeT: 0, toast: null, sysq: [], lastFrame: 0, faceFlash: 0, pressFx: null,
+  reset() { this.screen = 'face'; this.tr = null; this.shade = 0; this.shadeT = 0; this.toast = null; this.sysq = []; menuList.pos = menuList.target = 0; setList.pos = setList.target = 0; inbox.scroll = 0; },
+  drain() { const q = this.sysq; this.sysq = []; return q; },
+  cost() { return this.tr || Math.abs(this.shade - this.shadeT) > 0.01 ? 4 : this.screen === 'face' ? 3 : 2; },
+  go(name, dir) { if (name === this.screen) return; this.tr = { from: this.screen, to: name, dir, t0: performance.now() }; this.screen = name; },
+  back() { const p = PARENT[this.screen]; if (p) this.go(p, -1); },
+  addNotif(m) {
+    M.notifs.unshift(m);
+    while (M.notifs.length > 8) { const old = M.notifs.pop(); this.sysq.push(sys.free(old.heap)); }
+    if (this.shadeT < 0.5) this.toast = { n: m, t0: performance.now() };
+  },
+  input(m) {
+    if (performance.now() - SIM.bootAt < 1900) return;     // во время загрузки ввод игнорируется
+    if (m.type === 'btn') {
+      this.sysq.push(sys.clearFlags(ev, EV.BTN));
+      if (this.shadeT > 0.5) this.shadeT = 0;
+      else if (this.screen !== 'face') this.go('face', -1);
+      else this.go('menu', 1);
+      return;
+    }
+    if (this.shadeT > 0.5) { inbox.input(m, true); return; }
+    if (this.toast && m.type === 'tap' && m.y < 120 && performance.now() - this.toast.t0 < 3500) { this.toast = null; this.shadeT = 1; return; }
+    if (m.type === 'swipe') {
+      if (m.dir === 'down' && (this.screen === 'face' || m.y0 < 80)) { this.shadeT = 1; this.toast = null; return; }
+      if (this.screen === 'face') {
+        if (m.dir === 'left') return this.go('menu', 1);
+        if (m.dir === 'right') return this.nextFace();
+      } else if (m.dir === 'right') return this.back();
+    }
+    const s = SCREENS[this.screen]; if (s && s.input) s.input(m);
+  },
+  nextFace() { M.settings.face = (M.settings.face + 1) % FACES.length; this.faceFlash = performance.now(); this.sysq.push(sys.call(persist)); },
+
+  /* ---- рендер кадра (вызывается из main loop, когда задача ui отдала кадр) ---- */
+  render(g, now) {
+    const dt = Math.min(0.1, (now - (this.lastFrame || now)) / 1000); this.lastFrame = now;
+    g.save();
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
+    g.beginPath(); g.arc(C, C, R, 0, Math.PI * 2); g.clip();
+    if (now - SIM.bootAt < 2000) { drawBoot(g, now); g.restore(); return; }
+    if (M.mode === 'LIGHT') { drawAOD(g); g.restore(); return; }
+    if (this.tr) {
+      const p = clamp((now - this.tr.t0) / 280, 0, 1), e = 1 - Math.pow(1 - p, 3);
+      g.save(); g.translate(-this.tr.dir * W * e, 0); drawScreen(g, this.tr.from, now, dt); g.restore();
+      g.save(); g.translate(this.tr.dir * W * (1 - e), 0); drawScreen(g, this.tr.to, now, dt); g.restore();
+      if (p >= 1) this.tr = null;
+    } else drawScreen(g, this.screen, now, dt);
+    if (this.faceFlash && now - this.faceFlash < 300) { g.fillStyle = `rgba(0,0,0,${1 - (now - this.faceFlash) / 300})`; g.fillRect(0, 0, W, W); }
+    // шторка уведомлений
+    this.shade += (this.shadeT - this.shade) * Math.min(1, dt * 14);
+    if (Math.abs(this.shade - this.shadeT) < 0.002) this.shade = this.shadeT;
+    if (this.shade > 0.002) { g.save(); g.translate(0, -W * (1 - this.shade)); inbox.draw(g, now, true); g.restore(); }
+    if (this.toast) drawToast(g, now);
+    if (SIM.speed < 1) txt(g, `⏱ ${SIM.speed}×`, C, 432, 15, '#fbbf24', 'center', 600, FM);
+    if (this.pressFx && now - this.pressFx.t0 < 350) {
+      const p = (now - this.pressFx.t0) / 350;
+      g.beginPath(); g.arc(this.pressFx.x, this.pressFx.y, 14 + p * 40, 0, Math.PI * 2);
+      g.strokeStyle = `rgba(255,255,255,${0.35 * (1 - p)})`; g.lineWidth = 2; g.stroke();
+    }
+    g.restore();
+  },
+};
+
+/* ---- примитивы рисования ---- */
+function txt(g, s, x, y, size, color, align = 'center', weight = 500, font = FD) {
+  g.font = `${weight} ${size}px ${font}`; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(s, x, y);
+}
+function arc(g, x, y, r, w, a0, a1, color) { g.beginPath(); g.arc(x, y, r, a0, a1); g.lineWidth = w; g.strokeStyle = color; g.lineCap = 'round'; g.stroke(); }
+function ring(g, x, y, r, w, frac, color, bg = '#1a1d28') {
+  arc(g, x, y, r, w, 0, Math.PI * 2, bg);
+  if (frac > 0.002) arc(g, x, y, r, w, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(frac, 0, 1), color);
+}
+function rrect(g, x, y, w, h, r) {
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+function heartPath(g, x, y, s) {
+  g.beginPath(); g.moveTo(x, y + s * 0.75);
+  g.bezierCurveTo(x - s * 1.3, y - s * 0.1, x - s * 0.6, y - s * 1.05, x, y - s * 0.4);
+  g.bezierCurveTo(x + s * 0.6, y - s * 1.05, x + s * 1.3, y - s * 0.1, x, y + s * 0.75); g.closePath();
+}
+function wrap(g, s, x, y, maxW, lh, maxLines) {
+  const words = s.split(' '); let line = '', n = 0;
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? line + ' ' + words[i] : words[i];
+    if (g.measureText(test).width > maxW && line) {
+      if (n === maxLines - 1) { g.fillText(line + '…', x, y + n * lh); return; }
+      g.fillText(line, x, y + n * lh); n++; line = words[i];
+    } else line = test;
+  }
+  g.fillText(line, x, y + n * lh);
+}
+function icon(g, name, x, y, s, color) { // простые векторные иконки
+  g.save(); g.translate(x, y); g.fillStyle = color; g.strokeStyle = color; g.lineWidth = s * 0.14; g.lineCap = 'round';
+  switch (name) {
+    case 'steps':
+      g.beginPath(); g.ellipse(-s * 0.25, s * 0.05, s * 0.2, s * 0.34, -0.2, 0, 7); g.fill();
+      g.beginPath(); g.ellipse(s * 0.28, -s * 0.2, s * 0.2, s * 0.34, 0.2, 0, 7); g.fill(); break;
+    case 'heart': heartPath(g, 0, 0, s * 0.55); g.fill(); break;
+    case 'stopwatch':
+      g.beginPath(); g.arc(0, s * 0.08, s * 0.42, 0, 7); g.stroke();
+      g.beginPath(); g.moveTo(0, s * 0.08); g.lineTo(s * 0.18, -s * 0.12); g.moveTo(-s * 0.12, -s * 0.5); g.lineTo(s * 0.12, -s * 0.5); g.stroke(); break;
+    case 'tasks':
+      [0.7, 0.45, 0.9].forEach((w, i) => { g.fillRect(-s * 0.45, -s * 0.38 + i * s * 0.3, s * w, s * 0.16); }); break;
+    case 'bell':
+      g.beginPath(); g.moveTo(-s * 0.4, s * 0.25); g.quadraticCurveTo(-s * 0.3, -s * 0.5, 0, -s * 0.48); g.quadraticCurveTo(s * 0.3, -s * 0.5, s * 0.4, s * 0.25); g.closePath(); g.fill();
+      g.beginPath(); g.arc(0, s * 0.36, s * 0.1, 0, 7); g.fill(); break;
+    case 'settings':
+      for (let i = 0; i < 8; i++) { g.save(); g.rotate(i * Math.PI / 4); g.fillRect(-s * 0.08, -s * 0.48, s * 0.16, s * 0.2); g.restore(); }
+      g.beginPath(); g.arc(0, 0, s * 0.32, 0, 7); g.lineWidth = s * 0.16; g.stroke(); break;
+    case 'sun':
+      g.beginPath(); g.arc(0, 0, s * 0.2, 0, 7); g.fill();
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.beginPath(); g.moveTo(Math.cos(a) * s * 0.32, Math.sin(a) * s * 0.32); g.lineTo(Math.cos(a) * s * 0.46, Math.sin(a) * s * 0.46); g.stroke(); } break;
+    case 'palette': g.beginPath(); g.arc(0, 0, s * 0.42, 0, 7); g.stroke(); [[-0.15, -0.15], [0.17, -0.1], [0, 0.18]].forEach(([a, b]) => { g.beginPath(); g.arc(a * s, b * s, s * 0.08, 0, 7); g.fill(); }); break;
+    case 'moon': g.beginPath(); g.arc(0, 0, s * 0.4, 0.6, Math.PI * 2 - 0.6); g.arc(s * 0.2, -s * 0.06, s * 0.3, Math.PI * 2 - 1.2, 1.2, true); g.fill(); break;
+    case 'aod': g.beginPath(); g.arc(0, 0, s * 0.42, 0, 7); g.stroke(); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -s * 0.24); g.moveTo(0, 0); g.lineTo(s * 0.16, 0); g.stroke(); break;
+    case 'wrist': g.beginPath(); g.moveTo(-s * 0.3, s * 0.35); g.lineTo(0, -s * 0.35); g.lineTo(s * 0.3, s * 0.35); g.stroke(); break;
+    case 'reboot': g.beginPath(); g.arc(0, 0, s * 0.38, -Math.PI * 0.35, Math.PI * 1.45); g.stroke(); g.beginPath(); g.moveTo(0, -s * 0.5); g.lineTo(0, -s * 0.12); g.stroke(); break;
+    case 'reset': g.beginPath(); g.moveTo(-s * 0.3, -s * 0.3); g.lineTo(s * 0.3, s * 0.3); g.moveTo(s * 0.3, -s * 0.3); g.lineTo(-s * 0.3, s * 0.3); g.stroke(); break;
+  }
+  g.restore();
+}
+function statusBar(g, title) {
+  const d = D.rtc.now();
+  txt(g, `${pad(d.getHours())}:${pad(d.getMinutes())}`, C, 34, 20, '#cbd5e1', 'center', 600);
+  if (title) txt(g, title, C, 72, 24, accent(), 'center', 600);
+}
+function batColor(b) { return b > 40 ? '#4ade80' : b > 15 ? '#fbbf24' : '#f87171'; }
+
+/* ---- список с прокруткой и «линзой» как у Wear OS (меню и настройки) ---- */
+class ListView {
+  constructor(items, row = 88) { this.items = items; this.row = row; this.pos = 0; this.target = 0; this.held = false; }
+  clampPos(p) { return clamp(p, 0, this.items.length - 1); }
+  drag(dy) { this.held = true; this.pos -= dy / this.row; this.pos = clamp(this.pos, -0.4, this.items.length - 0.6); }
+  release() { this.held = false; this.target = this.clampPos(Math.round(this.pos)); }
+  indexAt(y) { return Math.round(this.pos + (y - C) / this.row); }
+  update(dt) { if (!this.held) this.pos += (this.target - this.pos) * Math.min(1, dt * 12); }
+  draw(g, dt, drawItem) {
+    this.update(dt);
+    for (let i = 0; i < this.items.length; i++) {
+      const y = C + (i - this.pos) * this.row; if (y < -60 || y > W + 60) continue;
+      const d = Math.abs(y - C), sc = 1 - Math.min(1, d / 260) * 0.38;
+      g.save(); g.globalAlpha = clamp(1 - d / 300, 0.15, 1); g.translate(C, y); g.scale(sc, sc);
+      drawItem(g, this.items[i], i === Math.round(this.pos)); g.restore();
+    }
+  }
+  tap(y, act) { const i = this.indexAt(y); if (i < 0 || i >= this.items.length) return; if (i === Math.round(this.pos)) act(this.items[i]); else this.target = i; }
+}
+
+/* ============================ 5. APPS (экраны) ============================ */
+const FACES = [faceDigital, faceAnalog, faceOrbit];
+const FACE_NAMES = ['Импульс', 'Классика', 'Орбиты'];
+
+function faceDigital(g, now) {
+  const d = D.rtc.now(), a = accent(), sec = d.getSeconds() + d.getMilliseconds() / 1000;
+  for (let i = 0; i < 60; i++) {
+    const ang = i / 60 * Math.PI * 2 - Math.PI / 2, big = i % 5 === 0, r1 = 218, r0 = big ? 202 : 210;
+    g.beginPath(); g.moveTo(C + Math.cos(ang) * r0, C + Math.sin(ang) * r0); g.lineTo(C + Math.cos(ang) * r1, C + Math.sin(ang) * r1);
+    g.strokeStyle = i <= sec ? a : '#262a36'; g.lineWidth = big ? 4 : 2; g.lineCap = 'round'; g.stroke();
+  }
+  txt(g, `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`, C, 112, 26, '#94a3b8', 'center', 500);
+  txt(g, `${pad(d.getHours())}:${pad(d.getMinutes())}`, C - 12, 202, 112, '#f1f5f9', 'center', 600);
+  txt(g, pad(d.getSeconds()), C + 158, 222, 30, a, 'center', 600);
+  const comps = [
+    { x: C - 95, frac: M.battery / 100, col: batColor(M.battery), v: Math.round(M.battery) + '%', l: M.charging ? 'заряд' : 'батарея' },
+    { x: C, frac: (M.hr - 40) / 140, col: '#fb7185', v: M.hrAt >= 0 ? M.hr : '--', l: 'пульс' },
+    { x: C + 95, frac: M.steps / M.stepGoal, col: a, v: M.steps >= 10000 ? (M.steps / 1000).toFixed(1) + 'k' : fmtNum(M.steps), l: 'шаги' },
+  ];
+  for (const c of comps) {
+    ring(g, c.x, 318, 36, 6, c.frac, c.col);
+    txt(g, String(c.v), c.x, 318, c.v.toString().length > 4 ? 15 : 19, '#e2e8f0', 'center', 600);
+    txt(g, c.l, c.x, 368, 14, '#64748b', 'center', 500);
+  }
+  if (M.notifs.length) { g.beginPath(); g.arc(C, 62, 6, 0, 7); g.fillStyle = a; g.fill(); }
+}
+
+function faceAnalog(g, now) {
+  const d = D.rtc.now(), a = accent();
+  const s = d.getSeconds() + d.getMilliseconds() / 1000, m = d.getMinutes() + s / 60, h = (d.getHours() % 12) + m / 60;
+  const grd = g.createRadialGradient(C, C, 20, C, C, R); grd.addColorStop(0, '#11131b'); grd.addColorStop(1, '#000'); g.fillStyle = grd; g.fillRect(0, 0, W, W);
+  for (let i = 0; i < 60; i++) {
+    const ang = i / 60 * Math.PI * 2, big = i % 5 === 0;
+    g.save(); g.translate(C, C); g.rotate(ang);
+    g.fillStyle = big ? '#e2e8f0' : '#3f4556'; if (big) g.fillRect(-3, -214, 6, 26); else g.fillRect(-1, -212, 2, 10); g.restore();
+  }
+  [['12', 0, -160], ['3', 160, 0], ['6', 0, 160], ['9', -160, 0]].forEach(([n, x, y]) => txt(g, n, C + x, C + y, 40, '#cbd5e1', 'center', 600));
+  rrect(g, C + 76, C - 17, 58, 34, 6); g.fillStyle = '#151824'; g.fill();
+  txt(g, `${d.getDate()}`, C + 105, C + 1, 22, a, 'center', 600);
+  txt(g, `♥ ${M.hrAt >= 0 ? M.hr : '--'}   ·   ${fmtNum(M.steps)} шаг.`, C, C + 92, 18, '#94a3b8', 'center', 500);
+  txt(g, `${Math.round(M.battery)}%`, C, C - 92, 18, batColor(M.battery), 'center', 600);
+  const hand = (ang, len, w, col, tail = 18) => {
+    g.save(); g.translate(C, C); g.rotate(ang); g.beginPath(); g.moveTo(0, tail); g.lineTo(0, -len);
+    g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8; g.stroke(); g.restore();
+  };
+  hand(h / 12 * Math.PI * 2, 112, 11, '#f1f5f9'); hand(m / 60 * Math.PI * 2, 168, 7, '#f1f5f9');
+  hand(s / 60 * Math.PI * 2, 190, 3, a, 36);
+  g.beginPath(); g.arc(C, C, 9, 0, 7); g.fillStyle = a; g.fill(); g.beginPath(); g.arc(C, C, 4, 0, 7); g.fillStyle = '#000'; g.fill();
+  if (M.notifs.length) { g.beginPath(); g.arc(C, 30, 5, 0, 7); g.fillStyle = a; g.fill(); }
+}
+
+function faceOrbit(g, now) {
+  const d = D.rtc.now(), a = accent(), sec = d.getSeconds() + d.getMilliseconds() / 1000;
+  ring(g, C, C, 204, 16, M.steps / M.stepGoal, a);
+  ring(g, C, C, 180, 16, M.battery / 100, batColor(M.battery));
+  ring(g, C, C, 156, 16, (M.hr - 40) / 140, '#fb7185');
+  const ang = sec / 60 * Math.PI * 2 - Math.PI / 2;
+  g.beginPath(); g.arc(C + Math.cos(ang) * 222, C + Math.sin(ang) * 222, 4, 0, 7); g.fillStyle = '#fff'; g.fill();
+  txt(g, `${pad(d.getHours())}:${pad(d.getMinutes())}`, C, C - 18, 74, '#f8fafc', 'center', 600);
+  txt(g, `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`, C, C + 32, 20, '#94a3b8', 'center', 500);
+  txt(g, `${fmtNum(M.steps)}`, C - 58, C + 74, 17, a, 'center', 600);
+  txt(g, `${Math.round(M.battery)}%`, C, C + 74, 17, batColor(M.battery), 'center', 600);
+  txt(g, `${M.hrAt >= 0 ? M.hr : '--'}`, C + 58, C + 74, 17, '#fb7185', 'center', 600);
+  if (M.notifs.length) { g.beginPath(); g.arc(C, C - 100, 5, 0, 7); g.fillStyle = a; g.fill(); }
+}
+
+function drawAOD(g) { // Always-On Display: минимум пикселей, обновление 1 Гц
+  const d = D.rtc.now();
+  g.font = `500 104px ${FD}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 2; g.strokeStyle = '#8b93a7';
+  g.strokeText(`${pad(d.getHours())}:${pad(d.getMinutes())}`, C, C - 6);
+  txt(g, `${DAYS[d.getDay()]} ${d.getDate()} · ${Math.round(M.battery)}%`, C, C + 70, 20, '#5b6275', 'center', 500);
+  if (M.notifs.length) { g.beginPath(); g.arc(C, C - 92, 5, 0, 7); g.fillStyle = '#5b6275'; g.fill(); }
+}
+
+function drawBoot(g, now) {
+  const p = (now - SIM.bootAt) / 2000;
+  arc(g, C, C - 40, 54, 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(p * 1.2, 0, 1), accent());
+  txt(g, 'O', C, C - 40, 54, '#f8fafc', 'center', 700);
+  txt(g, 'OrbitOS', C, C + 44, 30, '#f8fafc', 'center', 600);
+  const lines = k.log.filter(l => l.kind === 'sys').slice(0, 14);
+  const shown = Math.floor(clamp(p * 1.3, 0, 1) * lines.length);
+  const l = lines[Math.max(0, shown - 1)];
+  if (l) txt(g, l.text.slice(0, 34), C, C + 92, 13, '#64748b', 'center', 400, FM);
+}
+
+function drawToast(g, now) {
+  const t = (now - UI.toast.t0) / 1000; if (t > 3.5) { UI.toast = null; return; }
+  const p = t < 0.25 ? t / 0.25 : t > 3.2 ? (3.5 - t) / 0.3 : 1, y = -80 + 120 * (1 - Math.pow(1 - p, 3)), n = UI.toast.n;
+  rrect(g, C - 150, y, 300, 76, 22); g.fillStyle = '#161925'; g.fill(); g.strokeStyle = n.color; g.lineWidth = 1.5; g.stroke();
+  g.beginPath(); g.arc(C - 120, y + 26, 8, 0, 7); g.fillStyle = n.color; g.fill();
+  txt(g, n.app, C - 104, y + 26, 16, n.color, 'left', 600);
+  g.font = `400 16px ${FD}`; g.fillStyle = '#e2e8f0'; g.textAlign = 'left'; g.textBaseline = 'middle';
+  wrap(g, n.text, C - 132, y + 52, 264, 18, 1);
+}
+
+/* ---- меню приложений ---- */
+const APPS = [
+  { id: 'steps', name: 'Шаги', icon: 'steps', col: '#34d399' },
+  { id: 'heart', name: 'Пульс', icon: 'heart', col: '#fb7185' },
+  { id: 'stopwatch', name: 'Секундомер', icon: 'stopwatch', col: '#e879f9' },
+  { id: 'tasks', name: 'Задачи ОС', icon: 'tasks', col: '#fbbf24' },
+  { id: 'inbox', name: 'Уведомления', icon: 'bell', col: '#60a5fa' },
+  { id: 'settings', name: 'Настройки', icon: 'settings', col: '#94a3b8' },
+];
+const menuList = new ListView(APPS);
+function drawListItem(g, it, focus, label, value) {
+  g.beginPath(); g.arc(-118, 0, 30, 0, 7); g.fillStyle = focus ? it.col : '#1b1f2b'; g.fill();
+  icon(g, it.icon, -118, 0, 34, focus ? '#0b0d12' : it.col);
+  txt(g, label, -74, value ? -12 : 0, 28, focus ? '#f8fafc' : '#cbd5e1', 'left', 600);
+  if (value) txt(g, value, -74, 18, 18, focus ? accent() : '#64748b', 'left', 500);
+}
+
+/* ---- настройки ---- */
+const SETTINGS = [
+  { icon: 'sun', col: '#fde047', name: 'Яркость', val: () => Math.round(M.settings.brightness * 100) + '%', act() { const v = [0.3, 0.55, 0.8, 1]; M.settings.brightness = v[(v.indexOf(M.settings.brightness) + 1) % v.length]; applyBrightness(); } },
+  { icon: 'palette', col: '#a78bfa', name: 'Акцент', val: () => ACCENTS[M.settings.accent].name, act() { M.settings.accent = (M.settings.accent + 1) % ACCENTS.length; } },
+  { icon: 'moon', col: '#93c5fd', name: 'Тайм-аут', val: () => M.settings.timeout + ' с', act() { const v = [8, 15, 30]; M.settings.timeout = v[(v.indexOf(M.settings.timeout) + 1) % v.length]; } },
+  { icon: 'aod', col: '#67e8f9', name: 'Always-On', val: () => M.settings.aod ? 'вкл' : 'выкл', act() { M.settings.aod = !M.settings.aod; } },
+  { icon: 'wrist', col: '#6ee7b7', name: 'Подъём руки', val: () => M.settings.raise ? 'будит экран' : 'выкл', act() { M.settings.raise = !M.settings.raise; } },
+  { icon: 'reboot', col: '#fbbf24', name: 'Перезагрузка', val: () => 'удерживайте', hold() { SIM.rebootReq = true; } },
+  { icon: 'reset', col: '#f87171', name: 'Сброс NVS', val: () => 'удерживайте', hold() { NVS.erase(); SIM.rebootReq = 'factory'; } },
+];
+const setList = new ListView(SETTINGS);
+function saveSettingsSys() { // запись настроек во flash: под мьютексом, как положено
+  UI.sysq.push(sys.lock(MX.flash), sys.work(3), sys.call(persist, 'NVS: настройки записаны'), sys.unlock(MX.flash));
+}
+
+/* ---- шторка / приложение уведомлений ---- */
+const inbox = {
+  scroll: 0, held: false,
+  draw(g, now, overlay) {
+    g.fillStyle = overlay ? 'rgba(8,9,14,0.97)' : '#000'; g.fillRect(0, 0, W, W);
+    statusBar(g, 'Уведомления');
+    const list = M.notifs;
+    if (!list.length) { txt(g, 'Нет уведомлений', C, C, 22, '#64748b'); txt(g, overlay ? 'свайп вверх — закрыть' : '', C, C + 32, 15, '#3f4556'); return; }
+    this.scroll = clamp(this.scroll, 0, Math.max(0, list.length * 96 - 200));
+    g.save(); g.beginPath(); g.rect(0, 96, W, 300); g.clip();
+    list.forEach((n, i) => {
+      const y = 104 + i * 96 - this.scroll; if (y > W || y < 0) return;
+      rrect(g, C - 160, y, 320, 86, 20); g.fillStyle = '#141824'; g.fill();
+      g.beginPath(); g.arc(C - 132, y + 24, 7, 0, 7); g.fillStyle = n.color; g.fill();
+      txt(g, n.app, C - 118, y + 24, 16, n.color, 'left', 600);
+      const ago = Math.max(0, Math.round((Date.now() - n.at) / 60000));
+      txt(g, ago ? ago + ' мин' : 'сейчас', C + 144, y + 24, 13, '#64748b', 'right', 500);
+      g.font = `400 16px ${FD}`; g.fillStyle = '#e2e8f0'; g.textAlign = 'left'; g.textBaseline = 'middle';
+      wrap(g, n.text, C - 142, y + 50, 284, 19, 2);
+    });
+    g.restore();
+    rrect(g, C - 70, 402, 140, 34, 17); g.fillStyle = '#1f2433'; g.fill();
+    txt(g, 'Очистить всё', C, 419, 15, '#cbd5e1', 'center', 600);
+  },
+  input(m, overlay) {
+    const maxS = Math.max(0, M.notifs.length * 96 - 200);
+    if (m.type === 'swipe' && m.dir === 'up' && overlay && this.scroll >= maxS - 1) { UI.shadeT = 0; return; }
+    if (m.type === 'drag') { this.held = true; this.scroll = clamp(this.scroll - m.dy, 0, maxS); return; }
+    if (m.type === 'release') { this.held = false; return; }
+    if (m.type === 'tap') {
+      if (m.y > 396 && M.notifs.length) { for (const n of M.notifs) UI.sysq.push(sys.free(n.heap)); M.notifs = []; return; }
+      const i = Math.floor((m.y - 104 + this.scroll) / 96);
+      if (m.y > 96 && i >= 0 && i < M.notifs.length) { const [n] = M.notifs.splice(i, 1); UI.sysq.push(sys.free(n.heap)); }
+    }
+  },
+};
+
+/* ---- реестр экранов: render + input ---- */
+const SCREENS = {
+  face: {
+    draw(g, now) { FACES[M.settings.face % FACES.length](g, now); },
+    input(m) {
+      if (m.type === 'long') UI.nextFace();
+      if (m.type === 'tap' && M.settings.face === 0 && m.y > 270 && m.y < 380) {
+        if (m.x > C + 50) UI.go('steps', 1); else if (m.x > C - 50) UI.go('heart', 1);
+      }
+    },
+  },
+  menu: {
+    draw(g, now, dt) {
+      menuList.draw(g, dt, (g, it, f) => drawListItem(g, it, f, it.name, it.id === 'inbox' && M.notifs.length ? M.notifs.length + ' новых' : ''));
+      statusBar(g);
+    },
+    input(m) {
+      if (m.type === 'drag') menuList.drag(m.dy);
+      else if (m.type === 'release') menuList.release();
+      else if (m.type === 'swipe' && (m.dir === 'up' || m.dir === 'down')) menuList.release();
+      else if (m.type === 'tap') menuList.tap(m.y, it => UI.go(it.id, 1));
+    },
+  },
+  settings: {
+    draw(g, now, dt) { setList.draw(g, dt, (g, it, f) => drawListItem(g, it, f, it.name, it.val())); statusBar(g); },
+    input(m) {
+      if (m.type === 'drag') setList.drag(m.dy);
+      else if (m.type === 'release' || (m.type === 'swipe' && m.dir !== 'right')) setList.release();
+      else if (m.type === 'tap') setList.tap(m.y, it => { if (it.act) { it.act(); saveSettingsSys(); } });
+      else if (m.type === 'long') { const i = setList.indexAt(m.y); const it = SETTINGS[i]; if (it && it.hold) { UI.sysq.push(sys.log(`${it.name}: NVIC_SystemReset()`)); it.hold(); } }
+    },
+  },
+  steps: {
+    draw(g) {
+      const a = accent(); statusBar(g, 'Шаги');
+      ring(g, C, 214, 112, 16, M.steps / M.stepGoal, a);
+      txt(g, fmtNum(M.steps), C, 196, 46, '#f8fafc', 'center', 600);
+      txt(g, `из ${fmtNum(M.stepGoal)}`, C, 234, 18, '#94a3b8');
+      txt(g, `${(M.steps * 0.00075).toFixed(2)} км · ${Math.round(M.steps * 0.04)} ккал`, C, 352, 18, '#cbd5e1', 'center', 500);
+      const mx = Math.max(400, ...M.hourSteps);
+      M.hourSteps.forEach((v, i) => { const h = 6 + v / mx * 34, x = C - 98 + i * 28; rrect(g, x - 8, 410 - h, 16, h, 4); g.fillStyle = i === 7 ? a : '#2b3040'; g.fill(); });
+      const act = { still: 'покой', walk: 'ходьба', run: 'бег' }[D.accel.mode];
+      txt(g, `${act} · акселерометр ${M.mode === 'DEEP' ? 10 : 20} Гц`, C, 424, 13, '#64748b', 'center', 500, FM);
+    },
+  },
+  heart: {
+    draw(g, now) {
+      statusBar(g, 'Пульс');
+      const valid = M.hrAt >= 0, per = 60000 / Math.max(40, M.hr), ph = (now % per) / per, beat = valid ? Math.exp(-ph * 7) : 0;
+      g.save(); g.shadowColor = '#fb7185'; g.shadowBlur = 20 * beat; heartPath(g, C, 138, 30 * (1 + beat * 0.15)); g.fillStyle = '#fb7185'; g.fill(); g.restore();
+      txt(g, valid ? String(M.hr) : '--', C, 222, 84, '#f8fafc', 'center', 600);
+      txt(g, 'уд/мин', C, 272, 18, '#94a3b8');
+      const zone = M.hr < 90 ? ['покой', '#60a5fa'] : M.hr < 120 ? ['жиросжигание', '#4ade80'] : M.hr < 150 ? ['кардио', '#fbbf24'] : ['пик', '#f87171'];
+      txt(g, zone[0], C, 300, 17, zone[1], 'center', 600);
+      const h = M.hrHist; if (h.length > 1) {
+        const mn = Math.min(...h) - 3, mxv = Math.max(...h) + 3;
+        g.beginPath(); h.forEach((v, i) => { const x = C - 120 + i / 59 * 240, y = 388 - (v - mn) / (mxv - mn) * 52; i ? g.lineTo(x, y) : g.moveTo(x, y); });
+        g.strokeStyle = '#fb7185'; g.lineWidth = 2.5; g.lineJoin = 'round'; g.stroke();
+      }
+      txt(g, valid ? `замер ${((k.now - M.hrAt) / 1000).toFixed(1)} с назад · задача hr` : 'ожидание первого замера…', C, 412, 13, '#64748b', 'center', 400, FM);
+    },
+  },
+  stopwatch: {
+    draw(g) {
+      const sw = M.sw, a = accent(), e = sw.elapsed;
+      statusBar(g, 'Секундомер');
+      txt(g, `${pad(Math.floor(e / 60000))}:${pad(Math.floor(e / 1000) % 60)}`, C - 30, 186, 76, '#f8fafc', 'center', 600);
+      txt(g, '.' + pad(Math.floor(e / 10) % 100), C + 120, 196, 38, a, 'center', 600);
+      const t = k.tasks[8];
+      txt(g, `задача: ${t.state}${t.wait ? ' · ' + t.wait : ''}`, C, 246, 14, t.state === 'BLOCKED' ? '#a5b4fc' : '#4ade80', 'center', 400, FM);
+      txt(g, `период 10 мс · джиттер ≤ ${sw.jitter} мс`, C, 270, 14, '#94a3b8', 'center', 400, FM);
+      if (sw.laps.length) { const l = sw.laps[0]; txt(g, `круг ${sw.laps.length}: ${pad(Math.floor(l / 60000))}:${pad(Math.floor(l / 1000) % 60)}.${pad(Math.floor(l / 10) % 100)}`, C, 304, 17, '#cbd5e1'); }
+      g.beginPath(); g.arc(C - 74, 370, 36, 0, 7); g.fillStyle = '#1f2433'; g.fill();
+      txt(g, sw.running ? 'Круг' : 'Сброс', C - 74, 370, 16, '#e2e8f0', 'center', 600);
+      g.beginPath(); g.arc(C + 74, 370, 36, 0, 7); g.fillStyle = sw.running ? '#3b1d2a' : a; g.fill();
+      g.fillStyle = sw.running ? '#fb7185' : '#0b0d12';
+      if (sw.running) { g.fillRect(C + 62, 356, 8, 28); g.fillRect(C + 78, 356, 8, 28); }
+      else { g.beginPath(); g.moveTo(C + 64, 354); g.lineTo(C + 90, 370); g.lineTo(C + 64, 386); g.closePath(); g.fill(); }
+    },
+    input(m) {
+      if (m.type !== 'tap') return;
+      const sw = M.sw;
+      if (m.y > 320 && m.x < C) { if (sw.running) sw.laps.unshift(sw.elapsed); else { sw.elapsed = 0; sw.laps = []; sw.jitter = 0; sw.periods = 0; } }
+      else if (m.y > 320 || (m.y > 140 && m.y < 230)) {
+        sw.running = !sw.running;
+        if (sw.running) { sw.periods = 0; UI.sysq.push(sys.semGive(SEM.sw)); }   // будим задачу stopwatch
+      }
+    },
+  },
+  tasks: {
+    draw(g) {
+      statusBar(g, 'Задачи ОС');
+      txt(g, `CPU ${Math.round(k.cpuLoad)}% · ${Math.round(k.csRate)} ctx/s`, C, 102, 16, '#94a3b8', 'center', 500, FM);
+      k.tasks.forEach((t, i) => {
+        const y = 134 + i * 25;
+        g.beginPath(); g.arc(C - 150, y, 5, 0, 7); g.fillStyle = t.color; g.fill();
+        txt(g, t.name, C - 138, y, 16, '#e2e8f0', 'left', 400, FM);
+        const sc = { RUNNING: '#4ade80', READY: '#fbbf24', BLOCKED: '#818cf8', SUSPENDED: '#f87171' }[t.state];
+        txt(g, t.state[0], C - 18, y, 15, sc, 'center', 600, FM);
+        txt(g, 'p' + t.prio, C + 10, y, 13, t.prio !== t.base ? '#f0abfc' : '#64748b', 'center', 400, FM);
+        rrect(g, C + 34, y - 4, 70, 8, 4); g.fillStyle = '#1b1f2b'; g.fill();
+        const w = clamp(t.cpuPct, 0, 100) / 100 * 70; if (w > 1) { rrect(g, C + 34, y - 4, Math.max(8, w), 8, 4); g.fillStyle = t.color; g.fill(); }
+        txt(g, t.cpuPct.toFixed(0) + '%', C + 146, y, 13, '#94a3b8', 'right', 400, FM);
+      });
+    },
+  },
+  inbox: { draw(g, now) { inbox.draw(g, now, false); }, input(m) { inbox.input(m, false); } },
+};
+function drawScreen(g, name, now, dt) { const s = SCREENS[name]; if (s) s.draw(g, now, dt); }
+
+/* ============================ 2b. ДРАЙВЕРЫ ВВОДА ============================
+   Тачскрин и кнопка: «железо» генерирует прерывания TOUCH/GPIO. ISR кладёт событие
+   в inputQ (xQueueSendFromISR) и выставляет флаги INPUT|WAKE. Если часы спят,
+   первое касание только будит систему (wake-on-tap) и в UI не попадает.       */
+const Touch = {
+  st: null, longT: 0, dragAcc: 0, dragX: 0, dragging: false, wakeOnly: false,
+  pos(e, cv) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * W }; },
+  post(m) { k.irq('TOUCH', () => { k.qSendFromISR(Q.input, m); k.setFlagsFromISR(ev, EV.INPUT | EV.WAKE); }); },
+  init(cv) {
+    cv.addEventListener('pointerdown', e => {
+      e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) { /* старый браузер */ }
+      const p = this.pos(e, cv);
+      this.st = { x: p.x, y: p.y, lx: p.x, ly: p.y, t: performance.now() }; this.dragging = false; this.dragAcc = 0; this.longFired = false;
+      this.wakeOnly = M.mode !== 'ACTIVE';
+      if (this.wakeOnly) { k.irq('TOUCH', () => k.setFlagsFromISR(ev, EV.WAKE)); return; }   // wake-on-tap
+      UI.pressFx = { x: p.x, y: p.y, t0: performance.now() };
+      clearTimeout(this.longT);
+      this.longT = setTimeout(() => { if (this.st && !this.dragging) { this.longFired = true; D.haptic.buzz(25); this.post({ type: 'long', x: p.x, y: p.y }); } }, 550);
+    });
+    cv.addEventListener('pointermove', e => {
+      if (!this.st || this.wakeOnly) return;
+      const p = this.pos(e, cv), s = this.st;
+      if (!this.dragging && Math.hypot(p.x - s.x, p.y - s.y) > 12) { this.dragging = true; clearTimeout(this.longT); }
+      if (this.dragging) { this.dragAcc += p.y - s.ly; }
+      s.lx = p.x; s.ly = p.y;
+    });
+    const end = e => {
+      if (!this.st) return; clearTimeout(this.longT);
+      const s = this.st; this.st = null;
+      if (this.wakeOnly) return;
+      const p = this.pos(e, cv), dx = p.x - s.x, dy = p.y - s.y, dist = Math.hypot(dx, dy), dtm = performance.now() - s.t;
+      this.flushDrag();
+      if (this.longFired) { this.post({ type: 'release' }); return; }
+      if (dist < 12) this.post({ type: 'tap', x: Math.round(p.x), y: Math.round(p.y) });
+      else {
+        if (dist > 40 && (dtm < 600 || Math.abs(dx) > Math.abs(dy))) {
+          const dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+          this.post({ type: 'swipe', dir, x0: Math.round(s.x), y0: Math.round(s.y) });
+        }
+        this.post({ type: 'release' });
+      }
+    };
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointercancel', end);
+  },
+  flushDrag() { // драйвер копит смещение и шлёт не чаще 1 события на кадр (как coalescing в реальных тач-контроллерах)
+    if (this.dragging && Math.abs(this.dragAcc) >= 1) { this.post({ type: 'drag', dy: Math.round(this.dragAcc) }); this.dragAcc = 0; }
+  },
+};
+const Button = {
+  t: 0, long: false,
+  down() {
+    this.long = false; clearTimeout(this.t);
+    this.t = setTimeout(() => { this.long = true; D.haptic.buzz(50); k.irq('GPIO', () => k.setFlagsFromISR(ev, M.mode === 'ACTIVE' ? EV.SLEEP : EV.WAKE)); }, 700);
+  },
+  up() {
+    clearTimeout(this.t); if (this.long) return;
+    k.irq('GPIO', () => {
+      if (M.mode !== 'ACTIVE') { k.setFlagsFromISR(ev, EV.WAKE); return; }
+      k.qSendFromISR(Q.input, { type: 'btn' }); k.setFlagsFromISR(ev, EV.INPUT | EV.WAKE | EV.BTN);
+    });
+  },
+};
+
+/* ============================ 6. DEBUG ============================ */
+const KIND_LABEL = { sys: 'sys', ipc: 'ipc', mem: 'mem', pwr: 'power', pi: 'PI', warn: 'warn', app: 'app', isr: 'IRQ', cs: 'ctx' };
+const Debug = {
+  tab: 'sched', win: 250, frozen: false, logPaused: false, kinds: new Set(['sys', 'ipc', 'mem', 'pwr', 'pi', 'warn', 'app']), logFrom: 0, lastDom: 0, lastTl: 0,
+  init() {
+    document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+      this.tab = b.dataset.tab;
+      document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', x === b));
+      document.querySelectorAll('.pane').forEach(p => p.hidden = p.dataset.pane !== this.tab);
+      this.lastDom = 0;
+    });
+    seg('#winSeg', 'w', v => { this.win = +v; $('#tlwin').textContent = v; });
+    $('#freeze').onclick = e => { this.frozen = !this.frozen; e.target.textContent = this.frozen ? 'Продолжить' : 'Пауза'; e.target.classList.toggle('on', this.frozen); };
+    const kd = $('#kinds');
+    Object.entries(KIND_LABEL).forEach(([kk, l]) => {
+      const b = document.createElement('button'); b.className = 'btn sm' + (this.kinds.has(kk) ? ' on' : ''); b.textContent = l; b.type = 'button';
+      b.onclick = () => { this.kinds.has(kk) ? this.kinds.delete(kk) : this.kinds.add(kk); b.classList.toggle('on'); this.lastDom = 0; if (kk === 'cs' && this.kinds.has('cs')) setCS(true); };
+      kd.appendChild(b);
+    });
+    $('#logPause').onclick = e => { this.logPaused = !this.logPaused; e.target.textContent = this.logPaused ? 'Продолжить' : 'Пауза'; e.target.classList.toggle('on', this.logPaused); };
+    $('#logClear').onclick = () => { this.logFrom = k.logSeq; this.lastDom = 0; };
+    $('#logTask').onchange = () => { this.lastDom = 0; };
+  },
+  onBoot() {
+    const sel = $('#logTask'), cur = sel.value; sel.innerHTML = '<option value="">все задачи</option>' + k.tasks.map(t => `<option>${t.name}</option>`).join('') + '<option value="ISR">ISR</option><option value="kernel">kernel</option>';
+    sel.value = cur; this.logFrom = 0; k.logCS = CS_ON;
+  },
+  update(now, fps) {
+    if (now - this.lastTl > 33 && this.tab === 'sched' && !this.frozen) { this.lastTl = now; this.drawTimeline(); }
+    if (now - this.lastDom < 200) return; this.lastDom = now;
+    this.chips(fps);
+    const c = k.cur; $('#running').innerHTML = c ? `RUNNING <b style="color:${c.color}">${c.name}</b> · prio ${c.prio} · PC=${hex(c.pc)} · tick ${k.now}` : '';
+    if (this.tab === 'sched') this.taskTable();
+    else if (this.tab === 'ipc') this.ipc();
+    else if (this.tab === 'log') this.logView();
+    else if (this.tab === 'res') this.res(fps);
+  },
+  chips(fps) {
+    const up = Math.floor(k.now / 1000);
+    $('#chips').innerHTML = [
+      `FPS <b>${fps}</b>`, `CPU <b>${Math.round(k.cpuLoad)}%</b>`, `ctx/s <b>${Math.round(k.csRate)}</b>`, `IRQ/s <b>${Math.round(k.irqRate)}</b>`,
+      [`режим <b>${M.mode}</b>`, 'mode-' + M.mode],
+      `бат <b style="color:${batColor(M.battery)}">${M.battery.toFixed(1)}%${M.charging ? '⚡' : ''}</b>`,
+      `uptime <b>${Math.floor(up / 60)}:${pad(up % 60)}</b>`, `${SIM.speed}×`,
+    ].map(s => Array.isArray(s) ? `<span class="chip ${s[1]}">${s[0]}</span>` : `<span class="chip">${s}</span>`).join('');
+  },
+  drawTimeline() {
+    const cv = $('#tl'), dpr = Math.min(2, devicePixelRatio || 1), cw = cv.clientWidth;
+    const rows = k.tasks.length, rowH = 16, top = 14, h = top + rows * rowH + 4;
+    if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px'; }
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, cw, h);
+    const lw = 78, tw = cw - lw - 4, win = this.win, px = tw / win, start = k.now - win + 1;
+    g.font = `11px ${FM}`; g.textBaseline = 'middle';
+    for (let i = 0; i < rows; i++) {
+      const t = k.tasks[i], y = top + i * rowH;
+      g.fillStyle = i % 2 ? '#0c0e14' : '#0e1018'; g.fillRect(lw, y, tw, rowH);
+      g.fillStyle = t.state === 'RUNNING' ? '#fff' : t.color; g.textAlign = 'left';
+      g.fillText((t.state === 'RUNNING' ? '▶ ' : '') + t.name + (t.prio !== t.base ? '↑' : ''), 4, y + rowH / 2);
+    }
+    for (let j = 0; j <= 10; j++) { const x = lw + j * tw / 10; g.fillStyle = '#1a1e2b'; g.fillRect(x, top, 1, rows * rowH); }
+    // сливаем подряд идущие тики одной задачи в один прямоугольник
+    let runId = 0, runStart = 0;
+    const flush = (endIdx) => {
+      if (!runId) return; const t = k.tasks[runId - 1]; if (!t) return;
+      g.fillStyle = t.color; g.fillRect(lw + runStart * px, top + (runId - 1) * rowH + 3, Math.max(1, (endIdx - runStart) * px), rowH - 6);
+    };
+    for (let i = 0; i < win; i++) {
+      const tk = start + i; const id = tk > 0 ? k.trace[tk % TRACE_LEN] : 0;
+      if (id !== runId) { flush(i); runId = id; runStart = i; }
+      if (tk > 0 && k.isrTrace[tk % TRACE_LEN]) { g.fillStyle = '#fcd34d'; g.fillRect(lw + i * px, 2, Math.max(1.5, px * 0.6), 9); }
+    }
+    flush(win);
+    g.fillStyle = '#565e73'; g.textAlign = 'right'; g.fillText(`t=${k.now}`, cw - 4, 6);
+    g.textAlign = 'left'; g.fillText('IRQ', 4, 6);
+  },
+  taskTable() {
+    $('#cssum').textContent = `ctx switches: ${fmtNum(k.cs)} · PI: ${k.piEvents}`;
+    $('#tasks').innerHTML = k.tasks.map(t => `<tr><td><span class="dot" style="background:${t.color}"></span>${t.name}</td>
+      <td>${t.prio !== t.base ? `<b style="color:#f0abfc">${t.prio}</b>←${t.base}` : t.prio}</td>
+      <td><span class="st st-${t.state}">${t.state}</span></td>
+      <td><div class="row" style="flex-wrap:nowrap"><div class="bar"><i style="width:${clamp(t.cpuPct, 0, 100)}%;background:${t.color}"></i></div>${t.cpuPct.toFixed(1)}%</div></td>
+      <td>${t.hwm}/${t.stack}</td><td class="waiter">${esc(t.wait)}${t.work > 0 && t.state !== 'BLOCKED' ? `<span style="color:var(--muted)">work ${t.work}</span>` : ''}</td>
+      <td style="color:var(--dim)">${hex(t.pc)} / ${hex(t.psp)}</td></tr>`).join('');
+  },
+  ipc() {
+    $('#leds').innerHTML = EVN.map((n, i) => `<div class="led ${ev.bits & (1 << i) ? 'on' : ''}"><i></i>${n}</div>`).join('');
+    $('#flagw').innerHTML = ev.waiters.length ? 'ждут: ' + ev.waiters.map(w => `<span style="color:${w.t.color}">${w.t.name}</span>[${k.maskNames(ev, w.mask)}]`).join(' · ') : 'никто не ждёт';
+    $('#queues').innerHTML = k.queues.map(q => `<div class="card"><div class="name"><span>${q.name}</span><span>${q.items.length}/${q.cap}</span></div>
+      <div class="bar"><i style="width:${q.items.length / q.cap * 100}%"></i></div>
+      <div class="items">${q.items.length ? q.items.map(m => `<span class="item">${esc(fmt(m))}</span>`).join('') : '<span class="empty">пусто</span>'}</div>
+      <div class="meta">sent ${q.sent} · recv ${q.recv} · peak ${q.peak} · <span style="color:${q.dropped ? 'var(--bad)' : 'inherit'}">dropped ${q.dropped}</span></div>
+      <div class="meta">ждут: ${q.rx.length ? q.rx.map(t => `<span style="color:${t.color}">${t.name}</span>`).join(', ') : '—'}</div></div>`).join('');
+    $('#mutexes').innerHTML = k.mutexes.map(m => `<div class="card"><div class="name"><span>${m.name}</span><span style="color:${m.owner ? m.owner.color : 'var(--muted)'}">${m.owner ? '🔒 ' + m.owner.name : 'свободен'}</span></div>
+      <div class="meta">ждут: ${m.waiters.length ? m.waiters.map(t => `<span style="color:${t.color}">${t.name}(p${t.prio})</span>`).join(', ') : '—'}</div>
+      <div class="meta">захватов ${m.locks} · конфликтов ${m.contention}${m.owner && m.owner.prio !== m.owner.base ? ` · <b style="color:#f0abfc">PI: ${m.owner.base}→${m.owner.prio}</b>` : ''}</div></div>`).join('');
+    $('#sems').innerHTML = k.sems.map(s => `<div class="card"><div class="name"><span>${s.name}</span><span>${s.count}/${s.max}</span></div>
+      <div class="meta">ждут: ${s.waiters.length ? s.waiters.map(t => `<span style="color:${t.color}">${t.name}</span>`).join(', ') : '—'}</div>
+      <div class="meta">give ${s.gives} · take ${s.takes}</div></div>`).join('');
+  },
+  logView() {
+    if (this.logPaused) return;
+    const who = $('#logTask').value, box = $('#log');
+    const out = [];
+    for (let i = k.log.length - 1; i >= 0 && out.length < 160; i--) {
+      const l = k.log[i]; if (l.n <= this.logFrom) break;
+      if (!this.kinds.has(l.kind)) continue;
+      if (who && !(who === 'ISR' ? l.who.startsWith('ISR') : l.who === who)) continue;
+      out.push(`<div class="ln k-${l.kind}"><span class="t">${pad(l.t, 7)}</span><span class="who" style="color:${l.color}">${esc(l.who)}</span>${esc(l.text)}</div>`);
+    }
+    box.innerHTML = out.reverse().join('');
+    box.scrollTop = box.scrollHeight;
+  },
+  res(fps) {
+    const KB = 1024, stacks = k.tasks.reduce((s, t) => s + t.stack, 0), tcb = k.tasks.length * 120;
+    const qmem = k.queues.reduce((s, q) => s + q.cap * q.itemSize + 80, 0) + k.sems.length * 80 + k.mutexes.length * 80 + 48;
+    let heap = 0; k.heap.forEach(b => heap += b.bytes + 8);
+    const segs = [['ядро .data/.bss', 10 * KB, '#60a5fa'], ['драйверы', 6 * KB, '#22d3ee'], ['TCB', tcb, '#f59e0b'], ['стеки задач', stacks, '#a78bfa'],
+      ['IPC-объекты', qmem, '#34d399'], ['line-буфер дисплея', 454 * 40 * 2, '#f472b6'], ['heap', heap, '#fbbf24']];
+    const used = segs.reduce((s, x) => s + x[1], 0), total = 256 * KB;
+    $('#ramb').innerHTML = segs.map(s => `<i style="width:${s[1] / total * 100}%;background:${s[2]}" title="${s[0]}"></i>`).join('');
+    $('#raml').innerHTML = segs.map(s => `<span style="white-space:nowrap"><span class="dot" style="background:${s[2]}"></span>${s[0]} ${(s[1] / KB).toFixed(1)}K</span>`).join(' · ');
+    $('#ramsum').textContent = `${(used / KB).toFixed(1)} / 256 КБ (${(used / total * 100).toFixed(0)}%)`;
+    const fl = [['bootloader', 32, '#64748b'], ['ядро', 48, '#60a5fa'], ['драйверы', 64, '#22d3ee'], ['UI-фреймворк', 180, '#a78bfa'], ['приложения', 220, '#34d399'], ['шрифты/ресурсы', 610, '#f472b6'], ['NVS', 16, '#fbbf24']];
+    const fu = fl.reduce((s, x) => s + x[1], 0);
+    $('#flb').innerHTML = fl.map(s => `<i style="width:${s[1] / 2048 * 100}%;background:${s[2]}"></i>`).join('');
+    $('#fll').innerHTML = fl.map(s => `<span style="white-space:nowrap"><span class="dot" style="background:${s[2]}"></span>${s[0]} ${s[1]}K</span>`).join(' · ');
+    $('#flsum').textContent = `${fu} / 2048 КБ`;
+    $('#heap').innerHTML = k.heap.size ? [...k.heap.values()].map(b => `<span class="item">#${b.id} ${b.tag} ${b.bytes}B · ${b.owner}</span>`).join('') : '<span class="empty">нет выделенных блоков — придёт уведомление, и здесь появится malloc</span>';
+    const hrs = CAP_MAH * M.battery / 100 / (M.mA || 1);
+    $('#perf').innerHTML = [
+      ['режим питания', `<b>${M.mode}</b> · ${((k.now - M.modeSince) / 1000).toFixed(0)} с`], ['ток', `${M.mA.toFixed(2)} мА`],
+      ['батарея', `${M.battery.toFixed(2)}% · ${CAP_MAH} мА·ч · ≈${Math.floor(hrs)} ч ${pad(Math.round(hrs % 1 * 60))} мин в реальном мире`],
+      ['ускорение разряда', `${M.drainX}×`], ['FPS (кадры, отданные задачей ui)', fps], ['кадров всего', D.display.frames],
+      ['системный тик', `${k.now} (${SIM.speed}× от реального времени)`], ['переключений контекста', fmtNum(k.cs)], ['прерываний', fmtNum(k.irqs)],
+      ['наследований приоритета', k.piEvents],
+    ].map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
+  },
+};
+function seg(sel, key, fn) {
+  const el = $(sel);
+  el.querySelectorAll('button').forEach(b => b.onclick = () => { el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); fn(b.dataset[key]); });
+}
+let CS_ON = false;
+function setCS(on) { CS_ON = on; k.logCS = on; $('#csLog').textContent = 'Писать ctx_switch в лог: ' + (on ? 'вкл' : 'выкл'); $('#csLog').classList.toggle('on', on); }
+
+/* ---------- пульт: внешние воздействия на «железо» ---------- */
+function initControls() {
+  seg('#speedSeg', 's', v => { SIM.speed = +v; });
+  seg('#actSeg', 'a', v => { D.accel.mode = v; });
+  seg('#drainSeg', 'd', v => { SIM.drainX = M.drainX = +v; });
+  let prevTilt = 10;
+  const tilt = $('#tilt');
+  tilt.oninput = () => {
+    const v = +tilt.value; D.accel.tilt = v; $('#tiltv').textContent = v + '°';
+    if (prevTilt > 45 && v < 25) raiseWrist();
+    if (v > 45 || v < 25) prevTilt = v;
+  };
+  function raiseWrist() {
+    if (!M.settings.raise) { k.klog(null, 'ACCEL_INT: жест подъёма проигнорирован (выключен в настройках)', 'pwr'); return; }
+    k.irq('ACCEL_INT', () => k.setFlagsFromISR(ev, EV.WAKE));
+  }
+  $('#raise').onclick = () => {
+    tilt.value = 80; D.accel.tilt = 80; $('#tiltv').textContent = '80°';
+    setTimeout(() => { tilt.value = 10; D.accel.tilt = 10; $('#tiltv').textContent = '10°'; prevTilt = 10; raiseWrist(); }, 350);
+  };
+  $('#injNotif').onclick = () => k.irq('BLE_RX', () => k.qSendFromISR(Q.bleRx, Object.assign({ type: 'ble' }, pick(SAMPLE_NOTIFS))));
+  $('#burst').onclick = () => k.irq('BLE_RX', () => k.setFlagsFromISR(ev, EV.SYNC));
+  $('#sleepBtn').onclick = () => k.irq('GPIO', () => k.setFlagsFromISR(ev, EV.SLEEP));
+  $('#rebootBtn').onclick = () => { SIM.rebootReq = true; };
+  $('#charge').onclick = e => { SIM.charging = M.charging = !M.charging; e.target.textContent = 'Зарядка: ' + (M.charging ? 'вкл ⚡' : 'выкл'); e.target.classList.toggle('on', M.charging); k.irq('VBUS', () => k.setFlagsFromISR(ev, EV.WAKE)); };
+  $('#csLog').onclick = () => setCS(!CS_ON);
+  $('#phoneSens').onclick = async e => {
+    const b = e.target;
+    if (D.accel.phoneOn) { D.accel.phoneOn = false; b.textContent = 'Датчики телефона'; b.classList.remove('on'); return; }
+    try {
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        const r = await DeviceMotionEvent.requestPermission(); if (r !== 'granted') throw new Error('отказано');
+      }
+      if (typeof DeviceMotionEvent === 'undefined') throw new Error('нет API');
+      window.addEventListener('devicemotion', m => {
+        const a = m.accelerationIncludingGravity; if (!a || a.x == null) return;
+        D.accel.phone = { x: a.x, y: a.y, z: a.z }; D.accel.phoneAt = performance.now();
+      });
+      D.accel.phoneOn = true; b.textContent = 'Датчики телефона: вкл'; b.classList.add('on');
+      setTimeout(() => { if (performance.now() - D.accel.phoneAt > 1500) b.textContent = 'Датчики: нет данных (нужен телефон)'; }, 1600);
+    } catch (err) { b.textContent = 'Датчики недоступны: ' + err.message; }
+  };
+  // клавиатура (для десктопа)
+  window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    const dirs = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+    if (dirs[e.key]) {
+      e.preventDefault();
+      if (M.mode !== 'ACTIVE') { k.irq('TOUCH', () => k.setFlagsFromISR(ev, EV.WAKE)); return; }
+      Touch.post({ type: 'swipe', dir: dirs[e.key], x0: C, y0: e.key === 'ArrowDown' && UI.screen === 'face' ? 40 : C });
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { Touch.post({ type: 'drag', dy: e.key === 'ArrowUp' ? -88 : 88 }); Touch.post({ type: 'release' }); }
+    } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) { Button.down(); setTimeout(() => Button.up(), 60); } }
+    else if (e.key === 's' || e.key === 'S' || e.key === 'ы' || e.key === 'Ы') k.irq('GPIO', () => k.setFlagsFromISR(ev, M.mode === 'ACTIVE' ? EV.SLEEP : EV.WAKE));
+  });
+}
+
+/* ============================ 7. MAIN LOOP ============================
+   requestAnimationFrame = «кварц» платы. Каждый кадр:
+   1) дисплей поднимает VSYNC (в AOD — раз в секунду, в DEEP — никогда);
+   2) ядро прогоняет столько тиков, сколько виртуальных мс прошло (с учётом скорости);
+   3) если задача ui отдала кадр (flush) — «DMA» переносит его на экран (рисуем canvas),
+      по завершении прерывание DMA_DONE отпускает семафор disp_dma.               */
+const cv = $('#screen'), g = cv.getContext('2d');
+let lastTs = 0, acc = 0, fpsN = 0, fpsT = 0, fps = 0;
+function resizeCanvas() { const sc = Math.min(2, devicePixelRatio || 1); cv.width = cv.height = Math.round(W * sc); }
+function frame(ts) {
+  const dt = Math.min(100, ts - (lastTs || ts)); lastTs = ts;
+  if (SIM.rebootReq) { SIM.rebootReq = false; boot(); }
+  const dsp = D.display;
+  if (dsp.on && (M.mode === 'ACTIVE' || (M.mode === 'LIGHT' && ts - dsp.lastAod > 1000))) {
+    dsp.lastAod = ts; k.irq('VSYNC', () => k.setFlagsFromISR(ev, EV.VSYNC));
+  }
+  Touch.flushDrag();
+  acc += dt * SIM.speed; let n = Math.floor(acc); acc -= n; n = Math.min(n, 400);
+  for (let i = 0; i < n; i++) k.tick();
+  if (dsp.frameReady) {
+    dsp.frameReady = false;
+    if (dsp.on) { const sc = cv.width / W; g.setTransform(sc, 0, 0, sc, 0, 0); UI.render(g, ts); fpsN++; }
+    k.irq('DMA_DONE', () => k.semGiveFromISR(SEM.dma));
+  }
+  if (!dsp.on && !dsp.blanked) {
+    dsp.blanked = true; const sc = cv.width / W; g.setTransform(sc, 0, 0, sc, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
+    if (M.battery <= 0) { g.strokeStyle = '#7f1d1d'; g.lineWidth = 4; rrect(g, C - 40, C - 20, 74, 40, 6); g.stroke(); g.fillStyle = '#7f1d1d'; g.fillRect(C + 36, C - 8, 6, 16); }
+  }
+  if (ts - fpsT >= 1000) { fps = fpsN; fpsN = 0; fpsT = ts; }
+  Debug.update(ts, fps);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- старт ---------- */
+resizeCanvas(); window.addEventListener('resize', resizeCanvas);
+boot();
+Touch.init(cv);
+const crown = $('#crown');
+crown.addEventListener('pointerdown', e => { e.preventDefault(); Button.down(); });
+crown.addEventListener('pointerup', () => Button.up());
+crown.addEventListener('pointercancel', () => clearTimeout(Button.t));
+crown.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('contextmenu', e => e.preventDefault());
+Debug.init(); initControls();
+requestAnimationFrame(frame);
+
+// PWA: service worker (только по http/https и не внутри песочницы-iframe)
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && window.top === window.self) {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* офлайн-режим недоступен — не критично */ });
+}
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#install').style.display = 'inline-block'; });
+$('#install').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('#install').style.display = 'none'; };
+</script>
+</body>
+</html>
