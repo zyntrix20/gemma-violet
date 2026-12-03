@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SerOAI</string>
+    <string name="widget_label">Уроки 9 Ж</string>
+    <string name="widget_description">Текущий урок, обратный отсчёт до звонка, следующий урок и расписание дня</string>
+    <string name="schedule_label">Расписание 9 Ж</string>
 </resources>
