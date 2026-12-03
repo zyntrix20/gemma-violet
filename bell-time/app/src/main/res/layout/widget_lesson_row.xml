@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One lesson in the widget list: [accent bar] 08:00  Subject name…  (always one line) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingVertical="1.5dp">
+
+    <!-- Marks the current lesson; invisible (not gone) on other rows so columns stay aligned -->
+    <ImageView
+        android:id="@+id/rowIndicator"
+        android:layout_width="3dp"
+        android:layout_height="12dp"
+        android:layout_marginEnd="7dp"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/row_indicator"
+        android:visibility="invisible" />
+
+    <TextView
+        android:id="@+id/rowTime"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif"
+        android:fontFeatureSettings="tnum"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/rowTitle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="9dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textSize="12sp" />
+</LinearLayout>

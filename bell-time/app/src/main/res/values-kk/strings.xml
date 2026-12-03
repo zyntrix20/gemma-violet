@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kazakh interface. Widget texts drawn in code are in Texts.kt (object Kazakh). -->
+<resources>
+    <string name="widget_title">Кесте</string>
+    <string name="widget_description">Бүгінгі сабақтар және қоңырауға дейінгі таймер; сабақтан кейін және демалыста — келесі оқу күнінің кестесі</string>
+
+    <string name="main_title">Кесте виджеті</string>
+    <string name="preview_caption">Виджет дәл қазір осылай көрінеді</string>
+    <string name="preview_caption_now">Қазір · %1$s\n%2$s</string>
+
+    <string name="section_theme">Тақырып</string>
+    <string name="theme_mono_dark">Қараңғы</string>
+    <string name="theme_mono_light">Ашық</string>
+    <string name="theme_amoled">AMOLED</string>
+    <string name="theme_graphite">Графит</string>
+    <string name="theme_amethyst">Аметист</string>
+    <string name="theme_ocean">Мұхит</string>
+
+    <string name="section_background">Фон</string>
+    <string name="bg_hint">Таңдау үшін бас. Суретті өшіру үшін басып тұр.</string>
+    <string name="bg_none">Тақырып</string>
+    <string name="bg_add">Қосу</string>
+    <string name="bg_set_ok">Сурет қосылды</string>
+    <string name="bg_set_fail">Суретті жүктеу мүмкін болмады</string>
+    <string name="bg_delete_title">Суретті өшіру керек пе?</string>
+    <string name="bg_delete_ok">Өшіру</string>
+    <string name="cancel">Бас тарту</string>
+    <string name="dim_label">Күңгірттеу</string>
+    <string name="auto_palette_hint">Суреттен авто-палитра әрқашан қосулы: мәтін, акцент және карточка түсі фонға қарай таңдалады</string>
+    <string name="picture_needed">Алдымен суретті таңда</string>
+
+    <string name="section_timer">Таймер</string>
+    <string name="show_seconds">Кері санақта секундтар</string>
+    <string name="show_seconds_hint">Виджеттегі таймер әр секунд сайын жүреді: «22 мин» орнына 21:34</string>
+    <string name="exact_alarm_hint">Android қолданбаға виджетті қоңырауға дәл жаңартуға рұқсат бермейді — санақ кешігуі мүмкін. «Оятқыштар мен еске салғыштар» рұқсатын бер.</string>
+    <string name="exact_alarm_grant">Рұқсат беру</string>
+
+    <string name="section_language">Тіл</string>
+    <string name="language_hint">Қолданба мен виджет тілі</string>
+
+    <string name="preview_unavailable">Алдын ала қарау қолжетімсіз: %1$s</string>
+
+    <string name="add_widget">Виджетті экранға қосу</string>
+    <string name="widget_hint">Немесе: жұмыс үстелін басып тұр → Виджеттер → Bell Time 9zh</string>
+</resources>

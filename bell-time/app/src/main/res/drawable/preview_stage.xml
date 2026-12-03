@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fake home-screen wallpaper behind the live widget preview -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:type="linear"
+        android:angle="315"
+        android:startColor="#FF3B2A6B"
+        android:centerColor="#FF1E2A55"
+        android:endColor="#FF0C3B3F" />
+    <corners android:radius="28dp" />
+</shape>

@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_default"
+    android:clipToOutline="true">
+
+    <!-- Theme gradient or the user's picture (darkened, rounded), drawn by WidgetRenderer -->
+    <ImageView
+        android:id="@+id/ivBg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="12dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- "Lesson in progress" indicator: two dots cross-fading forever = a soft pulse -->
+            <ViewFlipper
+                android:id="@+id/pulseDot"
+                android:layout_width="9dp"
+                android:layout_height="9dp"
+                android:layout_marginEnd="7dp"
+                android:autoStart="true"
+                android:flipInterval="900"
+                android:inAnimation="@anim/widget_pulse_in"
+                android:outAnimation="@anim/widget_pulse_out"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/pulseDotA"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:padding="1.5dp"
+                    android:src="@drawable/dot" />
+
+                <ImageView
+                    android:id="@+id/pulseDotB"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:src="@drawable/dot_halo" />
+            </ViewFlipper>
+
+            <TextView
+                android:id="@+id/tvHeaderTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="-0.01"
+                android:maxLines="1"
+                android:text="@string/widget_title"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/tvHeaderDate"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:maxLines="1"
+                android:fontFamily="sans-serif"
+                android:fontFeatureSettings="tnum"
+                android:text="Чт, 3 декабря"
+                android:textColor="#B3FFFFFF"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="8dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- Lessons, one row each (widget_lesson_row), filled by WidgetRenderer.
+                 Hidden on a narrow widget: the card then takes the whole width. -->
+            <LinearLayout
+                android:id="@+id/lessonsList"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:layout_weight="1.45"
+                android:orientation="vertical" />
+
+            <FrameLayout
+                android:id="@+id/cardFrame"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/ivCardFill"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/card_fill"
+                    android:tint="#2A2A2F" />
+
+                <ImageView
+                    android:id="@+id/ivCardStroke"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/card_stroke"
+                    android:tint="#33FFFFFF" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="12dp">
+
+                    <!-- What is happening right now: "Идёт урок", "Перемена", "Утро", "Уроки окончены", "Выходной"…
+                         Long labels shrink instead of being cut. -->
+                    <TextView
+                        android:id="@+id/tvRightTopLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="14dp"
+                        android:autoSizeMaxTextSize="9sp"
+                        android:autoSizeMinTextSize="7sp"
+                        android:autoSizeStepGranularity="0.5sp"
+                        android:autoSizeTextType="uniform"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="0.08"
+                        android:text="Идёт урок"
+                        android:textAllCaps="true"
+                        android:textColor="#D8B4FE"
+                        android:textSize="9sp" />
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp">
+
+                        <Chronometer
+                            android:id="@+id/chronoBig"
+                            android:layout_width="match_parent"
+                            android:layout_height="34dp"
+                            android:autoSizeMaxTextSize="28sp"
+                            android:autoSizeMinTextSize="15sp"
+                            android:autoSizeStepGranularity="1sp"
+                            android:autoSizeTextType="uniform"
+                            android:gravity="center"
+                            android:countDown="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:fontFeatureSettings="tnum"
+                            android:includeFontPadding="false"
+                            android:letterSpacing="-0.02"
+                            android:maxLines="1"
+                            android:textColor="#FFFFFF"
+                            android:textSize="28sp"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tvBigMinutes"
+                            android:layout_width="match_parent"
+                            android:layout_height="34dp"
+                            android:autoSizeMaxTextSize="28sp"
+                            android:autoSizeMinTextSize="15sp"
+                            android:autoSizeStepGranularity="1sp"
+                            android:autoSizeTextType="uniform"
+                            android:gravity="center"
+                            android:fontFamily="sans-serif-medium"
+                            android:fontFeatureSettings="tnum"
+                            android:includeFontPadding="false"
+                            android:letterSpacing="-0.02"
+                            android:maxLines="1"
+                            android:text="21:34"
+                            android:textColor="#FFFFFF"
+                            android:textSize="28sp" />
+                    </FrameLayout>
+
+                    <!-- Two info lines that slide in turns (e.g. "Физика · 3/7" ↔ "Далее: Химия") -->
+                    <ViewFlipper
+                        android:id="@+id/subFlipper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:autoStart="true"
+                        android:flipInterval="4500"
+                        android:inAnimation="@anim/widget_slide_in"
+                        android:outAnimation="@anim/widget_slide_out">
+
+                        <TextView
+                            android:id="@+id/tvRightSubLabel"
+                            style="@style/WidgetSubLabel"
+                            android:text="География · 1/7" />
+
+                        <TextView
+                            android:id="@+id/tvRightSubLabel2"
+                            style="@style/WidgetSubLabel"
+                            android:text="Далее: Физика" />
+                    </ViewFlipper>
+
+                    <ProgressBar
+                        android:id="@+id/progressLesson"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="4dp"
+                        android:layout_marginTop="9dp"
+                        android:max="100"
+                        android:progress="45"
+                        android:progressDrawable="@drawable/progress_custom" />
+
+                    <TextView
+                        android:id="@+id/tvRightFooter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:fontFamily="sans-serif"
+                        android:fontFeatureSettings="tnum"
+                        android:text="08:00–08:40"
+                        android:textColor="#80FFFFFF"
+                        android:textSize="10sp" />
+                </LinearLayout>
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+</FrameLayout>

@@ -1,0 +1,55 @@
+name: Build Bell Time 9zh
+
+on:
+  push:
+    paths:
+      - 'bell-time/**'
+      - '.github/workflows/bell-time.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bell-time
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --stacktrace
+
+      - name: Rename APK
+        run: |
+          mkdir -p ../out
+          cp app/build/outputs/apk/release/*.apk ../out/BellTime-9zh.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BellTime-9zh.apk
+          path: out/BellTime-9zh.apk
+
+      # Fixed tag: the download link below never changes, each build replaces the file.
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: bell-time
+          name: Bell Time 9zh
+          body: |
+            Виджет школьного расписания Bell Time 9zh.
+            Скачайте BellTime-9zh.apk на Android-телефон (Android 8.0+), откройте файл и разрешите установку.
+            Сборка 1.0.${{ github.run_number }}.
+          files: out/BellTime-9zh.apk
+          make_latest: false

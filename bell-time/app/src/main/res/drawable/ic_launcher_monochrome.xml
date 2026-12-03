@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon (Android 13+): one colour, the clock face is cut out of the bell. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M30.5,40 A20,20 0 0 0 30.5,60 M77.5,40 A20,20 0 0 1 77.5,60" android:strokeColor="#FFFFFF" android:strokeWidth="2.6" android:strokeLineCap="round" />
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M50.5,30.5a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0z M49,72.5a5,5 0 1 0 10,0a5,5 0 1 0 -10,0z M54,33 C43.5,33 38.5,41 38.5,51 L38.5,62 L34,67.5 Q33,70 36,70 L72,70 Q75,70 74,67.5 L69.5,62 L69.5,51 C69.5,41 64.5,33 54,33 Z M43.5,53a10.5,10.5 0 1 0 21,0a10.5,10.5 0 1 0 -21,0z" />
+    <path android:pathData="M54,53 L54,46 M54,53 L59,56" android:strokeColor="#FFFFFF" android:strokeWidth="2.4" android:strokeLineCap="round" />
+</vector>
