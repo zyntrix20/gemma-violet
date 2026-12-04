@@ -270,6 +270,44 @@
                     </LinearLayout>
                 </LinearLayout>
 
+                <!-- Morning summary notification -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/section_bg"
+                    android:orientation="vertical"
+                    android:paddingVertical="14dp">
+
+                    <TextView
+                        style="@style/SectionTitle"
+                        android:text="@string/section_morning" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/swMorning"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:paddingHorizontal="16dp"
+                        android:text="@string/morning_switch"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        style="@style/SectionHint"
+                        android:layout_marginTop="0dp"
+                        android:text="@string/morning_hint" />
+
+                    <Button
+                        android:id="@+id/btnMorningTime"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/morning_time" />
+                </LinearLayout>
+
                 <Button
                     android:id="@+id/btnAddWidget"
                     android:layout_width="match_parent"

@@ -37,6 +37,13 @@
     <string name="exact_alarm_hint">Android не даёт приложению обновлять виджет точно по звонку — отсчёт может опаздывать. Разреши «Будильники и напоминания».</string>
     <string name="exact_alarm_grant">Разрешить</string>
 
+    <string name="section_morning">Утреннее уведомление</string>
+    <string name="morning_switch">Сводка на день</string>
+    <string name="morning_hint">Утром придёт уведомление: сколько сегодня уроков и какой первый. Только в учебные дни.</string>
+    <string name="morning_time">Время: %1$s</string>
+    <string name="morning_on">Уведомление придёт в %1$s</string>
+    <string name="morning_channel">Утренняя сводка</string>
+    <string name="morning_denied">Без разрешения на уведомления сводка не придёт</string>
     <string name="section_language">Язык</string>
     <string name="language_hint">Язык приложения и виджета</string>
     <!-- Language names are always written in their own language -->

@@ -56,6 +56,12 @@ abstract class Texts {
     abstract val lessonsNotAdded: String
     abstract val scheduleEmpty: String
 
+    // ---- morning notification
+    /** "Сегодня 6 уроков" / "Бүгін 6 сабақ". */
+    abstract fun morningTitle(count: Int): String
+    /** "Первый — Физика в 08:00 · последний звонок в 14:05". */
+    abstract fun morningText(firstTitle: String, firstAt: String, lastBell: String): String
+
     // ---- one sentence about the moment (preview caption, accessibility)
     abstract fun describeLesson(n: Int, title: String, left: String): String
     abstract fun describeBreak(prevN: Int, nextTitle: String, left: String): String
@@ -158,6 +164,10 @@ object Russian : Texts() {
     override val lessonsNotAdded = "Уроки не добавлены"
     override val scheduleEmpty = "Расписание пустое"
 
+    override fun morningTitle(count: Int) = "Сегодня ${lessonsCount(count)}"
+    override fun morningText(firstTitle: String, firstAt: String, lastBell: String) =
+        "Первый — $firstTitle в $firstAt · последний звонок в $lastBell"
+
     override fun describeLesson(n: Int, title: String, left: String) = "Идёт $n-й урок «$title», до звонка $left"
     override fun describeBreak(prevN: Int, nextTitle: String, left: String) =
         "Перемена после $prevN-го урока, через $left — «$nextTitle»"
@@ -239,6 +249,10 @@ object Kazakh : Texts() {
     override val noLessons = "Сабақ жоқ"
     override val lessonsNotAdded = "Сабақтар қосылмаған"
     override val scheduleEmpty = "Кесте бос"
+
+    override fun morningTitle(count: Int) = "Бүгін ${lessonsCount(count)}"
+    override fun morningText(firstTitle: String, firstAt: String, lastBell: String) =
+        "Бірінші сабақ: $firstTitle, $firstAt · Соңғы қоңырау: $lastBell"
 
     override fun describeLesson(n: Int, title: String, left: String) =
         "$n-сабақ «$title» жүріп жатыр, қоңырауға $left қалды"

@@ -47,6 +47,30 @@ object WidgetRenderer {
         return CORNER_DP
     }
 
+    /** Ids of one copy of the card content (see [EventTransitions]). */
+    private class Card(
+        val root: Int,
+        val topLabel: Int,
+        val chrono: Int,
+        val bigMinutes: Int,
+        val subFlipper: Int,
+        val sub1: Int,
+        val sub2: Int,
+        val progress: Int,
+        val footer: Int
+    )
+
+    private val CARDS = arrayOf(
+        Card(
+            R.id.cardSlotA, R.id.tvRightTopLabel, R.id.chronoBig, R.id.tvBigMinutes, R.id.subFlipper,
+            R.id.tvRightSubLabel, R.id.tvRightSubLabel2, R.id.progressLesson, R.id.tvRightFooter
+        ),
+        Card(
+            R.id.cardSlotB, R.id.tvRightTopLabelB, R.id.chronoBigB, R.id.tvBigMinutesB, R.id.subFlipperB,
+            R.id.tvRightSubLabelB, R.id.tvRightSubLabel2B, R.id.progressLessonB, R.id.tvRightFooterB
+        )
+    )
+
     /** Below this width the lesson list is hidden and the card fills the widget. */
     private const val COMPACT_WIDTH_DP = 250
     private const val MAX_BITMAP_SIDE = 720
@@ -189,6 +213,7 @@ object WidgetRenderer {
             val row = RemoteViews(context.packageName, R.layout.widget_lesson_row)
             row.setViewVisibility(R.id.rowIndicator, View.GONE)
             row.setViewVisibility(R.id.rowTime, View.GONE)
+            row.setViewVisibility(R.id.rowDot, View.GONE)
             row.setTextViewText(R.id.rowTitle, if (Schedule.isEmpty) Texts.current.scheduleEmpty else Texts.current.noLessons)
             row.setTextColor(R.id.rowTitle, st.textSecondary)
             views.addView(R.id.lessonsList, row)
@@ -216,6 +241,9 @@ object WidgetRenderer {
             if (isCurrent) row.setInt(R.id.rowIndicator, "setColorFilter", st.accent or 0xFF000000.toInt())
 
             row.setTextViewText(R.id.rowTime, item.start.format(Schedule.timeFormat))
+            // Subject colour; finished lessons keep only a faint trace of it.
+            row.setInt(R.id.rowDot, "setColorFilter", dotColor(item.subject, st))
+            row.setInt(R.id.rowDot, "setImageAlpha", if (isPast) 0x55 else 0xFF)
             row.setTextColor(
                 R.id.rowTime,
                 when {
@@ -243,12 +271,23 @@ object WidgetRenderer {
         }
     }
 
+    /** Subject colour; on light pictures (dark text) it is deepened so yellow / lime stay visible. */
+    private fun dotColor(subject: Subject, st: WidgetStyle): Int {
+        if (!st.isLightBackground) return subject.color
+        val hsv = FloatArray(3)
+        Color.colorToHSV(subject.color, hsv)
+        hsv[1] = (hsv[1] * 1.1f).coerceAtMost(1f)
+        hsv[2] *= 0.72f
+        return Color.HSVToColor(hsv)
+    }
+
     /**
      * Big countdown. With seconds on, a Chronometer counts down by itself on the home screen
      * every second, so the remaining time is always exact even between widget updates.
      */
     private fun setCountdown(
         views: RemoteViews,
+        c: Card,
         target: LocalDateTime,
         now: LocalDateTime,
         nowElapsed: Long,
@@ -257,30 +296,30 @@ object WidgetRenderer {
     ) {
         if (showSeconds) {
             val remainingMs = Duration.between(now, target).toMillis().coerceAtLeast(0)
-            views.setViewVisibility(R.id.tvBigMinutes, View.GONE)
-            views.setViewVisibility(R.id.chronoBig, View.VISIBLE)
-            views.setChronometerCountDown(R.id.chronoBig, true)
-            views.setChronometer(R.id.chronoBig, nowElapsed + remainingMs, null, true)
+            views.setViewVisibility(c.bigMinutes, View.GONE)
+            views.setViewVisibility(c.chrono, View.VISIBLE)
+            views.setChronometerCountDown(c.chrono, true)
+            views.setChronometer(c.chrono, nowElapsed + remainingMs, null, true)
         } else {
-            showBigText(views, Schedule.formatMinutes(minutesLeft))
+            showBigText(views, c, Schedule.formatMinutes(minutesLeft))
         }
     }
 
-    private fun showBigText(views: RemoteViews, text: String) {
-        views.setChronometer(R.id.chronoBig, SystemClock.elapsedRealtime(), null, false)
-        views.setViewVisibility(R.id.chronoBig, View.GONE)
-        views.setViewVisibility(R.id.tvBigMinutes, View.VISIBLE)
-        views.setTextViewText(R.id.tvBigMinutes, text)
+    private fun showBigText(views: RemoteViews, c: Card, text: String) {
+        views.setChronometer(c.chrono, SystemClock.elapsedRealtime(), null, false)
+        views.setViewVisibility(c.chrono, View.GONE)
+        views.setViewVisibility(c.bigMinutes, View.VISIBLE)
+        views.setTextViewText(c.bigMinutes, text)
     }
 
     /**
      * Fills the two lines of the sliding sub label. With one line the flipper is
      * effectively stopped (huge interval) and both children show the same text.
      */
-    private fun setSubLines(views: RemoteViews, first: String, second: String?) {
-        views.setTextViewText(R.id.tvRightSubLabel, first)
-        views.setTextViewText(R.id.tvRightSubLabel2, second ?: first)
-        views.setInt(R.id.subFlipper, "setFlipInterval", if (second != null) 4500 else Int.MAX_VALUE)
+    private fun setSubLines(views: RemoteViews, c: Card, first: String, second: String?) {
+        views.setTextViewText(c.sub1, first)
+        views.setTextViewText(c.sub2, second ?: first)
+        views.setInt(c.subFlipper, "setFlipInterval", if (second != null) 4500 else Int.MAX_VALUE)
     }
 
     fun build(
@@ -289,6 +328,11 @@ object WidgetRenderer {
         widthDp: Int,
         heightDp: Int,
         clickIntent: PendingIntent?,
+        /**
+         * Who is drawn (a widget id or [EventTransitions.PREVIEW]): when the event changes for it,
+         * the card animates to the new one. null = no animation.
+         */
+        transitionOwner: String? = null,
         /** Moment to render (the current time; a parameter so tests can pass another one). */
         now: LocalDateTime = LocalDateTime.now()
     ): RemoteViews {
@@ -307,20 +351,22 @@ object WidgetRenderer {
         // ---- Colors ----
         views.setTextColor(R.id.tvHeaderTitle, st.textPrimary)
         views.setTextColor(R.id.tvHeaderDate, st.textSecondary)
-        views.setTextColor(R.id.tvRightTopLabel, st.accent)
-        views.setTextColor(R.id.tvBigMinutes, st.textPrimary)
-        views.setTextColor(R.id.chronoBig, st.textPrimary)
-        views.setTextColor(R.id.tvRightSubLabel, st.textSecondary)
-        views.setTextColor(R.id.tvRightSubLabel2, st.textSecondary)
+        for (k in CARDS) {
+            views.setTextColor(k.topLabel, st.accent)
+            views.setTextColor(k.bigMinutes, st.textPrimary)
+            views.setTextColor(k.chrono, st.textPrimary)
+            views.setTextColor(k.sub1, st.textSecondary)
+            views.setTextColor(k.sub2, st.textSecondary)
+            views.setTextColor(k.footer, st.textMuted)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                views.setColorStateList(k.progress, "setProgressTintList", ColorStateList.valueOf(st.accent))
+                views.setColorStateList(
+                    k.progress, "setProgressBackgroundTintList", ColorStateList.valueOf(st.progressTrack)
+                )
+            }
+        }
         views.setInt(R.id.pulseDotA, "setColorFilter", st.accent or 0xFF000000.toInt())
         views.setInt(R.id.pulseDotB, "setColorFilter", st.accent or 0xFF000000.toInt())
-        views.setTextColor(R.id.tvRightFooter, st.textMuted)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            views.setColorStateList(R.id.progressLesson, "setProgressTintList", ColorStateList.valueOf(st.accent))
-            views.setColorStateList(
-                R.id.progressLesson, "setProgressBackgroundTintList", ColorStateList.valueOf(st.progressTrack)
-            )
-        }
 
         // ---- Content ----
         // One snapshot of "now" for everything, so the countdown and the state always agree.
@@ -335,6 +381,16 @@ object WidgetRenderer {
         views.setViewVisibility(R.id.lessonsList, if (widthDp < COMPACT_WIDTH_DP) View.GONE else View.VISIBLE)
         val state = Schedule.stateAt(today, time)
         val t = Texts.current
+
+        // The event changed since the last update: the other card copy gets the new content
+        // and slides in (the launcher plays the flipper animation), the old one leaves.
+        val slot = if (transitionOwner == null) 0
+        else EventTransitions.slotFor(context, transitionOwner, EventTransitions.eventKey(state, today))
+        val c = CARDS[slot]
+        views.setDisplayedChild(R.id.cardFlipper, slot)
+        // The hidden copy stops its own countdown.
+        val hidden = CARDS[1 - slot]
+        views.setChronometer(hidden.chrono, SystemClock.elapsedRealtime(), null, false)
         fun hm(x: LocalTime) = x.format(Schedule.timeFormat)
 
         fun header(date: LocalDate) {
@@ -344,25 +400,25 @@ object WidgetRenderer {
 
         fun progress(value: Int?) {
             if (value == null) {
-                views.setViewVisibility(R.id.progressLesson, View.GONE)
+                views.setViewVisibility(c.progress, View.GONE)
             } else {
-                views.setViewVisibility(R.id.progressLesson, View.VISIBLE)
-                views.setProgressBar(R.id.progressLesson, 100, value, false)
+                views.setViewVisibility(c.progress, View.VISIBLE)
+                views.setProgressBar(c.progress, 100, value, false)
             }
         }
 
         /** Lessons are over / day off: the widget already lives in the next school day. */
         fun showNextDay(next: NextDay?, topLabel: String, footer: String) {
             views.setViewVisibility(R.id.pulseDot, View.GONE)
-            views.setTextViewText(R.id.tvRightTopLabel, topLabel)
+            views.setTextViewText(c.topLabel, topLabel)
             // Nothing is counting down: no progress bar (the layout's placeholder must never show).
             progress(null)
             if (next == null) {
                 header(today)
                 fillLessons(context, views, emptyList(), -1, null, rows, st)
-                showBigText(views, "—")
-                setSubLines(views, t.noLessons, null)
-                views.setTextViewText(R.id.tvRightFooter, footer)
+                showBigText(views, c, "—")
+                setSubLines(views, c, t.noLessons, null)
+                views.setTextViewText(c.footer, footer)
                 return
             }
             val first = next.lessons.first()
@@ -370,60 +426,56 @@ object WidgetRenderer {
             header(next.date)
             fillLessons(context, views, next.lessons, -1, null, rows, st)
             // Big: when the next school day starts; the sub lines say which day and what lesson.
-            showBigText(views, first.start.format(Schedule.timeFormat))
-            setSubLines(
-                views,
+            showBigText(views, c, first.start.format(Schedule.timeFormat))
+            setSubLines(views, c,
                 "${Schedule.relativeDayShort(today, next.date)}: ${first.title}",
                 t.dayLessons(next.lessons.size, first.start, last.end)
             )
-            views.setTextViewText(R.id.tvRightFooter, footer)
+            views.setTextViewText(c.footer, footer)
         }
 
         when (state) {
             is ScheduleState.InLesson -> {
                 header(today)
                 fillLessons(context, views, lessons, state.index, time, rows, st)
-                views.setTextViewText(R.id.tvRightTopLabel, t.stateLesson)
-                setCountdown(views, today.atTime(state.lesson.end), nowDt, nowElapsed, state.minutesLeft, settings.showSeconds)
+                views.setTextViewText(c.topLabel, t.stateLesson)
+                setCountdown(views, c, today.atTime(state.lesson.end), nowDt, nowElapsed, state.minutesLeft, settings.showSeconds)
                 val nextLesson = lessons.getOrNull(state.index + 1)
-                setSubLines(
-                    views,
+                setSubLines(views, c,
                     t.lessonOfTotal(state.lesson.title, state.lesson.number, state.total),
                     if (nextLesson != null) t.next(nextLesson.title) else t.lastLesson
                 )
                 views.setViewVisibility(R.id.pulseDot, View.VISIBLE)
                 progress(state.progress)
-                views.setTextViewText(R.id.tvRightFooter, t.bellAt(hm(state.lesson.end)))
+                views.setTextViewText(c.footer, t.bellAt(hm(state.lesson.end)))
             }
 
             is ScheduleState.OnBreak -> {
                 header(today)
                 fillLessons(context, views, lessons, -1, time, rows, st)
-                views.setTextViewText(R.id.tvRightTopLabel, t.stateBreak)
-                setCountdown(views, today.atTime(state.next.start), nowDt, nowElapsed, state.minutesLeft, settings.showSeconds)
-                setSubLines(
-                    views,
+                views.setTextViewText(c.topLabel, t.stateBreak)
+                setCountdown(views, c, today.atTime(state.next.start), nowDt, nowElapsed, state.minutesLeft, settings.showSeconds)
+                setSubLines(views, c,
                     t.next(state.next.title),
                     t.lessonNumber(state.next.number, state.total)
                 )
                 views.setViewVisibility(R.id.pulseDot, View.GONE)
                 progress(state.progress)
-                views.setTextViewText(R.id.tvRightFooter, t.lessonAt(hm(state.next.start)))
+                views.setTextViewText(c.footer, t.lessonAt(hm(state.next.start)))
             }
 
             is ScheduleState.BeforeFirst -> {
                 header(today)
                 fillLessons(context, views, lessons, -1, time, rows, st)
-                views.setTextViewText(R.id.tvRightTopLabel, t.stateMorning)
-                setCountdown(views, today.atTime(state.first.start), nowDt, nowElapsed, state.minutesLeft, settings.showSeconds)
-                setSubLines(
-                    views,
+                views.setTextViewText(c.topLabel, t.stateMorning)
+                setCountdown(views, c, today.atTime(state.first.start), nowDt, nowElapsed, state.minutesLeft, settings.showSeconds)
+                setSubLines(views, c,
                     state.first.title,
                     t.dayLessons(state.total, state.first.start, state.last.end)
                 )
                 views.setViewVisibility(R.id.pulseDot, View.GONE)
                 progress(null)
-                views.setTextViewText(R.id.tvRightFooter, t.firstLessonAt(hm(state.first.start)))
+                views.setTextViewText(c.footer, t.firstLessonAt(hm(state.first.start)))
             }
 
             is ScheduleState.DayOver -> showNextDay(
@@ -447,11 +499,11 @@ object WidgetRenderer {
                 header(today)
                 views.setViewVisibility(R.id.pulseDot, View.GONE)
                 fillLessons(context, views, emptyList(), -1, null, rows, st)
-                views.setTextViewText(R.id.tvRightTopLabel, t.stateNoSchedule)
-                showBigText(views, "—")
-                setSubLines(views, t.lessonsNotAdded, null)
+                views.setTextViewText(c.topLabel, t.stateNoSchedule)
+                showBigText(views, c, "—")
+                setSubLines(views, c, t.lessonsNotAdded, null)
                 progress(null)
-                views.setTextViewText(R.id.tvRightFooter, "")
+                views.setTextViewText(c.footer, "")
             }
         }
         views.setContentDescription(android.R.id.background, Schedule.describe(today, state))

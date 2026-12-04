@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One lesson in the widget list: [accent bar] 08:00  Subject name…  (always one line) -->
+<!-- One lesson in the widget list: [accent bar] 08:00 [subject colour] Subject name…  (always one line) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -28,11 +28,20 @@
         android:maxLines="1"
         android:textSize="12sp" />
 
+    <!-- Colour of the subject, so a lesson is found at a glance -->
+    <ImageView
+        android:id="@+id/rowDot"
+        android:layout_width="6dp"
+        android:layout_height="6dp"
+        android:layout_marginStart="8dp"
+        android:contentDescription="@null"
+        android:src="@drawable/dot" />
+
     <TextView
         android:id="@+id/rowTitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="9dp"
+        android:layout_marginStart="6dp"
         android:layout_weight="1"
         android:ellipsize="end"
         android:fontFamily="sans-serif"

@@ -2,6 +2,7 @@ package com.serwxl.schedule9z
 
 import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
+import android.app.TimePickerDialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
@@ -13,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -40,6 +42,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.snackbar.Snackbar
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
@@ -79,6 +82,19 @@ class MainActivity : AppCompatActivity() {
             renderPreview(animate = false)
             val now = System.currentTimeMillis()
             main.postDelayed(this, 60_000 - now % 60_000 + 150)
+        }
+    }
+
+    private lateinit var swMorning: MaterialSwitch
+    private lateinit var btnMorningTime: Button
+
+    /** Android 13+: the morning summary needs the notification permission. */
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted: Boolean ->
+        if (granted) {
+            enableMorning(true)
+        } else {
+            swMorning.isChecked = false
+            showMessage(getString(R.string.morning_denied))
         }
     }
 
@@ -161,6 +177,8 @@ class MainActivity : AppCompatActivity() {
                 commit(refreshControls = false)
             }
         }
+
+        setupMorning()
 
         findViewById<Button>(R.id.btnGrantExactAlarm).setOnClickListener {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -281,11 +299,29 @@ class MainActivity : AppCompatActivity() {
         val heightDp = (previewHost.height / density).roundToInt().coerceAtLeast(120)
         val moment = LocalDateTime.now()
         updateCaption(moment)
+        val old = (0 until previewHost.childCount).map { previewHost.getChildAt(it) }
         val fresh = try {
+            val views = WidgetRenderer.build(
+                applicationContext, settings, widthDp, heightDp, null,
+                transitionOwner = EventTransitions.PREVIEW, now = moment
+            )
+            if (!animate && old.size == 1) {
+                // Same views updated in place, like the launcher does: when the bell rings
+                // the card plays the same event animation as on the home screen.
+                val reapplied = try {
+                    views.reapply(applicationContext, old[0])
+                    true
+                } catch (_: Throwable) {
+                    false // e.g. an old layout: inflate it anew below
+                }
+                if (reapplied) {
+                    tvPreviewError.visibility = View.GONE
+                    return
+                }
+            }
             // Inflate with the application context: the activity inflater is hooked by AppCompat,
             // the application one gives exactly the views the launcher creates.
-            WidgetRenderer.build(applicationContext, settings, widthDp, heightDp, null, moment)
-                .apply(applicationContext, previewHost)
+            views.apply(applicationContext, previewHost)
         } catch (t: Throwable) {
             // The preview must never crash the settings screen — show what went wrong instead.
             previewHost.removeAllViews()
@@ -297,7 +333,6 @@ class MainActivity : AppCompatActivity() {
         }
         tvPreviewError.visibility = View.GONE
         val params = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        val old = (0 until previewHost.childCount).map { previewHost.getChildAt(it) }
 
         if (!animate || old.isEmpty()) {
             previewHost.removeAllViews()
@@ -313,6 +348,49 @@ class MainActivity : AppCompatActivity() {
         for (v in old) {
             v.animate().alpha(0f).setDuration(220).withEndAction { previewHost.removeView(v) }.start()
         }
+    }
+
+    // ------------------------------------------------------------------ morning summary
+
+    private fun setupMorning() {
+        swMorning = findViewById(R.id.swMorning)
+        btnMorningTime = findViewById(R.id.btnMorningTime)
+        // Permission taken away in system settings: show the switch as off.
+        swMorning.isChecked = MorningNotifier.isEnabled(this) && MorningNotifier.hasPermission(this)
+        updateMorningTime()
+        swMorning.setOnCheckedChangeListener { v, checked ->
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            when {
+                !checked -> enableMorning(false)
+                MorningNotifier.hasPermission(this) -> enableMorning(true)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+                    askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                else -> enableMorning(true)
+            }
+        }
+        btnMorningTime.setOnClickListener {
+            val t = MorningNotifier.time(this)
+            TimePickerDialog(this, { _, h, m ->
+                MorningNotifier.setTime(this, LocalTime.of(h, m))
+                updateMorningTime()
+                if (swMorning.isChecked) showMessage(getString(R.string.morning_on, formatMorningTime()))
+            }, t.hour, t.minute, DateFormat.is24HourFormat(this)).show()
+        }
+    }
+
+    private fun enableMorning(on: Boolean) {
+        MorningNotifier.setEnabled(this, on)
+        updateMorningTime()
+        if (on) showMessage(getString(R.string.morning_on, formatMorningTime()))
+    }
+
+    private fun formatMorningTime(): String = MorningNotifier.time(this).format(Schedule.timeFormat)
+
+    private fun updateMorningTime() {
+        btnMorningTime.text = getString(R.string.morning_time, formatMorningTime())
+        val on = swMorning.isChecked
+        btnMorningTime.isEnabled = on
+        btnMorningTime.animate().alpha(if (on) 1f else 0.45f).setDuration(200).start()
     }
 
     // ------------------------------------------------------------------ language & animations

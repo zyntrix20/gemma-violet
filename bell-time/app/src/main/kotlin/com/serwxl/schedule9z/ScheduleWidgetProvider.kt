@@ -25,6 +25,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         cancelTick(context)
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        for (id in appWidgetIds) EventTransitions.forget(context, id.toString())
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -173,7 +178,10 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             )
             // Texts in the chosen interface language (also for widgets updated in the background).
             val localized = AppLanguage.localized(context)
-            val views = WidgetRenderer.build(localized, SettingsStore.load(context), widthDp, heightDp, openApp)
+            val views = WidgetRenderer.build(
+                localized, SettingsStore.load(context), widthDp, heightDp, openApp,
+                transitionOwner = id.toString()
+            )
             manager.updateAppWidget(id, views)
         }
     }

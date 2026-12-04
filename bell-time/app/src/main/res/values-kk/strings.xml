@@ -35,6 +35,13 @@
     <string name="exact_alarm_hint">Android қолданбаға виджетті қоңырауға дәл жаңартуға рұқсат бермейді — санақ кешігуі мүмкін. «Оятқыштар мен еске салғыштар» рұқсатын бер.</string>
     <string name="exact_alarm_grant">Рұқсат беру</string>
 
+    <string name="section_morning">Таңғы хабарлама</string>
+    <string name="morning_switch">Күн жоспары</string>
+    <string name="morning_hint">Таңертең хабарлама келеді: бүгін неше сабақ және біріншісі қандай. Тек оқу күндері.</string>
+    <string name="morning_time">Уақыты: %1$s</string>
+    <string name="morning_on">Хабарлама уақыты: %1$s</string>
+    <string name="morning_channel">Таңғы жоспар</string>
+    <string name="morning_denied">Хабарламаға рұқсат болмаса, жоспар келмейді</string>
     <string name="section_language">Тіл</string>
     <string name="language_hint">Қолданба мен виджет тілі</string>
 

@@ -125,122 +125,249 @@
                     android:src="@drawable/card_stroke"
                     android:tint="#33FFFFFF" />
 
-                <LinearLayout
+                <!-- What happens now. Two copies of the card content: when the event changes
+                     (break → lesson, lesson → break, lessons over…) the new one is filled and
+                     slides in while the old one leaves, see WidgetRenderer / EventTransitions. -->
+                <ViewFlipper
+                    android:id="@+id/cardFlipper"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_horizontal"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="12dp">
+                    android:animateFirstView="false"
+                    android:inAnimation="@anim/widget_event_in"
+                    android:measureAllChildren="false"
+                    android:outAnimation="@anim/widget_event_out">
 
-                    <!-- What is happening right now: "Идёт урок", "Перемена", "Утро", "Уроки окончены", "Выходной"…
-                         Long labels shrink instead of being cut. -->
-                    <TextView
-                        android:id="@+id/tvRightTopLabel"
-                        android:layout_width="match_parent"
-                        android:layout_height="14dp"
-                        android:autoSizeMaxTextSize="9sp"
-                        android:autoSizeMinTextSize="7sp"
-                        android:autoSizeStepGranularity="0.5sp"
-                        android:autoSizeTextType="uniform"
-                        android:gravity="center"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:fontFamily="sans-serif-medium"
-                        android:letterSpacing="0.08"
-                        android:text="Идёт урок"
-                        android:textAllCaps="true"
-                        android:textColor="#D8B4FE"
-                        android:textSize="9sp" />
-
-                    <FrameLayout
+                    <LinearLayout
+                        android:id="@+id/cardSlotA"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp">
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="12dp">
 
-                        <Chronometer
-                            android:id="@+id/chronoBig"
+                        <!-- What is happening right now: "Идёт урок", "Перемена", "Утро", "Уроки окончены", "Выходной"…
+                             Long labels shrink instead of being cut. -->
+                        <TextView
+                            android:id="@+id/tvRightTopLabel"
                             android:layout_width="match_parent"
-                            android:layout_height="34dp"
-                            android:autoSizeMaxTextSize="28sp"
-                            android:autoSizeMinTextSize="15sp"
-                            android:autoSizeStepGranularity="1sp"
+                            android:layout_height="14dp"
+                            android:autoSizeMaxTextSize="9sp"
+                            android:autoSizeMinTextSize="7sp"
+                            android:autoSizeStepGranularity="0.5sp"
                             android:autoSizeTextType="uniform"
                             android:gravity="center"
-                            android:countDown="true"
-                            android:fontFamily="sans-serif-medium"
-                            android:fontFeatureSettings="tnum"
                             android:includeFontPadding="false"
-                            android:letterSpacing="-0.02"
                             android:maxLines="1"
-                            android:textColor="#FFFFFF"
-                            android:textSize="28sp"
-                            android:visibility="gone" />
+                            android:fontFamily="sans-serif-medium"
+                            android:letterSpacing="0.08"
+                            android:text="Идёт урок"
+                            android:textAllCaps="true"
+                            android:textColor="#D8B4FE"
+                            android:textSize="9sp" />
+
+                        <FrameLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp">
+
+                            <Chronometer
+                                android:id="@+id/chronoBig"
+                                android:layout_width="match_parent"
+                                android:layout_height="34dp"
+                                android:autoSizeMaxTextSize="28sp"
+                                android:autoSizeMinTextSize="15sp"
+                                android:autoSizeStepGranularity="1sp"
+                                android:autoSizeTextType="uniform"
+                                android:gravity="center"
+                                android:countDown="true"
+                                android:fontFamily="sans-serif-medium"
+                                android:fontFeatureSettings="tnum"
+                                android:includeFontPadding="false"
+                                android:letterSpacing="-0.02"
+                                android:maxLines="1"
+                                android:textColor="#FFFFFF"
+                                android:textSize="28sp"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/tvBigMinutes"
+                                android:layout_width="match_parent"
+                                android:layout_height="34dp"
+                                android:autoSizeMaxTextSize="28sp"
+                                android:autoSizeMinTextSize="15sp"
+                                android:autoSizeStepGranularity="1sp"
+                                android:autoSizeTextType="uniform"
+                                android:gravity="center"
+                                android:fontFamily="sans-serif-medium"
+                                android:fontFeatureSettings="tnum"
+                                android:includeFontPadding="false"
+                                android:letterSpacing="-0.02"
+                                android:maxLines="1"
+                                android:text="21:34"
+                                android:textColor="#FFFFFF"
+                                android:textSize="28sp" />
+                        </FrameLayout>
+
+                        <!-- Two info lines that slide in turns (e.g. "Физика · 3/7" ↔ "Далее: Химия") -->
+                        <ViewFlipper
+                            android:id="@+id/subFlipper"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:autoStart="true"
+                            android:flipInterval="4500"
+                            android:inAnimation="@anim/widget_slide_in"
+                            android:outAnimation="@anim/widget_slide_out">
+
+                            <TextView
+                                android:id="@+id/tvRightSubLabel"
+                                style="@style/WidgetSubLabel"
+                                android:text="География · 1/7" />
+
+                            <TextView
+                                android:id="@+id/tvRightSubLabel2"
+                                style="@style/WidgetSubLabel"
+                                android:text="Далее: Физика" />
+                        </ViewFlipper>
+
+                        <ProgressBar
+                            android:id="@+id/progressLesson"
+                            style="?android:attr/progressBarStyleHorizontal"
+                            android:layout_width="match_parent"
+                            android:layout_height="4dp"
+                            android:layout_marginTop="9dp"
+                            android:max="100"
+                            android:progress="45"
+                            android:progressDrawable="@drawable/progress_custom" />
 
                         <TextView
-                            android:id="@+id/tvBigMinutes"
+                            android:id="@+id/tvRightFooter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:fontFamily="sans-serif"
+                            android:fontFeatureSettings="tnum"
+                            android:text="08:00–08:40"
+                            android:textColor="#80FFFFFF"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/cardSlotB"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="12dp">
+                        <TextView
+                            android:id="@+id/tvRightTopLabelB"
                             android:layout_width="match_parent"
-                            android:layout_height="34dp"
-                            android:autoSizeMaxTextSize="28sp"
-                            android:autoSizeMinTextSize="15sp"
-                            android:autoSizeStepGranularity="1sp"
+                            android:layout_height="14dp"
+                            android:autoSizeMaxTextSize="9sp"
+                            android:autoSizeMinTextSize="7sp"
+                            android:autoSizeStepGranularity="0.5sp"
                             android:autoSizeTextType="uniform"
                             android:gravity="center"
-                            android:fontFamily="sans-serif-medium"
-                            android:fontFeatureSettings="tnum"
                             android:includeFontPadding="false"
-                            android:letterSpacing="-0.02"
                             android:maxLines="1"
-                            android:text="21:34"
-                            android:textColor="#FFFFFF"
-                            android:textSize="28sp" />
-                    </FrameLayout>
+                            android:fontFamily="sans-serif-medium"
+                            android:letterSpacing="0.08"
+                            android:text="Идёт урок"
+                            android:textAllCaps="true"
+                            android:textColor="#D8B4FE"
+                            android:textSize="9sp" />
 
-                    <!-- Two info lines that slide in turns (e.g. "Физика · 3/7" ↔ "Далее: Химия") -->
-                    <ViewFlipper
-                        android:id="@+id/subFlipper"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:autoStart="true"
-                        android:flipInterval="4500"
-                        android:inAnimation="@anim/widget_slide_in"
-                        android:outAnimation="@anim/widget_slide_out">
+                        <FrameLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp">
+
+                            <Chronometer
+                                android:id="@+id/chronoBigB"
+                                android:layout_width="match_parent"
+                                android:layout_height="34dp"
+                                android:autoSizeMaxTextSize="28sp"
+                                android:autoSizeMinTextSize="15sp"
+                                android:autoSizeStepGranularity="1sp"
+                                android:autoSizeTextType="uniform"
+                                android:gravity="center"
+                                android:countDown="true"
+                                android:fontFamily="sans-serif-medium"
+                                android:fontFeatureSettings="tnum"
+                                android:includeFontPadding="false"
+                                android:letterSpacing="-0.02"
+                                android:maxLines="1"
+                                android:textColor="#FFFFFF"
+                                android:textSize="28sp"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/tvBigMinutesB"
+                                android:layout_width="match_parent"
+                                android:layout_height="34dp"
+                                android:autoSizeMaxTextSize="28sp"
+                                android:autoSizeMinTextSize="15sp"
+                                android:autoSizeStepGranularity="1sp"
+                                android:autoSizeTextType="uniform"
+                                android:gravity="center"
+                                android:fontFamily="sans-serif-medium"
+                                android:fontFeatureSettings="tnum"
+                                android:includeFontPadding="false"
+                                android:letterSpacing="-0.02"
+                                android:maxLines="1"
+                                android:text="21:34"
+                                android:textColor="#FFFFFF"
+                                android:textSize="28sp" />
+                        </FrameLayout>
+                        <ViewFlipper
+                            android:id="@+id/subFlipperB"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:autoStart="true"
+                            android:flipInterval="4500"
+                            android:inAnimation="@anim/widget_slide_in"
+                            android:outAnimation="@anim/widget_slide_out">
+
+                            <TextView
+                                android:id="@+id/tvRightSubLabelB"
+                                style="@style/WidgetSubLabel"
+                                android:text="География · 1/7" />
+
+                            <TextView
+                                android:id="@+id/tvRightSubLabel2B"
+                                style="@style/WidgetSubLabel"
+                                android:text="Далее: Физика" />
+                        </ViewFlipper>
+
+                        <ProgressBar
+                            android:id="@+id/progressLessonB"
+                            style="?android:attr/progressBarStyleHorizontal"
+                            android:layout_width="match_parent"
+                            android:layout_height="4dp"
+                            android:layout_marginTop="9dp"
+                            android:max="100"
+                            android:progress="45"
+                            android:progressDrawable="@drawable/progress_custom" />
 
                         <TextView
-                            android:id="@+id/tvRightSubLabel"
-                            style="@style/WidgetSubLabel"
-                            android:text="География · 1/7" />
-
-                        <TextView
-                            android:id="@+id/tvRightSubLabel2"
-                            style="@style/WidgetSubLabel"
-                            android:text="Далее: Физика" />
-                    </ViewFlipper>
-
-                    <ProgressBar
-                        android:id="@+id/progressLesson"
-                        style="?android:attr/progressBarStyleHorizontal"
-                        android:layout_width="match_parent"
-                        android:layout_height="4dp"
-                        android:layout_marginTop="9dp"
-                        android:max="100"
-                        android:progress="45"
-                        android:progressDrawable="@drawable/progress_custom" />
-
-                    <TextView
-                        android:id="@+id/tvRightFooter"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:fontFamily="sans-serif"
-                        android:fontFeatureSettings="tnum"
-                        android:text="08:00–08:40"
-                        android:textColor="#80FFFFFF"
-                        android:textSize="10sp" />
-                </LinearLayout>
+                            android:id="@+id/tvRightFooterB"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:fontFamily="sans-serif"
+                            android:fontFeatureSettings="tnum"
+                            android:text="08:00–08:40"
+                            android:textColor="#80FFFFFF"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+                </ViewFlipper>
             </FrameLayout>
         </LinearLayout>
     </LinearLayout>
