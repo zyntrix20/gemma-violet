@@ -1,0 +1,15 @@
+{
+  "name": "music-stuff-community-api",
+  "version": "1.0.0",
+  "description": "Optional community board API for Music Stuff",
+  "main": "server.js",
+  "license": "Apache-2.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  }
+}

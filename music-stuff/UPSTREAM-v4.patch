@@ -1,0 +1,3879 @@
+From 72a3aa66a3731b16d66ae96ec4204c4b3377d735 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 03:18:59 +0000
+Subject: [PATCH] v4: rewrite .flm writer/reader, fix FLP parsing,
+ arrangement-aware export, tests
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EygERsRDZuhP6bZTjiYduZ
+---
+ .github/workflows/build.yml   |   17 +-
+ CHANGELOG.md                  |   41 +
+ DOCS.md                       |    6 +-
+ README.md                     |   42 +-
+ core.js                       | 1815 +++++++++++++++++++++++++++++++++
+ icons/icon-192                |    1 -
+ index.html                    | 1314 +-----------------------
+ main.js                       |    6 +-
+ package.json                  |    5 +-
+ project.js                    |   11 +-
+ server/package.json           |   15 +
+ server.js => server/server.js |    0
+ sw.js                         |    4 +-
+ tests/core.test.js            |  249 +++++
+ tests/load-core.js            |   14 +
+ 15 files changed, 2227 insertions(+), 1313 deletions(-)
+ create mode 100644 CHANGELOG.md
+ create mode 100644 core.js
+ delete mode 100644 icons/icon-192
+ create mode 100644 server/package.json
+ rename server.js => server/server.js (100%)
+ create mode 100644 tests/core.test.js
+ create mode 100644 tests/load-core.js
+
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 9644511..0fd2360 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -3,14 +3,23 @@ name: Build
+ on:
+   push:
+     branches: [main]
++  pull_request:
+   workflow_dispatch:
+ 
+ jobs:
++  test:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-node@v4
++        with:
++          node-version: 20
++      - run: node --test tests/core.test.js
++
+   build-windows:
++    needs: test
++    if: github.event_name != 'pull_request'
+     runs-on: windows-latest
+-    defaults:
+-      run:
+-        working-directory: desktop
+     steps:
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+@@ -21,4 +30,4 @@ jobs:
+       - uses: actions/upload-artifact@v4
+         with:
+           name: MusicStuff (Windows)
+-          path: desktop/dist/*
++          path: dist/*.exe
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+new file mode 100644
+index 0000000..6e999a4
+--- /dev/null
++++ b/CHANGELOG.md
+@@ -0,0 +1,41 @@
++# Changelog
++
++## v4.0.0
++
++### .flm export
++- Rewrote the `.flm` writer. Previous output could not be loaded as intended:
++  - the `HEAD` chunk declared 369 bytes but 370 followed, which shifted every later chunk by one byte;
++  - `CHHD` was written without a valid length (`0xF0000464`) and without its fixed-size fields;
++  - note records were offset by two bytes (`u32` record size instead of `u16`); position was stored as a 24-bit fixed-point value instead of `u32` ticks, and length as `f32` instead of `f64` beats;
++  - lanes had no `DESc`, clips had no `20LC` header or `CLHd`, channels had no `RACK`, and the instrument channel kind was byte-swapped (`0x00010000` instead of `0x100`);
++  - 18 stray bytes were appended to every `EVN2`.
++- Every chunk length is now computed from the bytes actually written, and clips are placed where the playlist puts them.
++
++### .flm import
++- The reader walks the chunk tree exactly (`RACK`, `CHNL`, `TRKH`, `CLIP` containers) and decodes notes, clip start ticks and offsets, channel names (custom → preset → base), level/pan/mute, drum lanes and lane labels. It builds a playlist from the clips.
++- Files whose lengths don't tile (e.g. written by earlier versions) still open through the legacy scanner, with a warning.
++- The Showcase chunk tree uses the exact walk when possible.
++
++### .flp parsing
++Checked against a real FL Studio 20.8.4 project:
++- Channel names now come from the display-name event (`203`); the generator plugin (`201`) is shown as the plugin name.
++- Mixer inserts are split by their `OUTPUT` event, so all of them are found (previously only inserts with an icon were). Effect names attach to the right slot, and no longer leak onto the last channel.
++- Playlist track names were attached to the following track; playlist items were assigned to tracks in the order they appeared. Both are now correct.
++- Patterns are keyed by their 1-based ID, removing the empty phantom "Pattern 1" and the off-by-one pattern names.
++- Time markers: the name was attached to the next marker; the action bits in the position (e.g. time-signature markers) are now decoded. Pattern markers are kept separate from playlist markers.
++- Tempo from older projects (coarse + fine events) is read.
++- Playlist item size uses the FL version (32 bytes before FL 21, 60 after) instead of guessing from divisibility.
++- UTF-16 text containing characters outside Latin-1 is decoded correctly.
++
++### MIDI export
++- Notes are placed according to the arrangement (position, clip length, start offset), with patterns laid out bar by bar only when there is no arrangement.
++- The combined file skips MIDI channel 10 (GM drums) for melodic channels.
++
++### Project
++- Parsing and export code moved to `core.js`; `index.html` keeps the UI.
++- Added `tests/` (`npm test`): synthetic FLP fixtures, FLP → FLM → FLM round trip, exact chunk tiling, byte-stable re-write, legacy fallback, MIDI placement; optional real-file test via `FLP_SAMPLE`.
++- CI runs the tests. The Windows build no longer points at a non-existent `desktop/` folder, and Electron paths match the flat layout.
++- The community server moved to `server/` with its own `package.json`, as the README described.
++- The service worker caches `core.js`, and its cache name was bumped.
++- The batch view's `.flm` button now uses the real writer instead of the "Variant A" lab format.
++- Removed the stray 1-byte `icons/icon-192`.
+diff --git a/DOCS.md b/DOCS.md
+index 5a5eaa7..39eb6b7 100644
+--- a/DOCS.md
++++ b/DOCS.md
+@@ -136,7 +136,7 @@ Tap the 🕘 icon to see your last few conversions. Clicking one reloads it inst
+ |---|---|
+ | **⬇ Download .mid** | All selected channels combined, each on its own MIDI channel. Good for a quick listen in any DAW. |
+ | **↓ .mid (per channel)** | One clean single-track MIDI file per channel — matches FL Studio Mobile's documented *Channel Menu → Import MIDI Tracks* workflow, which is the most reliable way to get notes back into the app today. |
+-| **⬇ Download .flm** | Uses the real, reverse-engineered FL Studio Mobile format (see [Technical notes](#technical-notes-for-the-curious)). Structurally verified, but still best-effort — some things (effect racks, chord-pad metadata) aren't reconstructed. |
++| **⬇ Download .flm** | The FL Studio Mobile format (see [Technical notes](#technical-notes-for-the-curious)): channels, notes, slides and clip placement from the playlist. Instruments and effects are not carried over — pick a sound per channel in the app. |
+ | **⬇ .json** | The full parsed project as JSON — every field the app decoded, for your own scripting or debugging. |
+ | **📤 Share** | Uses your OS's native share sheet (where supported) instead of a direct download — handy on mobile for sending the result straight to another app. |
+ | **.flm lab (Variant A/B)** | Two older, superseded guesses at the `.flm` format, kept for reference. Prefer the main **⬇ Download .flm** button. |
+@@ -178,14 +178,14 @@ Touch targets, tap highlighting, and iOS's input-zoom quirk are all handled spec
+ ## Technical notes for the curious
+ 
+ - **`.flp` parsing** is based on the well-established FL Studio Desktop project format: a stream of `byte`/`word`/`dword`/variable-length events. The event-ID map was cross-checked against the [PyFLP](https://github.com/demberto/PyFLP) project.
+-- **`.flm` parsing and writing** is based on reverse-engineering *real* FL Studio Mobile project files (not guesswork): the file starts with an 8-byte `"10LFHEAD"` magic, followed by a recursive `TAG + 4-byte length + payload` chunk container. Notes live in 20-byte binary records inside `EVN2` chunks (position encoded as Q14 fixed-point beats, i.e. divide by 16384). Effect/instrument names live inside `RACK` → `PRST` chunks as length-prefixed path strings. This structure has been validated against four independent real `.flm` files from different projects and genres, using an exact-offset verifier (not just the app's own tolerant scanner) to confirm every chunk boundary lines up with zero bytes lost.
++- **`.flm` parsing and writing** follows the FL Studio Mobile container: the magic `10LF`, then `TAG + u32 length + payload` chunks, with `RACK`/`CHNL` per channel, `TRKH` lanes, `CLIP`s and `EVN2` note records (positions in ticks at 128 per beat). The full table is in the README. The reader walks the chunk tree exactly and falls back to a tolerant scanner for misaligned files; the writer computes every length from the bytes it wrote.
+ - Everything runs synchronously in your browser tab. There is no backend for the Converter, Generator, or Showcase tabs — only Community talks to a server, and only if you've set one up.
+ 
+ ---
+ 
+ ## Limitations — please read this one
+ 
+-- **`.flm` writing is best-effort.** The structure is verified and self-consistent, but effect racks, chord-pad/scale metadata, and some header fields are not reconstructed (they're either omitted or left at safe defaults). Whether FL Studio Mobile fully accepts a given output can vary — if you hit an issue, the per-channel `.mid` + *Import MIDI Tracks* path is the most reliable way to get notes in today.
++- **`.flm` writing is reverse-engineered.** Every chunk length is exact and the output reads back to the same notes, but instruments, effects, audio clips and automation are not written, and the format is unofficial. If a file misbehaves in your FL Studio Mobile version, the per-channel `.mid` + *Import MIDI Tracks* path still works.
+ - **Plugin/effect *processing* never carries over** — only their *names* are detected and shown. Audio itself (samples, renders) isn't extracted or converted.
+ - **The Community tab needs a server.** Without one configured, it will just tell you it can't connect — this is expected, not a bug.
+ - **Deep note editing isn't supported** — only the fields listed in [Editing a project before you export](#editing-a-project-before-you-export).
+diff --git a/README.md b/README.md
+index 3f7c8da..5cc887d 100644
+--- a/README.md
++++ b/README.md
+@@ -3,7 +3,7 @@
+ Literally an FLP to FLM file converter — a feature many people have been requesting. Now it's grown into a small toolset: a **Converter** for existing `.flp`/`.flm` projects, a **Generator** for building a small project from scratch, plus Showcase and Community modes.
+ 
+ 📖 **Full user guide:** [`DOCS.md`](DOCS.md) — every tab, every setting, every export format, explained.
+-🆕 **What's new in V3:** [`CHANGELOG-V3.md`](CHANGELOG-V3.md)
++🆕 **What's new in v4:** [`CHANGELOG.md`](CHANGELOG.md)
+ 
+ A single-file, client-side tool that reads FL Studio Desktop project files (`.flp`), reconstructs their internal structure, and lets you export that data as MIDI, JSON, or an experimental `.flm` file for FL Studio Mobile. No install, no backend, no upload — everything runs in the browser tab.
+ 
+@@ -17,7 +17,7 @@ FL Studio Mobile can import MIDI, but it has no supported way to open a desktop
+ 
+ - It **parses** the binary `.flp` event stream into a readable project model (title, tempo, channels, patterns, notes, arrangements, mixer, automation, time markers).
+ - It **exports** that model as standard MIDI (which FL Studio Mobile *can* import via its Channel Menu → *Import MIDI Tracks* feature).
+-- It also **attempts** to write a `.flm` file directly. This part is explicitly a guess — Image-Line has never published the FL Studio Mobile format, and the app was rewritten from scratch around version 3, so there may be more than one incompatible `.flm` format across releases. Two structurally different variants are offered so you can test which (if either) your version of FL Studio Mobile accepts.
++- It **writes** a `.flm` file directly in the FL Studio Mobile container format: one channel per FLP channel, one clip per pattern placement on the playlist, notes with velocity, pan and slide. Image-Line has never published this format, so it is reverse-engineered; instruments and effects are not carried over (each channel opens with an empty rack and you pick a sound for it in the app).
+ 
+ Everything is labeled **best-effort**. Nothing here claims to be a verified, lossless converter.
+ 
+@@ -52,11 +52,15 @@ Toggle to **🔍 Showcase** before dropping a file to preview the *raw* structur
+ 
+ A **▶ Convert now** button then runs the same full parse used by Converter mode, so you can inspect before committing.
+ 
++### Notes follow the playlist (new in v4)
++Both `.mid` and `.flm` exports now place every pattern where the arrangement puts it (position, clip length and start offset), instead of chaining all patterns one after another. Projects without an arrangement still fall back to patterns laid out end to end, each rounded up to a whole bar.
++
+ ### Exports
+ - **Download format toggle** — a `.mid` / `.flm` switch above the main download button picks what the primary "⬇ Download" and "📤 Share" buttons produce, so you don't have to dig into the lab section for a quick `.flm`.
+ - **Per-channel `.mid`** — one clean single-track MIDI file per channel, matching the documented *Channel Menu → Import MIDI Tracks* workflow in FL Studio Mobile.
+ - **Combined `.mid`** — every channel on its own MIDI channel in one file, useful for a quick listen in any DAW.
+ - **`.analysis.json`** — the full parsed project model, for scripting or debugging.
++- **`.flm`** — the FL Studio Mobile format (see "Reading and writing .flm files" below).
+ - **`.flm` (Variant A — FLP container)** — reuses FL Studio's own `FLhd`/`FLdt` event-chunk format under a `.flm` extension, including reconstructed tracks, playlist, inserts, and time markers.
+ - **`.flm` (Variant B — JSON envelope)** — a 4-byte tag plus a length-prefixed JSON blob, a guess at what a from-scratch v3+ rewrite might use.
+ 
+@@ -66,15 +70,29 @@ If you test either `.flm` variant against a real device, feedback on what happen
+ 
+ The parser targets the common event layout used from **FL Studio 10 through the current 25 / 2026 releases** (Image-Line moved to year-based version numbers in 2025). It degrades gracefully on older or unusual files: unrecognized or malformed events are skipped individually (with a warning) rather than aborting the whole parse, so a handful of unknown events won't leave you with nothing. Playlist items auto-detect the pre-FL21 (32-byte) vs FL21+ (60-byte) struct size.
+ 
+-## Reading real .flm files
++## Reading and writing .flm files
++
++A `.flm` file is the magic `10LF` followed by chunks (4-byte tag, `u32` little-endian length, payload). The main ones:
++
++| Chunk | Contents |
++|---|---|
++| `HEAD` | title (256-byte string at +8), tempo (`f64` at +264), loop, view, key, next channel id, app version |
++| `KEYB`, `TDIV` | chord pads; beat subdivision and beats per bar |
++| `RACK` | per channel: `u32` kind + `10KR`, then `RHED`, `RPRM` (level, pan, mute, solo…) and the instrument/effect modules |
++| `CHNL` | per channel: `u32` kind + `20HC`, then `CHHD` (name, playlist row, id), `SEND`, and one `TRKH` per lane |
++| `TRKH` | a lane: `DESc` (lane kind: 0 notes, 1 automation, 2 audio, 3 drums) followed by `CLIP`s |
++| `CLIP` | `u32` start tick + `20LC`, then `CLHd` (lengths in beats), `ZOOM`, `EVN2` |
++| `EVN2` | `u16` record size (20), then records: `u32` position (ticks, 128 per beat), `f64` length (beats), `i16` key, `u8` velocity, `u8` pan, `u16` pitch, `u8` repeat, `u8` slide |
++
++The reader walks this tree exactly (a chunk is only treated as a container when its children tile it to the byte) and falls back to the older tolerant scanner for files whose lengths don't line up, such as `.flm` files written by earlier versions of this tool. The writer builds every length from what it actually wrote, and the test suite checks that a written file reads back to the same notes and re-writes to identical bytes.
+ 
+-This tool can also open genuine FL Studio Mobile project files (not just desktop `.flp`), based on reverse-engineering an actual sample: the `10LFHEAD` magic header, its recursive `TAG+length+payload` chunk container, and the exact 20-byte note-event layout inside each clip (position, length, key, velocity, release). Drop a `.flm` file the same way as a `.flp` — Showcase mode shows the raw chunk tree for it. Writing a fully valid `.flm` (the reverse direction) is not solved yet — see "What's not covered" below.
++The layout was cross-checked against the independent [Honeydew](https://github.com/daijro/honeydew) reimplementation of FL Studio Mobile (format facts only; no code is shared). It is still unofficial: please report how the files behave in your version of FL Studio Mobile.
+ 
+ ## What's *not* covered
+ 
+ - Actual plugin/instrument state (VST parameters, synth presets) — only the channel rack shell (volume, pan, name, color, type) is read.
+ - Audio sample data itself — sample *paths* are read where present, but the raw audio isn't extracted or re-encoded.
+-- A verified `.flm` write path — see the disclaimer above.
++- Instruments and effects in `.flm` output — channels are written with an empty rack, so each one needs a sound picked in FL Studio Mobile. Audio clips and automation are not written either.
+ - Full mixer EQ/effect chains — inserts expose routing/volume/pan; per-slot effect plugin data is not parsed.
+ 
+ ## Usage
+@@ -93,7 +111,7 @@ There's a third tab — **🌐 Community** — where people can post short write
+ 
+ ### Running the server
+ 
+-The server lives in `server/` — a small Express app (`server.js`) with JSON-file storage (no database to set up):
++The server lives in `server/` — a small Express app (`server/server.js`, with its own `package.json`) and JSON-file storage (no database to set up):
+ 
+ ```bash
+ cd server
+@@ -152,21 +170,23 @@ This is a full [PWA](https://web.dev/progressive-web-apps/) — you can install
+ - **Offline:** a service worker (`sw.js`) caches the app shell on first visit, so it keeps working with no connection after that.
+ 
+ To deploy it yourself (e.g. GitHub Pages):
+-1. Rename `FLP-to-FLM-Converter.html` to `index.html` at the repo root (the manifest's `start_url` expects that).
+-2. Keep `manifest.json`, `sw.js`, and the `icons/` folder alongside it at the same level.
+-3. Serve over HTTPS — service workers and install prompts require it (GitHub Pages does this automatically).
++1. Serve the repository root: `index.html`, `core.js`, `manifest.json`, `sw.js` and `icons/` must stay side by side.
++2. Serve over HTTPS — service workers and install prompts require it (GitHub Pages does this automatically).
++3. When you change `index.html` or `core.js`, bump `CACHE_NAME` in `sw.js` so installed copies update.
+ 
+ ## Native desktop app (Windows / macOS / Linux)
+ 
+-Beyond the PWA, there's a real native wrapper in `desktop/` built with Electron — same app, packaged as an actual installable `.exe`/`.dmg`/`AppImage`. See [`desktop/README.md`](desktop/README.md) for setup; app metadata and per-platform build targets live in `desktop/project.js`.
++Beyond the PWA, there's a native wrapper built with Electron — same app, packaged as an installable `.exe`/`.dmg`/`AppImage`. Run `npm install`, then `npm start` to launch it or `npm run dist` to package it. `main.js` is the Electron entry point; app metadata and per-platform build targets live in `project.js`.
+ 
+ ## Technical notes
+ 
+-- Written in vanilla HTML/CSS/JS — no build step, no dependencies.
++- Written in vanilla HTML/CSS/JS — no build step, no dependencies. The parsers and writers live in `core.js` (no DOM access), the UI in `index.html`.
++- Tests: `npm test` (or `node --test tests/core.test.js`). Set `FLP_SAMPLE=/path/to/project.flp` to also run the round trip on a real project, e.g. PyFLP's `tests/assets/FL 20.8.4.flp`.
+ - The event-ID map was cross-referenced against the [PyFLP](https://github.com/demberto/PyFLP) project's reverse-engineered format reference to keep offsets accurate (channel, pattern, arrangement, track, mixer, insert, plugin, and time-marker event IDs).
+ - Note structs are the standard 24-byte layout (`position`, `length`, `key`, `velocity`, `pan`, `release`, `fine pitch`, `group`, `MIDI channel`, `rack channel`).
+ - Playlist items are read as either the 32-byte (pre-FL 21) or 60-byte (FL 21+) struct, auto-detected from the block size.
+ - Text events are decoded as UTF-16LE when the byte pattern matches, falling back to UTF-8 and then Latin-1.
++- Event order matters and follows FL Studio 20+: a channel's display name (`203`) and plugin name (`201`) follow `CHAN_NEW`; a playlist track's name follows its data event; a mixer slot's plugin events come *before* its `SLOT_INDEX`; every insert ends with its `OUTPUT` event; a time marker starts with its position.
+ 
+ ## License
+ 
+diff --git a/core.js b/core.js
+new file mode 100644
+index 0000000..a8ed938
+--- /dev/null
++++ b/core.js
+@@ -0,0 +1,1815 @@
++const EV = {
++  ENABLED: 0, VOL: 2, PAN: 3,
++  LOOP_ACTIVE: 9, SHOW_INFO: 10, MAIN_VOL: 12, ZIPPED: 15,
++  PING_PONG: 20, CHAN_TYPE: 21, ROUTED_TO: 22, PAN_LAW: 23,
++  PAT_LOOPED: 26, PLAY_TRUNCATED: 30,
++  IS_LOCKED: 32, TM_NUMERATOR: 33, TM_DENOMINATOR: 34,
++  ARR_TSNUM: 17, ARR_TSDEN: 18, LICENSED: 28,
++
++  CHAN_NEW: 64, CUR_PATTERN: 65, TEMPO_OLD: 66, PATTERNS_CUR_SEL: 67,
++  FREQ_TILT: 69, FX_FLAGS: 70, CUTOFF: 71, VOL_WORD: 72, PAN_WORD: 73,
++  PREAMP: 74, FADE_OUT: 75, FADE_IN: 76, RESONANCE: 83, STEREO_DELAY: 85,
++  POGO: 86, TIME_SHIFT: 89, MAIN_PITCH: 80, TEMPO_FINE: 93, CHAN_CHILDREN: 94,
++  INS_ICON: 95, SWING: 97, SLOT_INDEX: 98, ARR_NEW: 99, ARR_CUR: 100,
++
++  COLOR: 128, RING_MOD: 131, CUT_GROUP: 132, ROOT_NOTE: 135,
++  DELAY_MOD_XY: 138, REVERB: 139, STRETCH_TIME: 140, FINE_TUNE: 142,
++  SAMPLER_FLAGS: 143, LAYER_FLAGS: 144, GROUP_NUM: 145, CUR_GROUP_ID: 146,
++  INS_OUTPUT: 147, TM_POSITION: 148, INS_COLOR: 149, PAT_COLOR: 150,
++  ARR_LOOP_POS: 152, AU_SAMPLE_RATE: 153, INS_INPUT: 154, TEMPO_NEW: 156,
++  FL_BUILD: 159,
++
++  CHAN_NAME: 192, PAT_NAME: 193, TITLE: 194, COMMENT: 195, SAMPLE_PATH: 196,
++  URL: 197, INTERNAL_NAME: 201, DATA_PATH: 202, PLUGIN_NAME: 203,
++  INS_NAME: 204, TM_NAME: 205, GENRE: 206, ARTISTS: 207, VERSION: 199,
++  LICENSEE: 200, DISPLAY_GROUP_NAME: 231, ARR_TRACK_NAME: 239, ARR_NAME: 241,
++
++  ARR_PLSELECTION: 217, PAT_CONTROLLERS: 223, PAT_NOTES: 224,
++  MIXER_PARAMS: 225, CHAN_DELAY: 209, CHAN_PARAMETERS: 215,
++  CHAN_ENV_LFO: 218, CHAN_LEVELS: 219, CHAN_POLYPHONY: 221,
++  CHAN_TRACKING: 228, CHAN_LEVEL_ADJUSTS: 229, CHAN_AUTOMATION: 234,
++  ARR_PLAYLIST: 233, ARR_TRACK_DATA: 238, PROJECT_TIMESTAMP: 237,
++  INS_ROUTING: 235, INS_FLAGS: 236,
++};
++
++const CHAN_KIND = { 0: 'Sampler', 2: 'Native', 3: 'Layer', 4: 'Instrument', 5: 'Automation' };
++const MIXER_PARAM_ID = {
++  SLOT_ENABLED: 0, SLOT_MIX: 1, SEND_START: 64, SEND_END: 191,
++  VOLUME: 192, PAN: 193, STEREO_SEP: 194,
++  LOW_GAIN: 208, MID_GAIN: 209, HIGH_GAIN: 210,
++  LOW_FREQ: 216, MID_FREQ: 217, HIGH_FREQ: 218,
++  LOW_Q: 224, MID_Q: 225, HIGH_Q: 226,
++};
++
++const PALETTE = ['#A855F7','#C084FC','#00D97E','#FF3B5C','#E879F9','#7C3AED','#00C2D9','#FF6AC2'];
++
++function colorForIndex(i) { return PALETTE[i % PALETTE.length]; }
++
++function resolveChannelIndex(channels, rackChannel) {
++  const byIid = channels.findIndex(c => c.iid === rackChannel);
++  if (byIid >= 0) return byIid;
++  return Math.min(Math.max(0, channels.length - 1), Math.max(0, rackChannel ?? 0));
++}
++
++function rgbFromFlpColor(c) {
++  if (!c) return null;
++  const r = c & 0xFF, g = (c >> 8) & 0xFF, b = (c >> 16) & 0xFF;
++  return `rgb(${r},${g},${b})`;
++}
++
++function escapeHtml(s) {
++  return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
++}
++
++function formatDuration(sec) {
++  if (!sec || !isFinite(sec)) return '—';
++  const m = Math.floor(sec / 60), s = Math.round(sec % 60);
++  return `${m}:${String(s).padStart(2,'0')}`;
++}
++
++function delphiDateToJs(days) {
++  if (!days || !isFinite(days)) return null;
++  const epoch = Date.UTC(1899, 11, 30);
++  return new Date(epoch + days * 86400000);
++}
++
++class FLPParser {
++  constructor(buf) {
++    this.buf = buf;
++    this.dv  = new DataView(buf);
++    this.pos = 0;
++    this.proj = {
++      version: '', versionInt: 0, title: 'Untitled', author: '', genre: '', comment: '',
++      url: '', licensee: '', dataPath: '', createdOn: null, timeSpentHours: 0,
++      loopActive: false, panLaw: 0, flBuild: 0,
++      ppq: 96, tempo: 140, timeSigNum: 4, timeSigDen: 4,
++      mainVolume: 100, mainPitch: 0, format: 0, numChannelsHeader: 0,
++      channels: [], patterns: [], timeMarkers: [], arrangements: [], inserts: [],
++      mixerParams: {}, effectsUsed: [], warnings: []
++    };
++    this.curCh      = null;
++    this.curPat     = null;
++    this.curArr     = null;
++    this.curTrack   = null;
++    this.curIns     = null;
++    this.curSlot    = null;
++    this.curMarker  = null;
++    this.patternsByIid = new Map();
++    this.inMixer    = false;
++    this.pendingSlotPlugin = null;
++    this.tempoCoarse = null;
++    this.tempoFine   = null;
++    this.tempoExact  = false;
++  }
++
++  u8()  { const v = this.dv.getUint8(this.pos); this.pos += 1; return v; }
++  u16() { const v = this.dv.getUint16(this.pos, true); this.pos += 2; return v; }
++  u32() { const v = this.dv.getUint32(this.pos, true); this.pos += 4; return v; }
++
++  magic() { return String.fromCharCode(this.u8(), this.u8(), this.u8(), this.u8()); }
++
++  varLen() {
++    let n = 0, shift = 0, b;
++    do { b = this.u8(); n |= (b & 0x7F) << shift; shift += 7; } while (b & 0x80);
++    return n >>> 0;
++  }
++
++  decode(bytes) {
++    if (bytes.length >= 2 && bytes.length % 2 === 0) {
++      // FL 11.5+ stores text as UTF-16LE. Most high bytes are zero for Latin
++      // text, but not all (e.g. U+2006), so use a majority rather than "all".
++      let zeroOdd = 0;
++      for (let i = 1; i < bytes.length; i += 2) { if (bytes[i] === 0) zeroOdd++; }
++      if (zeroOdd * 4 >= (bytes.length / 2) * 3) {
++        try {
++          const s = new TextDecoder('utf-16le').decode(bytes);
++          return s.replace(/\u0000+$/,'').trim();
++        } catch (e) {}
++      }
++    }
++    try { return new TextDecoder('utf-8').decode(bytes).replace(/\u0000+$/,'').trim(); } catch (e) {}
++    return new TextDecoder('latin1').decode(bytes).replace(/\u0000+$/,'').trim();
++  }
++
++  ensureArrangement() {
++    if (!this.curArr) this.switchArrangement(0);
++    return this.curArr;
++  }
++
++  parse() {
++    const m1 = this.magic();
++    if (m1 !== 'FLhd') throw new Error(`Not a valid .flp file — header magic was "${m1}"`);
++    this.u32();
++    this.proj.format          = this.u16();
++    this.proj.numChannelsHeader = this.u16();
++    this.proj.ppq              = this.u16() || 96;
++
++    const m2 = this.magic();
++    if (m2 !== 'FLdt') throw new Error(`Expected FLdt chunk — got "${m2}"`);
++    const dlen = this.u32();
++    const end  = Math.min(this.pos + dlen, this.buf.byteLength);
++
++    let safety = 0;
++    this.skippedEvents = 0;
++    while (this.pos < end - 1 && ++safety < 4000000) {
++      const before = this.pos;
++      try { this.parseEvent(end); }
++      catch (e) {
++        this.proj.warnings.push(`Parse stopped at offset ${before}: ${e.message}`);
++        break;
++      }
++      if (this.pos <= before) break;
++    }
++    this.flushTimeMarker();
++    this.finalizeTempo();
++    this.finalizePatterns();
++    this.finalizePlaylist();
++
++    if (!this.proj.channels.length) this.proj.warnings.push('No channels were detected — the file may use an unsupported FLP revision.');
++    if (this.skippedEvents) this.proj.warnings.push(`${this.skippedEvents} malformed event(s) were skipped without aborting the parse.`);
++    return this.proj;
++  }
++
++  parseEvent(end) {
++    const id = this.u8();
++    if (id < 64) {
++      this.safe(() => this.onByte(id, this.u8()));
++    } else if (id < 128) {
++      this.safe(() => this.onWord(id, this.u16()));
++    } else if (id < 192) {
++      this.safe(() => this.onDWord(id, this.u32()));
++    } else {
++      const len   = this.varLen();
++      const start = this.pos;
++      const safe  = Math.max(0, Math.min(len, this.buf.byteLength - this.pos));
++      const bytes = new Uint8Array(this.buf, this.pos, safe);
++      this.safe(() => this.onData(id, bytes, len));
++      this.pos = start + len;
++    }
++  }
++
++  safe(fn) {
++    try { fn(); }
++    catch (e) {
++      this.skippedEvents++;
++      if (this.skippedEvents <= 5) this.proj.warnings.push(`Ignored a malformed event: ${e.message}`);
++    }
++  }
++
++  onByte(id, v) {
++    switch (id) {
++      case EV.MAIN_VOL:      this.proj.mainVolume = v; return;
++      case EV.ARR_TSNUM:     this.proj.timeSigNum = v || 4; return;
++      case EV.ARR_TSDEN:     this.proj.timeSigDen = v || 4; return;
++      case EV.LOOP_ACTIVE:   this.proj.loopActive = v !== 0; return;
++      case EV.PAN_LAW:       this.proj.panLaw = v; return;
++      case EV.TM_NUMERATOR:  this.curMarker = this.curMarker || {}; this.curMarker.numerator = v; return;
++      case EV.TM_DENOMINATOR:this.curMarker = this.curMarker || {}; this.curMarker.denominator = v; return;
++      case EV.PAT_LOOPED:    if (this.curPat) this.curPat.looped = v !== 0; return;
++      case EV.PLAY_TRUNCATED: this.proj.playTruncatedNotes = v !== 0; return;
++    }
++    const ch = this.curCh;
++    if (!ch) return;
++    switch (id) {
++      case EV.ENABLED:   ch.enabled = v !== 0; break;
++      case EV.VOL:       ch.volume  = v;       break;
++      case EV.PAN:       ch.pan     = v - 64;  break;
++      case EV.CHAN_TYPE: ch.type    = v; ch.kind = CHAN_KIND[v] || 'Unknown'; break;
++    }
++  }
++
++  onWord(id, v) {
++    switch (id) {
++      case EV.TEMPO_OLD:   this.tempoCoarse = v; break;
++      case EV.TEMPO_FINE:  this.tempoFine = v; break;
++      case EV.CUR_PATTERN: this.switchPattern(v); break;
++      case EV.MAIN_PITCH:  this.proj.mainPitch = v > 32767 ? v - 65536 : v; break;
++      case EV.ARR_NEW:     this.switchArrangement(v); break;
++      case EV.INS_ICON:
++        this.ensureInsert().icon = v;
++        break;
++      case EV.SLOT_INDEX: {
++        // A slot's plugin events (internal name, data, display name) come
++        // *before* its SLOT_INDEX event, so the pending plugin is attached here.
++        const ins = this.ensureInsert();
++        const pending = this.pendingSlotPlugin || {};
++        const slot = { index: v & 0xFF, pluginName: pending.name || pending.internalName || null, internalName: pending.internalName || null };
++        ins.slots.push(slot);
++        this.pendingSlotPlugin = null;
++        break;
++      }
++      case EV.CUTOFF:       if (this.curCh) this.curCh.cutoff = v; break;
++      case EV.RESONANCE:    if (this.curCh) this.curCh.resonance = v; break;
++      case EV.PREAMP:       if (this.curCh) this.curCh.preamp = v; break;
++      case EV.FADE_IN:      if (this.curCh) this.curCh.fadeIn = v; break;
++      case EV.FADE_OUT:     if (this.curCh) this.curCh.fadeOut = v; break;
++      case EV.STEREO_DELAY: if (this.curCh) this.curCh.stereoDelay = v; break;
++      case EV.TIME_SHIFT:   if (this.curCh) this.curCh.timeShift = v; break;
++      case EV.SWING:        this.proj.swing = v; break;
++      case EV.CHAN_NEW:
++        this.curCh = { iid: v, name: `Channel ${this.proj.channels.length + 1}`, volume: 100, pan: 0, enabled: true, muted: false, type: 0, kind: 'Sampler', color: 0, pluginName: null };
++        this.proj.channels.push(this.curCh);
++        this.curSlot = null;
++        break;
++    }
++  }
++
++  onDWord(id, v) {
++    switch (id) {
++      case EV.COLOR:
++        if (this.curCh) this.curCh.color = v;
++        break;
++      case EV.PAT_COLOR:
++        if (this.curPat) this.curPat.color = v;
++        break;
++      case EV.TEMPO_NEW:
++        if (v > 0) { this.proj.tempo = v / 1000; this.tempoExact = true; }
++        break;
++      case EV.ROOT_NOTE:
++        if (this.curCh) this.curCh.rootNote = v;
++        break;
++      case EV.FINE_TUNE:
++        if (this.curCh) this.curCh.fineTune = v > 0x7FFFFFFF ? v - 0x100000000 : v;
++        break;
++      case EV.REVERB:
++        if (this.curCh) this.curCh.reverb = v;
++        break;
++      case EV.GROUP_NUM:
++        if (this.curCh) this.curCh.groupNum = v;
++        break;
++      case EV.RING_MOD:
++        if (this.curCh) this.curCh.ringMod = v;
++        break;
++      case EV.CUT_GROUP:
++        if (this.curCh) { this.curCh.cutGroupIn = v & 0xFFFF; this.curCh.cutGroupOut = (v >>> 16) & 0xFFFF; }
++        break;
++      case EV.DELAY_MOD_XY:
++        if (this.curCh) this.curCh.delayModXY = v;
++        break;
++      case EV.STRETCH_TIME:
++        if (this.curCh) this.curCh.stretchTime = v;
++        break;
++      case EV.SAMPLER_FLAGS:
++        if (this.curCh) this.curCh.samplerFlags = v;
++        break;
++      case EV.LAYER_FLAGS:
++        if (this.curCh) this.curCh.layerFlags = v;
++        break;
++      case EV.FL_BUILD:
++        this.proj.flBuild = v;
++        break;
++      case EV.TM_POSITION:
++        // POSITION opens a marker; its numerator/denominator/name follow it.
++        this.flushTimeMarker();
++        this.curMarker = { position: v };
++        break;
++      case EV.INS_OUTPUT:
++        // OUTPUT is the last event of every insert.
++        this.ensureInsert().output = v > 0x7FFFFFFF ? v - 0x100000000 : v;
++        this.curIns = null;
++        this.pendingSlotPlugin = null;
++        break;
++      case EV.INS_INPUT:
++        this.ensureInsert().input = v > 0x7FFFFFFF ? v - 0x100000000 : v;
++        break;
++      case EV.INS_COLOR:
++        this.ensureInsert().color = v;
++        break;
++    }
++  }
++
++  onData(id, bytes, len) {
++    switch (id) {
++      case EV.CHAN_NAME: {
++        const name = this.decode(bytes);
++        if (!this.curCh || this.curCh._namedAlready) {
++          this.curCh = { iid: null, name: name || `Channel ${this.proj.channels.length + 1}`, volume: 100, pan: 0, enabled: true, muted: false, type: 0, kind: 'Sampler', color: 0, pluginName: null };
++          this.proj.channels.push(this.curCh);
++        } else if (name) {
++          this.curCh.name = name;
++        }
++        this.curCh._namedAlready = true;
++        break;
++      }
++      case EV.SAMPLE_PATH:
++        if (this.curCh) this.curCh.samplePath = this.decode(bytes);
++        break;
++      case EV.PAT_NAME: {
++        const name = this.decode(bytes);
++        if (this.curPat && name) this.curPat.name = name;
++        break;
++      }
++      case EV.TITLE:    { const s = this.decode(bytes); if (s) this.proj.title = s; break; }
++      case EV.COMMENT:  this.proj.comment  = this.decode(bytes); break;
++      case EV.ARTISTS:  this.proj.author   = this.decode(bytes); break;
++      case EV.URL:      this.proj.url      = this.decode(bytes); break;
++      case EV.LICENSEE: this.proj.licensee = this.decode(bytes); break;
++      case EV.DATA_PATH:this.proj.dataPath = this.decode(bytes); break;
++      case EV.VERSION: {
++        const s = this.decode(bytes);
++        this.proj.version = s;
++        const parts = s.split('.').map(n => parseInt(n, 10) || 0);
++        this.proj.versionInt = (parts[0] || 0) * 1000 + (parts[1] || 0) * 10 + (parts[2] || 0);
++        break;
++      }
++      case EV.GENRE:        this.proj.genre = this.decode(bytes); break;
++      case EV.PAT_NOTES:    this.parseNotes(bytes); break;
++      case EV.CHAN_AUTOMATION: this.parseAutomation(bytes); break;
++      case EV.PLUGIN_NAME: {
++        // On a channel this is the channel's display name; in the mixer it is
++        // the user-visible name of the effect in the slot that follows.
++        const name = this.decode(bytes);
++        if (this.inMixer) {
++          this.pendingSlotPlugin = this.pendingSlotPlugin || {};
++          if (name) this.pendingSlotPlugin.name = name;
++        } else if (this.curCh && name) {
++          this.curCh.name = name;
++        }
++        break;
++      }
++      case EV.INTERNAL_NAME: {
++        // The plugin's own name ("Fruity Wrapper", "Sytrus", ...); empty for the
++        // built-in Sampler / Audio Clip / Automation channels.
++        const name = this.decode(bytes);
++        if (this.inMixer) {
++          this.pendingSlotPlugin = this.pendingSlotPlugin || {};
++          if (name) this.pendingSlotPlugin.internalName = name;
++        } else if (this.curCh && name) {
++          this.curCh.pluginName = name;
++        }
++        if (name && !this.proj.effectsUsed.includes(name)) this.proj.effectsUsed.push(name);
++        break;
++      }
++      case EV.TM_NAME:
++        this.curMarker = this.curMarker || {};
++        this.curMarker.name = this.decode(bytes);
++        break;
++      case EV.ARR_NAME:
++        if (this.curArr) {
++          const name = this.decode(bytes);
++          if (name) this.curArr.name = name;
++        }
++        break;
++      case EV.ARR_TRACK_NAME: {
++        // A track's name follows its data event.
++        const arr = this.ensureArrangement();
++        const track = arr.tracks[arr.tracks.length - 1];
++        const name = this.decode(bytes);
++        if (track && name) track.name = name;
++        break;
++      }
++      case EV.ARR_TRACK_DATA:
++        this.parseTrackData(bytes);
++        break;
++      case EV.ARR_PLAYLIST:
++        this.parsePlaylist(bytes);
++        break;
++      case EV.PROJECT_TIMESTAMP:
++        this.parseTimestamp(bytes);
++        break;
++      case EV.INS_NAME: {
++        const name = this.decode(bytes);
++        if (name) this.ensureInsert().name = name;
++        break;
++      }
++      case EV.INS_ROUTING:
++        this.ensureInsert().routing = Array.from(bytes).map(b => b !== 0);
++        break;
++      case EV.INS_FLAGS:
++        this.parseInsertFlags(bytes);
++        break;
++      case EV.MIXER_PARAMS:
++        this.parseMixerParams(bytes);
++        break;
++    }
++  }
++
++  // Patterns are identified by a 1-based IID (the value of CUR_PATTERN);
++  // playlist items refer to them by that IID, not by array index.
++  switchPattern(iid) {
++    let pat = this.patternsByIid.get(iid);
++    if (!pat) {
++      pat = { iid, id: iid, name: `Pattern ${iid}`, color: 0, notes: [], timeMarkers: [] };
++      this.patternsByIid.set(iid, pat);
++    }
++    this.curPat = pat;
++  }
++
++  finalizePatterns() {
++    this.proj.patterns = [...this.patternsByIid.values()].sort((a, b) => a.iid - b.iid);
++    this.proj.patterns.forEach((pat, i) => { pat.id = i; });
++  }
++
++  finalizeTempo() {
++    if (this.tempoExact) return;
++    if (this.tempoCoarse > 0) this.proj.tempo = this.tempoCoarse + (this.tempoFine || 0) / 1000;
++  }
++
++  switchArrangement(idx) {
++    while (this.proj.arrangements.length <= idx) {
++      this.proj.arrangements.push({ id: this.proj.arrangements.length, name: `Arrangement ${this.proj.arrangements.length + 1}`, tracks: [], playlistItems: [], timeMarkers: [] });
++    }
++    this.flushTimeMarker();
++    this.curArr = this.proj.arrangements[idx];
++    this.curTrack = null;
++  }
++
++  ensureInsert() {
++    this.inMixer = true;
++    if (!this.curIns) {
++      const index = this.proj.inserts.length;
++      this.curIns = { index, name: index === 0 ? 'Master' : `Insert ${index}`, color: 0, icon: 0, output: -1, input: -1, enabled: true, routing: [], slots: [] };
++      this.proj.inserts.push(this.curIns);
++    }
++    return this.curIns;
++  }
++
++  flushTimeMarker() {
++    const m = this.curMarker;
++    this.curMarker = null;
++    if (!m || m.position === undefined) return;
++    // The top byte of the position is the marker's action (0 = plain marker,
++    // 8 = time signature; other values are loop / pause / punch markers).
++    const action = m.position >>> 24;
++    const marker = {
++      position: m.position & 0x00FFFFFF,
++      name: m.name || '',
++      type: action === 8 ? 'signature' : 'marker',
++      action,
++      numerator: m.numerator,
++      denominator: m.denominator,
++    };
++    // Markers seen before the first arrangement belong to the current pattern.
++    if (!this.curArr && this.curPat) this.curPat.timeMarkers.push(marker);
++    else {
++      this.proj.timeMarkers.push(marker);
++      if (this.curArr) this.curArr.timeMarkers.push(marker);
++    }
++  }
++
++  parseNotes(bytes) {
++    if (!this.curPat || bytes.length < 24) return;
++
++    if (bytes.length % 24 !== 0) {
++      this.proj.warnings.push(`Note block of ${bytes.length} bytes doesn't divide evenly by 24 — this FL version may use a different note struct; notes in "${this.curPat.name}" were skipped.`);
++      return;
++    }
++
++    const count = Math.floor(bytes.length / 24);
++    let slideCount = 0;
++    for (let i = 0; i < count; i++) {
++      const o = i * 24;
++      const dv = new DataView(bytes.buffer, bytes.byteOffset + o, 24);
++
++      const position    = dv.getUint32(0, true);
++      const flags       = dv.getUint16(4, true);
++      const rackChannel = dv.getUint16(6, true);
++      const length      = dv.getUint32(8, true);
++      const key         = dv.getUint16(12, true);
++      const group       = dv.getUint16(14, true);
++      const finePitch   = dv.getUint8(16);
++      const release     = dv.getUint8(18);
++      const midiChannel = dv.getUint8(19);
++      const pan         = dv.getUint8(20);
++      const velocity    = dv.getUint8(21);
++      const modX        = dv.getUint8(22);
++      const modY        = dv.getUint8(23);
++      const slide       = (flags & 0x0008) !== 0;
++
++      if (length <= 0 || length > this.proj.ppq * 256) continue;
++      if (key > 131) continue;
++      if (slide) slideCount++;
++
++      this.curPat.notes.push({ position, length, key, finePitch, release, pan, velocity, group, midiChannel, channel: rackChannel, flags, slide, modX, modY });
++    }
++    if (slideCount) this.curPat.slideCount = (this.curPat.slideCount || 0) + slideCount;
++  }
++
++  parseAutomation(bytes) {
++    if (!this.curCh || bytes.length < 21) return;
++    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
++    const lfoAmount = dv.getInt32(4, true);
++    const pointCountOffset = 17;
++    if (bytes.length < pointCountOffset + 4) return;
++    const pointCount = dv.getUint32(pointCountOffset, true);
++    const points = [];
++    let cursor = pointCountOffset + 4;
++    let position = 0;
++    const maxPoints = Math.min(pointCount, Math.floor((bytes.length - cursor) / 24));
++    for (let i = 0; i < maxPoints; i++) {
++      if (cursor + 24 > bytes.length) break;
++      const offset = dv.getFloat64(cursor, true);
++      const value  = dv.getFloat64(cursor + 8, true);
++      const tension = dv.getFloat32(cursor + 16, true);
++      position += offset;
++      points.push({ position, value, tension });
++      cursor += 24;
++    }
++    this.curCh.automation = { lfoAmount, points };
++  }
++
++  parseTimestamp(bytes) {
++    if (bytes.length < 16) return;
++    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
++    const createdOnDays = dv.getFloat64(0, true);
++    const timeSpentDays = dv.getFloat64(8, true);
++    this.proj.createdOn = delphiDateToJs(createdOnDays);
++    this.proj.timeSpentHours = timeSpentDays * 24;
++  }
++
++  parseTrackData(bytes) {
++    const arr = this.ensureArrangement();
++    if (bytes.length < 13) return;
++    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
++    const track = {
++      index: arr.tracks.length,
++      _row: arr.tracks.length,
++      name: `Track ${arr.tracks.length + 1}`,
++      color: bytes.length >= 8 ? dv.getUint32(4, true) : 0,
++      icon: bytes.length >= 12 ? dv.getUint32(8, true) : 0,
++      enabled: bytes.length >= 13 ? dv.getUint8(12) !== 0 : true,
++      items: [],
++    };
++    arr.tracks.push(track);
++  }
++
++  parsePlaylist(bytes) {
++    const arr = this.ensureArrangement();
++    // FL 21 grew playlist items from 32 to 60 bytes. Prefer the version, since
++    // some sizes (e.g. 480 bytes) divide evenly by both.
++    const byVersion = this.proj.versionInt ? (this.proj.versionInt >= 21000 ? 60 : 32) : 0;
++    const stride = byVersion && bytes.length % byVersion === 0 ? byVersion
++      : bytes.length % 60 === 0 ? 60 : 32;
++    if (bytes.length % stride !== 0) {
++      this.proj.warnings.push(`Playlist block of ${bytes.length} bytes doesn't divide evenly by ${stride} — items in arrangement "${arr.name}" were skipped.`);
++      return;
++    }
++    const count = Math.floor(bytes.length / stride);
++    for (let i = 0; i < count; i++) {
++      const o = i * stride;
++      const dv = new DataView(bytes.buffer, bytes.byteOffset + o, stride);
++      const position    = dv.getUint32(0, true);
++      const patternBase = dv.getUint16(4, true);
++      const itemIndex   = dv.getUint16(6, true);
++      const length      = dv.getUint32(8, true);
++      const trackRvIdx  = dv.getUint16(12, true);
++      const group       = dv.getUint16(14, true);
++      const startOffset = dv.getFloat32(24, true);
++      const endOffset   = dv.getFloat32(28, true);
++      arr.playlistItems.push({ position, patternBase, itemIndex, length, trackRvIdx, group, startOffset, endOffset });
++    }
++  }
++
++  finalizePlaylist() {
++    const maxTrackIdx = this.proj.versionInt >= 12091 ? 499 : 198;
++    for (const arr of this.proj.arrangements) {
++      for (const item of arr.playlistItems) {
++        const row = maxTrackIdx - item.trackRvIdx;
++        let label = 'Unknown';
++        let kind = 'pattern';
++        let patternIid = null;
++        if (item.itemIndex > item.patternBase) {
++          patternIid = item.itemIndex - item.patternBase;
++          const pat = this.patternsByIid.get(patternIid);
++          label = pat ? pat.name : `Pattern ${patternIid}`;
++          kind = 'pattern';
++        } else {
++          const ch = this.proj.channels.find(c => c.iid === item.itemIndex);
++          label = ch ? ch.name : `Channel #${item.itemIndex}`;
++          kind = 'channel';
++        }
++        // Track N is the N-th TRACK_DATA event of the arrangement.
++        let track = arr.tracks.find(t => t._row === row);
++        if (!track) {
++          track = { index: arr.tracks.length, name: `Track ${row + 1}`, color: 0, icon: 0, enabled: true, items: [], _row: row };
++          arr.tracks.push(track);
++        }
++        const startOffset = item.startOffset > 0 ? Math.round(item.startOffset) : 0;
++        track.items.push({ position: item.position, length: item.length, label, kind, patternIid, startOffset, group: item.group });
++      }
++    }
++  }
++
++  parseInsertFlags(bytes) {
++    if (!this.curIns || bytes.length < 8) return;
++    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
++    const flags = dv.getUint32(4, true);
++    this.curIns.enabled = (flags & (1 << 3)) !== 0;
++    this.curIns.solo = (flags & (1 << 12)) !== 0;
++    this.curIns.locked = (flags & (1 << 11)) !== 0;
++  }
++
++  parseMixerParams(bytes) {
++    if (bytes.length < 12) return;
++    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
++    const count = Math.floor(bytes.length / 12);
++    const params = {};
++    for (let i = 0; i < count; i++) {
++      const o = i * 12;
++      const paramId    = dv.getUint8(o + 4);
++      const channelData = dv.getUint16(o + 6, true);
++      const msg        = dv.getInt32(o + 8, true);
++      const insertIdx  = (channelData >> 6) & 0x7F;
++      const slotIdx    = channelData & 0x3F;
++      if (!params[insertIdx]) params[insertIdx] = { slots: {}, sends: {} };
++      const bucket = params[insertIdx];
++      if (paramId === MIXER_PARAM_ID.SLOT_ENABLED || paramId === MIXER_PARAM_ID.SLOT_MIX) {
++        if (!bucket.slots[slotIdx]) bucket.slots[slotIdx] = {};
++        bucket.slots[slotIdx][paramId === MIXER_PARAM_ID.SLOT_ENABLED ? 'enabled' : 'mix'] = msg;
++      } else if (paramId >= MIXER_PARAM_ID.SEND_START && paramId <= MIXER_PARAM_ID.SEND_END) {
++        bucket.sends[paramId - MIXER_PARAM_ID.SEND_START] = msg;
++      } else if (paramId === MIXER_PARAM_ID.VOLUME) {
++        bucket.volume = msg;
++      } else if (paramId === MIXER_PARAM_ID.PAN) {
++        bucket.pan = msg;
++      } else if (paramId === MIXER_PARAM_ID.STEREO_SEP) {
++        bucket.stereoSep = msg;
++      }
++    }
++    this.proj.mixerParams = params;
++  }
++}
++
++// ---------------------------------------------------------------------------
++// FL Studio Mobile (.flm) container
++//
++// The file is the 4-byte magic "10LF" followed by chunks: a 4-byte ASCII tag,
++// a u32 little-endian payload length, then the payload. Some chunks are
++// containers whose payload starts with a fixed prefix and then holds child
++// chunks:
++//
++//   RACK  u32 channel kind + "10KR"     (instrument / effect rack)
++//   CHNL  u32 channel kind + "20HC"     (channel: CHHD, SEND, TRKH...)
++//   TRKH  (no prefix)                   (one lane: DESc, then CLIPs)
++//   CLIP  u32 start tick + "20LC"       (CLHd, ZOOM, EVN2...)
++//   RSMP  "10MS" + u32 last slot id     (drum kit)
++//
++// Note positions are ticks at 128 per beat. EVN2 holds a u16 record size
++// (20) followed by records:
++//   u32 position (ticks, relative to the clip start)
++//   f64 length (beats)
++//   i16 key (MIDI note; drum pad on drum lanes)
++//   u8  velocity (/255)   u8 pan (/255, 127 = centre)
++//   u16 pitch (0x7FFF = centre)
++//   u8  repeat            u8 slide (1 = slide)
++//
++// Everything about this format comes from independent reverse engineering;
++// Image-Line has not published it.
++// ---------------------------------------------------------------------------
++
++const FLM_PPQ = 128;
++const FLM_VERSION = '4.10.15';
++const FLM_KIND = { MASTER: 0x000, SEND: 0x080, INSTRUMENT: 0x100 };
++const FLM_LANE = { NOTES: 0, AUTOMATION: 1, AUDIO: 2, DRUMS: 3 };
++const FLM_PITCH_CENTRE = 0x7FFF;
++const FLM_LEVEL_0DB = 0.8531;
++const FLM_CONTAINERS = {
++  RACK: { prefix: 8 }, CHNL: { prefix: 8 }, CLIP: { prefix: 8 }, RSMP: { prefix: 8 },
++  TRKH: { prefix: 0 }, HDTk: { prefix: 0 },
++};
++
++function isTagByte(c) { return c >= 0x20 && c <= 0x7E; }
++
++// Walks the children of [start, end). Returns null unless the chunks tile the
++// range exactly, which is how containers are told apart from leaf payloads.
++function readFlmChunks(bytes, dv, start, end, depth = 0) {
++  if (depth > 16) return null;
++  const out = [];
++  let off = start;
++  while (off < end) {
++    if (off + 8 > end) return null;
++    for (let i = 0; i < 4; i++) if (!isTagByte(bytes[off + i])) return null;
++    const tag = String.fromCharCode(bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]);
++    const len = dv.getUint32(off + 4, true);
++    const payloadStart = off + 8;
++    const payloadEnd = payloadStart + len;
++    if (payloadEnd > end) return null;
++    const node = { tag, offset: off, start: payloadStart, end: payloadEnd, length: len, children: null, prefix: null };
++    const spec = FLM_CONTAINERS[tag];
++    if (spec) {
++      const childStart = payloadStart + spec.prefix;
++      if (childStart <= payloadEnd) {
++        node.children = readFlmChunks(bytes, dv, childStart, payloadEnd, depth + 1);
++        if (node.children && spec.prefix) node.prefix = bytes.subarray(payloadStart, childStart);
++      }
++    }
++    out.push(node);
++    off = payloadEnd;
++  }
++  return out;
++}
++
++class FlmReader {
++  constructor(bytes, start = 0, end = bytes.length) {
++    this.bytes = bytes;
++    this.dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
++    this.pos = start;
++    this.end = end;
++  }
++  left() { return this.end - this.pos; }
++  need(n) { if (this.pos + n > this.end) throw new Error('chunk too short'); }
++  u8()  { this.need(1); return this.bytes[this.pos++]; }
++  u16() { this.need(2); const v = this.dv.getUint16(this.pos, true); this.pos += 2; return v; }
++  i16() { this.need(2); const v = this.dv.getInt16(this.pos, true); this.pos += 2; return v; }
++  u32() { this.need(4); const v = this.dv.getUint32(this.pos, true); this.pos += 4; return v; }
++  i32() { this.need(4); const v = this.dv.getInt32(this.pos, true); this.pos += 4; return v; }
++  f32() { this.need(4); const v = this.dv.getFloat32(this.pos, true); this.pos += 4; return v; }
++  f64() { this.need(8); const v = this.dv.getFloat64(this.pos, true); this.pos += 8; return v; }
++  skip(n) { this.need(n); this.pos += n; }
++  text(raw) {
++    let end = raw.indexOf(0);
++    if (end < 0) end = raw.length;
++    return new TextDecoder('utf-8').decode(raw.subarray(0, end)).trim();
++  }
++  char(n) { this.need(n); const raw = this.bytes.subarray(this.pos, this.pos + n); this.pos += n; return this.text(raw); }
++  vstr32() {
++    const n = this.u32();
++    if (n > this.left()) throw new Error('string too long');
++    const raw = this.bytes.subarray(this.pos, this.pos + n); this.pos += n;
++    return this.text(raw);
++  }
++}
++
++class FLMParser {
++  constructor(buf) {
++    this.buf = buf;
++    this.bytes = new Uint8Array(buf);
++    this.dv = new DataView(buf);
++  }
++
++  parse() {
++    const b = this.bytes;
++    if (b.length < 12 || String.fromCharCode(b[0], b[1], b[2], b[3]) !== '10LF') {
++      const magic = new TextDecoder('latin1').decode(b.subarray(0, 8));
++      throw new Error(`Not a recognized FLM file — header magic was "${magic}" (expected "10LF")`);
++    }
++    const chunks = readFlmChunks(b, this.dv, 4, b.length);
++    if (!chunks || !chunks.some(c => c.tag === 'HEAD')) {
++      const proj = new LegacyFLMParser(this.buf).parse();
++      proj.warnings.unshift('The chunk lengths in this file do not line up (it may have been written by an older version of this converter), so it was read with the tolerant legacy scanner.');
++      return proj;
++    }
++    return this.fromChunks(chunks);
++  }
++
++  newProject() {
++    return {
++      version: '', versionInt: 0, title: 'Untitled', author: '', genre: '', comment: '',
++      url: '', licensee: '', dataPath: '', createdOn: null, timeSpentHours: 0,
++      loopActive: false, panLaw: 0, flBuild: 0,
++      ppq: FLM_PPQ, tempo: 140, timeSigNum: 4, timeSigDen: 4,
++      mainVolume: 100, mainPitch: 0, format: 0, numChannelsHeader: 0,
++      channels: [], patterns: [], timeMarkers: [], arrangements: [], inserts: [],
++      mixerParams: {}, effectsUsed: [], warnings: [], source: 'flm',
++    };
++  }
++
++  fromChunks(chunks) {
++    const proj = this.newProject();
++    const racks = [];
++    const chnls = [];
++    for (const c of chunks) {
++      switch (c.tag) {
++        case 'HEAD': this.readHead(c, proj); break;
++        case 'TDIV': if (c.length >= 2) proj.timeSigNum = this.bytes[c.start + 1] || 4; break;
++        case 'META': this.readMeta(c, proj); break;
++        case 'RACK': racks.push(c); break;
++        case 'CHNL': chnls.push(c); break;
++      }
++    }
++
++    const arrangement = { id: 0, name: 'Playlist', tracks: [], playlistItems: [], timeMarkers: [] };
++    chnls.forEach((c, i) => this.readChannel(c, racks[i], proj, arrangement));
++    proj.channels.sort((a, b) => a._row - b._row);
++    arrangement.tracks.sort((a, b) => a._row - b._row);
++    arrangement.tracks.forEach((t, i) => { t.index = i; });
++    if (arrangement.tracks.length) proj.arrangements.push(arrangement);
++    proj.patterns.forEach((p, i) => { p.id = i; });
++
++    racks.forEach(r => this.collectPresets(r, proj));
++    if (!proj.channels.length) proj.warnings.push('No channels were decoded — this FLM revision may differ from the ones this parser knows.');
++    return proj;
++  }
++
++  readHead(c, proj) {
++    const r = new FlmReader(this.bytes, c.start, c.end);
++    try {
++      r.i32(); r.i32();
++      proj.title = r.char(256) || 'Untitled';
++      const tempo = r.f64();
++      if (tempo >= 10 && tempo <= 999) proj.tempo = tempo;
++      const loopStart = r.f64(), loopEnd = r.f64();
++      proj.loopActive = loopEnd > loopStart;
++      r.f64();
++      for (let i = 0; i < 4; i++) r.f64();
++      r.skip(16);
++      proj.keyRoot = r.i32();
++      proj.keyScale = r.i32();
++      r.u8(); proj.playTruncatedNotes = r.u8() !== 0;
++      if (r.left() >= 4) {
++        r.u32();
++        if (r.left() >= 4) proj.version = 'FL Studio Mobile ' + r.vstr32();
++      }
++    } catch (e) {
++      proj.warnings.push(`HEAD chunk was shorter than expected (${c.length} bytes).`);
++    }
++  }
++
++  readMeta(c, proj) {
++    const r = new FlmReader(this.bytes, c.start, c.end);
++    try {
++      r.char(256); // created
++      proj.timeSpentHours = r.f64() / 3600;
++      proj.author = r.char(256);
++      const shownTitle = r.char(256);
++      if (shownTitle && (!proj.title || proj.title === 'Untitled')) proj.title = shownTitle;
++      r.u8();
++      proj.url = r.char(2048);
++    } catch (e) { /* optional chunk */ }
++  }
++
++  readChannel(c, rack, proj, arrangement) {
++    const kindWord = c.prefix ? new DataView(c.prefix.buffer, c.prefix.byteOffset, 4).getUint32(0, true) : FLM_KIND.INSTRUMENT;
++    const ch = {
++      iid: proj.channels.length, name: `Channel ${proj.channels.length + 1}`, volume: 100, pan: 0,
++      enabled: true, muted: false, type: 0, kind: kindWord === FLM_KIND.MASTER ? 'Master' : kindWord === FLM_KIND.SEND ? 'Send' : 'FLM',
++      color: 0, pluginName: null, _row: proj.channels.length,
++    };
++    proj.channels.push(ch);
++    if (rack) this.readRackParams(rack, ch);
++    for (const child of c.children || []) {
++      if (child.tag === 'CHHD') this.readChannelHeader(child, ch);
++    }
++    let laneNo = 0;
++    for (const child of c.children || []) {
++      if (child.tag !== 'TRKH' && child.tag !== 'HDTk') continue;
++      this.readLane(child, ch, proj, arrangement, laneNo++);
++    }
++    if (ch.kind === 'FLM') {
++      const own = proj.patterns.filter(p => p.channelIid === ch.iid);
++      ch.kind = own.some(p => p.notes.length) ? 'Instrument' : own.some(p => p.audioPath) ? 'Audio' : 'Instrument';
++    }
++  }
++
++  readRackParams(rack, ch) {
++    const rprm = (rack.children || []).find(k => k.tag === 'RPRM');
++    if (!rprm || rprm.length < 8) return;
++    const r = new FlmReader(this.bytes, rprm.start, rprm.end);
++    const level = r.f32(), pan = r.f32();
++    if (isFinite(level)) ch.volume = Math.round(Math.max(0, Math.min(1, level)) / FLM_LEVEL_0DB * 100);
++    if (isFinite(pan)) ch.pan = Math.round((Math.max(0, Math.min(1, pan)) - 0.5) * 128);
++    if (rprm.length >= 12) ch.muted = r.f32() >= 0.5;
++  }
++
++  readChannelHeader(c, ch) {
++    const r = new FlmReader(this.bytes, c.start, c.end);
++    try {
++      const display = r.char(1024);
++      if (display) ch.name = display;
++      r.u32();
++      ch._row = r.f64();
++      ch.hue = r.f32();
++      r.f64(); r.f64(); r.u32(); r.u32(); r.skip(16);
++      ch.flmId = r.i32();
++      const names = [];
++      for (let i = 0; i < 3 && r.left() >= 4; i++) names.push(r.vstr32());
++      const [base = '', preset = '', custom = ''] = names;
++      const best = [custom, preset, base, display].find(n => n);
++      if (best) ch.name = best;
++      if (preset) ch.pluginName = preset;
++    } catch (e) { /* older, shorter header: keep what was read */ }
++    if (ch.kind === 'Master' && (!ch.name || /^Channel /.test(ch.name))) ch.name = 'MASTER';
++  }
++
++  readLane(c, ch, proj, arrangement, laneNo) {
++    const kids = c.children || [];
++    const desc = kids.find(k => k.tag === 'DESc');
++    let laneKind = FLM_LANE.NOTES;
++    let label = '';
++    if (desc && desc.length >= 1) {
++      laneKind = this.bytes[desc.start];
++      if (desc.length >= 1052) {
++        const r = new FlmReader(this.bytes, desc.start + 28, desc.end);
++        label = r.char(1024);
++      }
++    }
++    const track = {
++      index: 0, _row: ch._row + laneNo / 100, name: label || (laneNo ? `${ch.name} ${laneNo + 1}` : ch.name),
++      color: 0, icon: 0, enabled: true, items: [],
++    };
++    for (const clip of kids) {
++      if (clip.tag !== 'CLIP') continue;
++      const pat = this.readClip(clip, laneKind, ch, proj);
++      if (!pat) continue;
++      track.items.push({ position: pat._start, length: pat._length, label: pat.name, kind: 'pattern', patternIid: pat.iid, startOffset: 0 });
++    }
++    if (track.items.length) arrangement.tracks.push(track);
++  }
++
++  readClip(c, laneKind, ch, proj) {
++    const start = c.prefix ? new DataView(c.prefix.buffer, c.prefix.byteOffset, 4).getUint32(0, true) : 0;
++    const iid = proj.patterns.length + 1;
++    const pat = {
++      iid, id: iid - 1, name: `${ch.name} #${proj.patterns.filter(p => p.channelIid === ch.iid).length + 1}`,
++      color: 0, notes: [], timeMarkers: [], channelIid: ch.iid, _start: start, _length: 0,
++    };
++    let lengthBeats = 0, offsetBeats = 0;
++    for (const k of c.children || []) {
++      if (k.tag === 'CLHd' && k.length >= 24) {
++        const r = new FlmReader(this.bytes, k.start, k.end);
++        const visible = r.f64(), loop = r.f64();
++        offsetBeats = r.f64();
++        lengthBeats = visible > 0 ? visible : loop;
++        if (k.length >= 37) { r.u32(); r.f64(); pat.muted = r.u8() !== 0; }
++      } else if (k.tag === 'EVN2' && (laneKind === FLM_LANE.NOTES || laneKind === FLM_LANE.DRUMS)) {
++        this.readEvents(k.start, k.end, true, laneKind, pat, ch);
++      } else if (k.tag === 'EVNT' && (laneKind === FLM_LANE.NOTES || laneKind === FLM_LANE.DRUMS)) {
++        this.readEvents(k.start, k.end, false, laneKind, pat, ch);
++      } else if (k.tag === 'CLSm') {
++        const path = this.findSamplePath(k);
++        if (path) { pat.audioPath = path; pat.name = path.split(/[\\/]/).pop() || pat.name; }
++      }
++    }
++    const offsetTicks = Math.round(offsetBeats * FLM_PPQ);
++    if (offsetTicks) pat.notes.forEach(n => { n.position -= offsetTicks; });
++    pat.notes = pat.notes.filter(n => n.position >= 0);
++    const lastEnd = pat.notes.reduce((m, n) => Math.max(m, n.position + n.length), 0);
++    pat._length = Math.max(Math.round(lengthBeats * FLM_PPQ), lastEnd, FLM_PPQ);
++    if (!pat.notes.length && !pat.audioPath) return null;
++    proj.patterns.push(pat);
++    return pat;
++  }
++
++  readEvents(start, end, sized, laneKind, pat, ch) {
++    let size = 20, off = start;
++    if (sized) {
++      if (end - start < 2) return;
++      size = this.dv.getUint16(start, true);
++      off = start + 2;
++      if (size === 0) return;
++      if (size < 14) { pat.warning = `unexpected EVN2 record size ${size}`; return; }
++    }
++    for (; off + size <= end; off += size) {
++      const r = new FlmReader(this.bytes, off, off + size);
++      const position = r.u32();
++      const lengthBeats = r.f64();
++      const key = r.i16();
++      const vel = size >= 15 ? r.u8() : 204;
++      const pan = size >= 16 ? r.u8() : 127;
++      const pitch = size >= 18 ? r.u16() : FLM_PITCH_CENTRE;
++      if (size >= 19) r.u8();
++      const slide = size >= 20 ? r.u8() !== 0 : false;
++      const isDrum = laneKind === FLM_LANE.DRUMS;
++      const midiKey = isDrum ? 36 + Math.max(0, key) : key;
++      if (midiKey < 0 || midiKey > 131 || !(lengthBeats >= 0) || lengthBeats > 4096) continue;
++      pat.notes.push({
++        position,
++        length: Math.max(1, Math.round(lengthBeats * FLM_PPQ)),
++        key: midiKey,
++        velocity: Math.max(1, Math.min(128, Math.round(vel * 128 / 255))),
++        pan: Math.max(0, Math.min(128, Math.round(pan * 64 / 127))),
++        release: 64, finePitch: 120, group: 0, midiChannel: 0,
++        channel: ch.iid, flags: slide ? 0x08 : 0, slide,
++        flmPitch: pitch,
++      });
++    }
++  }
++
++  findSamplePath(node) {
++    const stack = [node];
++    while (stack.length) {
++      const n = stack.pop();
++      if (n.tag === 'PTH1' && n.length > 2) {
++        const raw = this.bytes.subarray(n.start, n.end);
++        const txt = new TextDecoder('utf-8').decode(raw).replace(/[\u0000-\u001F]/g, ' ').trim();
++        const m = txt.match(/[^\s].*$/);
++        if (m) return m[0].replace(/^@[RL]@\s*/, '');
++      }
++      // Sample slots are containers with a magic prefix we do not model; try to
++      // find their children by scanning for a tiling start.
++      if (!n.children && (n.tag === 'CLSm' || n.tag === 'SMPl')) {
++        for (const pre of [8, 4, 0]) {
++          const kids = readFlmChunks(this.bytes, this.dv, n.start + pre, n.end, 1);
++          if (kids) { kids.forEach(k => stack.push(k)); break; }
++        }
++      } else if (n.children) n.children.forEach(k => stack.push(k));
++    }
++    return null;
++  }
++
++  collectPresets(rack, proj) {
++    for (const mod of rack.children || []) {
++      if (mod.tag !== 'RMOd' && mod.tag !== 'RMOD') continue;
++      const kids = readFlmChunks(this.bytes, this.dv, mod.start + 8, mod.end, 1) || [];
++      const desc = kids.find(k => k.tag === 'DESC');
++      if (!desc || desc.length < 512) continue;
++      const r = new FlmReader(this.bytes, desc.start, desc.end);
++      r.char(256);
++      const preset = r.char(256);
++      const base = preset.split(/[\\/]/).pop().replace(/\.(dwp|flmpst)$/i, '');
++      if (base && base !== '<empty>' && !proj.effectsUsed.includes(base)) proj.effectsUsed.push(base);
++    }
++  }
++}
++
++// Byte buffer that patches chunk lengths after the payload is written, so
++// every length in the file is exact by construction.
++class FlmByteWriter {
++  constructor() { this.buf = new Uint8Array(1024); this.len = 0; }
++  grow(n) {
++    if (this.len + n <= this.buf.length) return;
++    let cap = this.buf.length * 2;
++    while (cap < this.len + n) cap *= 2;
++    const next = new Uint8Array(cap); next.set(this.buf.subarray(0, this.len)); this.buf = next;
++  }
++  dv() { return new DataView(this.buf.buffer); }
++  u8(v)  { this.grow(1); this.buf[this.len++] = v & 0xFF; }
++  u16(v) { this.grow(2); this.dv().setUint16(this.len, v & 0xFFFF, true); this.len += 2; }
++  i16(v) { this.grow(2); this.dv().setInt16(this.len, v, true); this.len += 2; }
++  u32(v) { this.grow(4); this.dv().setUint32(this.len, v >>> 0, true); this.len += 4; }
++  i32(v) { this.grow(4); this.dv().setInt32(this.len, v | 0, true); this.len += 4; }
++  f32(v) { this.grow(4); this.dv().setFloat32(this.len, v, true); this.len += 4; }
++  f64(v) { this.grow(8); this.dv().setFloat64(this.len, v, true); this.len += 8; }
++  raw(bytes) { this.grow(bytes.length); this.buf.set(bytes, this.len); this.len += bytes.length; }
++  ascii(s) { for (let i = 0; i < s.length; i++) this.u8(s.charCodeAt(i)); }
++  zeros(n) { this.grow(n); this.buf.fill(0, this.len, this.len + n); this.len += n; }
++  // Fixed-size, NUL-padded UTF-8 string; truncated on a character boundary.
++  char(str, size) {
++    const enc = new TextEncoder().encode(String(str ?? ''));
++    let n = Math.min(enc.length, size - 1);
++    while (n > 0 && (enc[n] & 0xC0) === 0x80) n--;
++    this.raw(enc.subarray(0, n));
++    this.zeros(size - n);
++  }
++  vstr32(str) { const enc = new TextEncoder().encode(String(str ?? '')); this.u32(enc.length); this.raw(enc); }
++  chunk(tag, fn) {
++    if (tag.length !== 4) throw new Error(`bad chunk tag ${tag}`);
++    this.ascii(tag);
++    const at = this.len;
++    this.u32(0);
++    fn(this);
++    this.dv().setUint32(at, this.len - at - 4, true);
++  }
++  bytes() { return this.buf.slice(0, this.len); }
++}
++
++class RealFlmWriter {
++  constructor(proj) { this.proj = proj; }
++
++  build(options = {}) {
++    const { channelFilter = null, patternFilter = null, arrangementIndex = null } = options;
++    const p = this.proj;
++    const ppq = p.ppq || 96;
++    const toTicks = t => Math.max(0, Math.round(t * FLM_PPQ / ppq));
++    const timeline = buildTimeline(p, { channelFilter, patternFilter, arrangementIndex });
++
++    // Channels: MASTER first (id 0), then every included non-master channel.
++    const isMaster = ch => ch.kind === 'Master' || /^master$/i.test(ch.name || '');
++    const masterSrc = p.channels.find(isMaster);
++    const channels = [{ src: masterSrc || null, name: 'MASTER', kind: FLM_KIND.MASTER, id: 0, clips: [] }];
++    p.channels.forEach((ch, i) => {
++      if (isMaster(ch)) return;
++      if (channelFilter && !channelFilter.has(i)) return;
++      channels.push({ src: ch, srcIdx: i, name: ch.name || `Channel ${i + 1}`, kind: FLM_KIND.INSTRUMENT, id: channels.length, clips: [] });
++    });
++    const byIdx = new Map(channels.filter(c => c.srcIdx !== undefined).map(c => [c.srcIdx, c]));
++    timeline.clips.forEach(clip => { const c = byIdx.get(clip.channelIdx); if (c) c.clips.push(clip); });
++
++    const w = new FlmByteWriter();
++    w.ascii('10LF');
++    w.chunk('HEAD', w => this.writeHead(w, p, channels.length));
++    w.chunk('KEYB', w => this.writeKeyboard(w));
++    w.chunk('TDIV', w => { w.u8(4); w.u8(Math.max(1, Math.min(255, p.timeSigNum || 4))); });
++    channels.forEach(c => w.chunk('RACK', w => this.writeRack(w, c)));
++    channels.forEach((c, row) => w.chunk('CHNL', w => this.writeChannel(w, c, row, toTicks)));
++    return w.bytes();
++  }
++
++  writeHead(w, p, channelCount) {
++    w.i32(0);                       // selected channel
++    w.i32(0);                       // last send bus
++    w.char(p.title || 'Untitled', 256);
++    w.f64(Math.max(10, Math.min(999, p.tempo || 140)));
++    w.f64(0); w.f64(0);             // play loop (none)
++    w.f64(0);                       // playhead (beats)
++    [0, 0, 0.01, 0.02].forEach(v => w.f64(v)); // playlist scroll x/y, zoom x/y
++    w.zeros(16);                    // GUID: zero is replaced with a random one on load
++    w.i32(0); w.i32(0);             // key root, scale
++    w.u8(1);                        // show sharps
++    w.u8(p.playTruncatedNotes === false ? 0 : 1);
++    w.i32(channelCount);            // next channel id
++    w.vstr32(FLM_VERSION);
++  }
++
++  writeKeyboard(w) {
++    // The default chord pad set: the diatonic triads of C major (I ii iii IV V vi).
++    const chords = [0, 2, 4, 5, 7, 9].map((baseNote, i) => ({ baseNote, extensions: [], octave: 3, quality: [0, 1, 1, 0, 0, 1][i] }));
++    w.vstr32(JSON.stringify({ chords }, null, 4));
++    w.u32(0);          // vertical mode: chords
++    w.u32(0);          // chord set state: default
++    w.vstr32('Major');
++    w.i32(0);          // octave shift
++    w.f32(0.5);        // velocity
++    w.f32(0);          // timing
++    w.u8(0);           // hold
++  }
++
++  writeRack(w, c) {
++    w.u32(c.kind);
++    w.ascii('10KR');
++    w.chunk('RHED', w => { w.i32(-1); w.i32(1); w.i32(0); w.i32(0); });
++    w.chunk('RPRM', w => {
++      const vol = c.src ? (c.src.volume ?? 100) : 100;
++      const pan = c.src ? (c.src.pan ?? 0) : 0;
++      w.f32(Math.max(0, Math.min(1, FLM_LEVEL_0DB * vol / 100)));
++      w.f32(Math.max(0, Math.min(1, 0.5 + pan / 128)));
++      w.f32(c.src && (c.src.muted || c.src.enabled === false) ? 1 : 0); // mute
++      w.f32(0);   // solo
++      w.f32(0.5); // pitch bend
++      w.f32(0);   // aftertouch
++    });
++  }
++
++  writeChannel(w, c, row, toTicks) {
++    w.u32(c.kind);
++    w.ascii('20HC');
++    const base = c.kind === FLM_KIND.MASTER ? 'MASTER' : `Instrument ${c.id}`;
++    w.chunk('CHHD', w => {
++      w.char(c.name, 1024);
++      w.u32(0);                    // zipped
++      w.f64(row);                  // playlist row
++      w.f32(c.kind === FLM_KIND.MASTER ? 0 : (0.6 + c.id * 0.618034) % 1); // hue
++      w.f64(0); w.f64(0);          // view
++      w.u32(0); w.u32(0);          // input monitoring, record armed
++      w.zeros(16);                 // GUID
++      w.i32(c.id);
++      w.vstr32(base);
++      w.vstr32('');                // preset name
++      w.vstr32(c.name === base ? '' : c.name);
++    });
++    if (c.kind !== FLM_KIND.MASTER) {
++      w.chunk('SEND', w => { w.i32(0); w.f32(1); w.f32(1); w.f32(1); w.f32(FLM_LEVEL_0DB); w.f32(FLM_LEVEL_0DB); });
++      w.chunk('TRKH', w => this.writeLane(w, c, toTicks));
++    }
++  }
++
++  writeLane(w, c, toTicks) {
++    w.chunk('DESc', w => {
++      w.u8(FLM_LANE.NOTES); w.u8(0); w.u16(0);
++      w.i32(-1); w.i32(-1);        // automation target: none
++      w.f64(0);                    // swing
++      w.u32(c.clips.length);       // last clip id
++      w.u32(c.clips.length ? 1 : 0);
++      w.char('', 1024);
++      w.vstr32('');
++    });
++    c.clips.forEach((clip, i) => {
++      const lengthBeats = toTicks(clip.length) / FLM_PPQ;
++      w.chunk('CLIP', w => {
++        w.u32(toTicks(clip.start));
++        w.ascii('20LC');
++        w.chunk('CLHd', w => {
++          w.f64(lengthBeats); w.f64(lengthBeats); w.f64(0);
++          w.u32(i + 1);
++          w.f64(lengthBeats);
++          w.u8(0);
++        });
++        w.chunk('ZOOM', w => { [0, 0, 1 / 192, 1 / 96].forEach(v => w.f64(v)); });
++        w.chunk('EVN2', w => {
++          w.u16(20);
++          clip.notes.forEach(n => {
++            w.u32(toTicks(n.position));
++            w.f64(Math.max(1, toTicks(n.length)) / FLM_PPQ);
++            w.i16(Math.max(0, Math.min(127, n.key ?? 60)));
++            w.u8(Math.max(1, Math.min(255, Math.round((n.velocity ?? 100) * 255 / 128))));
++            w.u8(Math.max(0, Math.min(255, Math.round((n.pan ?? 64) * 127 / 64))));
++            w.u16(FLM_PITCH_CENTRE);
++            w.u8(0);
++            w.u8(n.slide ? 1 : 0);
++          });
++        });
++      });
++    });
++  }
++}
++
++// The tolerant scanner from earlier versions, kept as a fallback for files
++// whose chunk lengths do not tile (for example .flm files written by older
++// versions of this tool).
++class LegacyFLMParser {
++  constructor(buf) {
++    this.buf = buf;
++    this.bytes = new Uint8Array(buf);
++    this.dv = new DataView(buf);
++    this.proj = {
++      version: '', versionInt: 0, title: 'Untitled', author: '', genre: '', comment: '',
++      url: '', licensee: '', dataPath: '', createdOn: null, timeSpentHours: 0,
++      loopActive: false, panLaw: 0, flBuild: 0,
++      ppq: 96, tempo: 140, timeSigNum: 4, timeSigDen: 4,
++      mainVolume: 100, mainPitch: 0, format: 0, numChannelsHeader: 0,
++      channels: [], patterns: [], timeMarkers: [], arrangements: [], inserts: [],
++      mixerParams: {}, effectsUsed: [], warnings: []
++    };
++  }
++
++  decodeAscii(bytes) {
++    let end = bytes.indexOf(0);
++    if (end < 0) end = bytes.length;
++    return new TextDecoder('ascii').decode(bytes.subarray(0, end));
++  }
++
++  isUpperTag(off) {
++    if (off + 4 > this.bytes.length) return false;
++    for (let i = 0; i < 4; i++) {
++      const c = this.bytes[off + i];
++      const isUpper = c >= 65 && c <= 90;
++      const isDigit = c >= 48 && c <= 57;
++      if (!isUpper && !isDigit) return false;
++    }
++    return true;
++  }
++
++  parse() {
++    const magic = this.decodeAscii(this.bytes.subarray(0, 8));
++    if (magic !== '10LFHEAD') {
++      throw new Error(`Not a recognized FLM file — header magic was "${magic}" (expected "10LFHEAD")`);
++    }
++    this.proj.title = this.decodeAscii(this.bytes.subarray(20, 20 + 256)) || 'Untitled';
++
++    const tempoOffset = 276;
++    if (tempoOffset + 8 <= this.bytes.length) {
++      const t = this.dv.getFloat64(tempoOffset, true);
++      if (t > 20 && t < 999) this.proj.tempo = t;
++    }
++
++    let scanStart = tempoOffset + 8;
++    let chunkStart = -1;
++    for (let i = scanStart; i < this.bytes.length - 4; i++) {
++      if (this.isUpperTag(i)) { chunkStart = i; break; }
++    }
++
++    this.proj.warnings.push('This project was reconstructed from a reverse-engineered, unofficial reading of the real FLM format — some data (effects, mixer levels, automation) is not decoded yet.');
++
++    if (chunkStart < 0) {
++      this.proj.warnings.push('Could not locate the chunk section of this file — only title/tempo were recovered.');
++      return this.proj;
++    }
++
++    const ctx = { channel: null, pattern: null };
++    this.walkChunks(chunkStart, this.bytes.length, ctx, 0);
++
++    this.proj.channels.forEach(ch => {
++      if (ch.name === 'MASTER') { ch.kind = 'Master'; return; }
++      const ownPatterns = this.proj.patterns.filter(p => p.channelIid === ch.iid);
++      const hasNotes = ownPatterns.some(p => p.notes.length > 0);
++      const hasAudio = ownPatterns.some(p => p.audioPath);
++      ch.kind = hasNotes ? 'Instrument' : hasAudio ? 'Audio' : 'FLM';
++    });
++
++    const flmSlideCount = this.proj.patterns.reduce((s, p) => s + p.notes.filter(n => n.slide).length, 0);
++    if (flmSlideCount) this.proj.warnings.push(`${flmSlideCount} note(s) were flagged as slide/portamento — this is inferred by analogy with the FLP flag byte and hasn't been confirmed against a real FLM file that actually contains slides.`);
++
++    if (!this.proj.channels.length) this.proj.warnings.push('No channels were decoded — this FLM revision may differ from the one this parser was built from.');
++    return this.proj;
++  }
++
++  walkChunks(offset, end, ctx, depth) {
++    if (depth > 12) return;
++    let safety = 0;
++    while (offset + 8 <= end && ++safety < 200000) {
++      if (!this.isUpperTag(offset)) { offset++; continue; }
++      const tag = this.decodeAscii(this.bytes.subarray(offset, offset + 4));
++      let length;
++      try { length = this.dv.getUint32(offset + 4, true); } catch (e) { offset++; continue; }
++      const payloadStart = offset + 8;
++      const payloadEnd = payloadStart + length;
++      if (length < 0 || payloadEnd > end || payloadEnd > this.bytes.length || payloadEnd <= payloadStart) {
++        offset++;
++        continue;
++      }
++
++      this.handleChunk(tag, payloadStart, payloadEnd, ctx);
++
++      if (tag === 'CHNL' || tag === 'CLIP' || tag === 'RACK' || tag === 'TRKH') {
++        const childCtx = tag === 'CHNL' ? { channel: ctx.channel, pattern: null }
++          : tag === 'CLIP' ? { channel: ctx.channel, pattern: ctx.pattern }
++          : ctx;
++        const recurseStart = tag === 'RACK' ? Math.min(payloadEnd, payloadStart + 8) : payloadStart;
++        this.walkChunks(recurseStart, payloadEnd, childCtx, depth + 1);
++      }
++
++      offset = payloadEnd;
++    }
++  }
++
++  handleChunk(tag, start, end, ctx) {
++    const bytes = this.bytes.subarray(start, end);
++    switch (tag) {
++      case 'CHNL': {
++        let name = `Channel ${this.proj.channels.length + 1}`;
++        if (bytes.length > 17) {
++          const decoded = this.decodeAscii(bytes.subarray(16, Math.min(bytes.length, 16 + 128)));
++          if (decoded && /^[\x20-\x7E]+$/.test(decoded)) name = decoded;
++        }
++        const ch = { iid: this.proj.channels.length, name, volume: 100, pan: 0, enabled: true, muted: false, type: 0, kind: 'FLM', color: 0 };
++        this.proj.channels.push(ch);
++        ctx.channel = ch;
++        break;
++      }
++      case 'CLIP': {
++        const idx = this.proj.patterns.length;
++        const chName = ctx.channel ? ctx.channel.name : 'Clip';
++        const pat = { id: idx, name: `${chName} #${idx + 1}`, color: 0, notes: [], channelIid: ctx.channel ? ctx.channel.iid : null };
++        this.proj.patterns.push(pat);
++        ctx.pattern = pat;
++        break;
++      }
++      case 'EVN2': {
++        if (!ctx.pattern) break;
++        this.parseEvn2(bytes, ctx.pattern, ctx.channel ? ctx.channel.iid : 0);
++        break;
++      }
++      case 'PTH1': {
++        if (!ctx.pattern || bytes.length <= 6) break;
++        const decoded = this.decodeAscii(bytes.subarray(6));
++        if (decoded && /^[\x20-\x7E]+$/.test(decoded) && decoded.length > 2) {
++          ctx.pattern.audioPath = decoded;
++          const base = decoded.split(/[\\/]/).pop();
++          if (base) ctx.pattern.name = base;
++        }
++        break;
++      }
++      case 'PRST': {
++        if (bytes.length < 4) break;
++        const pdv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
++        const len1 = pdv.getUint32(0, true);
++        let off2 = 4 + len1;
++        if (len1 < 0 || off2 + 4 > bytes.length) break;
++        const len2 = pdv.getUint32(off2, true);
++        off2 += 4;
++        if (len2 <= 0 || len2 > 300 || off2 + len2 > bytes.length) break;
++        const decoded = this.decodeAscii(bytes.subarray(off2, off2 + len2));
++        if (decoded && /^[\x20-\x7E]+$/.test(decoded)) {
++          const base = decoded.split(/[\\/]/).pop().replace(/\.(dwp|flmpst)$/i, '');
++          if (base && base !== '<empty>' && base.length > 1 && !this.proj.effectsUsed.includes(base)) this.proj.effectsUsed.push(base);
++        }
++        break;
++      }
++    }
++  }
++
++  parseEvn2(bytes, pattern, channelIid) {
++    if (bytes.length < 4) return;
++    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
++    const recordSize = dv.getUint32(0, true);
++    if (recordSize <= 0 || recordSize > 64) return;
++    const notesBytes = bytes.subarray(4);
++    const count = Math.floor(notesBytes.length / recordSize);
++    for (let i = 0; i < count; i++) {
++      const o = i * recordSize;
++      if (o + 20 > notesBytes.length) break;
++      const rdv = new DataView(notesBytes.buffer, notesBytes.byteOffset + o, 20);
++      const lengthBeats = rdv.getFloat32(6, true);
++      const key = notesBytes[o + 10];
++      const velocityRaw = rdv.getUint16(12, true);
++      const releaseRaw = rdv.getUint16(14, true);
++      const flagByte = notesBytes[o + 16];
++      const slide = (flagByte & 0x08) !== 0;
++      const posRaw = notesBytes[o + 17] | (notesBytes[o + 18] << 8) | (notesBytes[o + 19] << 16);
++      const positionBeats = posRaw / 16384;
++
++      if (!(lengthBeats > 0) || lengthBeats > 256 || key > 131) continue;
++
++      const position = Math.round(positionBeats * this.proj.ppq);
++      const length = Math.max(1, Math.round(lengthBeats * this.proj.ppq));
++      const velocity = Math.max(1, Math.min(127, Math.round((velocityRaw / 32767) * 127)));
++      const release = Math.max(0, Math.min(127, Math.round((releaseRaw / 32767) * 127)));
++
++      pattern.notes.push({ position, length, key, finePitch: 120, release, pan: 64, velocity, group: 0, midiChannel: 0, channel: channelIid, flags: flagByte, slide });
++    }
++  }
++}
++
++class FLMWriter {
++  constructor(proj) {
++    this.proj = proj;
++    this.bytes = [];
++  }
++
++  u8(v)  { this.bytes.push(v & 0xFF); }
++  u16(v) { this.bytes.push(v & 0xFF, (v >> 8) & 0xFF); }
++  u32(v) { this.bytes.push(v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, (v >> 24) & 0xFF); }
++  magic(s) { for (let i = 0; i < 4; i++) this.u8(s.charCodeAt(i)); }
++
++  varLen(n) {
++    n = n >>> 0;
++    do {
++      let b = n & 0x7F;
++      n >>>= 7;
++      if (n > 0) b |= 0x80;
++      this.u8(b);
++    } while (n > 0);
++  }
++
++  text(id, str) {
++    const body = [];
++    const s = String(str ?? '');
++    for (const ch of s) {
++      const code = ch.codePointAt(0);
++      body.push(code & 0xFF, (code >> 8) & 0xFF);
++    }
++    body.push(0, 0);
++    this.u8(id);
++    this.varLen(body.length);
++    for (const b of body) this.u8(b);
++  }
++
++  byteEv(id, v)  { this.u8(id); this.u8(v); }
++  wordEv(id, v)  { this.u8(id); this.u16(v); }
++  dwordEv(id, v) { this.u8(id); this.u32(v); }
++
++  build(options = {}) {
++    const { channelFilter = null, patternFilter = null, arrangementIndex = null } = options;
++    const p = this.proj;
++
++    this.text(EV.TITLE, p.title || 'Untitled');
++    this.text(EV.ARTISTS, p.author || '');
++    this.text(EV.GENRE, p.genre || '');
++    this.text(EV.COMMENT, p.comment || '');
++    this.text(EV.VERSION, p.version || '20.9.2');
++
++    this.dwordEv(EV.TEMPO_NEW, Math.round((p.tempo || 140) * 1000));
++    this.byteEv(EV.ARR_TSNUM, p.timeSigNum || 4);
++    this.byteEv(EV.ARR_TSDEN, p.timeSigDen || 4);
++    this.byteEv(EV.MAIN_VOL, Math.max(0, Math.min(255, p.mainVolume ?? 100)));
++    this.wordEv(EV.MAIN_PITCH, ((p.mainPitch ?? 0) + 65536) & 0xFFFF);
++    this.byteEv(EV.LOOP_ACTIVE, p.loopActive ? 1 : 0);
++    this.byteEv(EV.PAN_LAW, p.panLaw || 0);
++
++    p.channels.forEach((ch, i) => {
++      if (channelFilter && !channelFilter.has(i)) return;
++      this.wordEv(EV.CHAN_NEW, ch.iid ?? i);
++      this.text(EV.CHAN_NAME, ch.name || `Channel ${i + 1}`);
++      this.byteEv(EV.ENABLED, ch.enabled === false ? 0 : 1);
++      this.byteEv(EV.VOL, Math.max(0, Math.min(255, Math.round(ch.volume ?? 100))));
++      this.byteEv(EV.PAN, Math.max(0, Math.min(255, Math.round((ch.pan ?? 0) + 64))));
++      this.byteEv(EV.CHAN_TYPE, ch.type ?? 0);
++      this.dwordEv(EV.COLOR, ch.color || 0);
++    });
++
++    p.patterns.forEach((pat, idx) => {
++      if (patternFilter && !patternFilter.has(idx)) return;
++      this.wordEv(EV.CUR_PATTERN, idx);
++      this.text(EV.PAT_NAME, pat.name || `Pattern ${idx + 1}`);
++      this.dwordEv(EV.PAT_COLOR, pat.color || 0);
++
++      if (pat.notes && pat.notes.length) {
++        const noteBytes = new Uint8Array(pat.notes.length * 24);
++        pat.notes.forEach((n, i) => {
++          const o = i * 24;
++          const dv = new DataView(noteBytes.buffer, o, 24);
++          dv.setUint32(0, n.position >>> 0, true);
++          dv.setUint16(4, n.flags ?? (n.slide ? 0x0008 : 0), true);
++          dv.setUint16(6, n.channel || 0, true);
++          dv.setUint32(8, n.length >>> 0, true);
++          dv.setUint16(12, n.key ?? 60, true);
++          dv.setUint16(14, n.group || 0, true);
++          dv.setUint8(16, n.finePitch ?? 120);
++          dv.setUint8(17, 0);
++          dv.setUint8(18, n.release ?? 64);
++          dv.setUint8(19, n.midiChannel ?? 0);
++          dv.setUint8(20, n.pan ?? 64);
++          dv.setUint8(21, n.velocity ?? 100);
++          dv.setUint8(22, n.modX ?? 128);
++          dv.setUint8(23, n.modY ?? 128);
++        });
++        this.u8(EV.PAT_NOTES);
++        this.varLen(noteBytes.length);
++        for (const b of noteBytes) this.u8(b);
++      }
++    });
++
++    p.timeMarkers.forEach(tm => {
++      if (tm.numerator !== undefined) this.byteEv(EV.TM_NUMERATOR, tm.numerator);
++      if (tm.denominator !== undefined) this.byteEv(EV.TM_DENOMINATOR, tm.denominator);
++      if (tm.name) this.text(EV.TM_NAME, tm.name);
++      this.dwordEv(EV.TM_POSITION, tm.position >>> 0);
++    });
++
++    p.inserts.forEach((ins, i) => {
++      this.wordEv(EV.INS_ICON, ins.icon || 0);
++      this.text(EV.INS_NAME, ins.name || `Insert ${i + 1}`);
++      this.dwordEv(EV.INS_COLOR, ins.color || 0);
++      this.dwordEv(EV.INS_OUTPUT, (ins.output ?? -1) >>> 0);
++      this.dwordEv(EV.INS_INPUT, (ins.input ?? -1) >>> 0);
++    });
++
++    const arrangementsToWrite = arrangementIndex === null ? p.arrangements : p.arrangements.filter((a, i) => i === arrangementIndex);
++    arrangementsToWrite.forEach((arr, ai) => {
++      this.wordEv(EV.ARR_NEW, ai);
++      this.text(EV.ARR_NAME, arr.name || `Arrangement ${ai + 1}`);
++      arr.tracks.forEach(track => {
++        this.text(EV.ARR_TRACK_NAME, track.name || `Track ${track.index + 1}`);
++        const trackBytes = new Uint8Array(13);
++        const dv = new DataView(trackBytes.buffer);
++        dv.setUint32(4, track.color >>> 0, true);
++        dv.setUint32(8, track.icon >>> 0, true);
++        dv.setUint8(12, track.enabled === false ? 0 : 1);
++        this.u8(EV.ARR_TRACK_DATA);
++        this.varLen(trackBytes.length);
++        for (const b of trackBytes) this.u8(b);
++      });
++      const allItems = arr.tracks.flatMap(t => t.items.map(it => ({ ...it, row: t._row ?? t.index })));
++      if (allItems.length) {
++        const itemBytes = new Uint8Array(allItems.length * 32);
++        allItems.forEach((it, i) => {
++          const o = i * 32;
++          const dv = new DataView(itemBytes.buffer, o, 32);
++          dv.setUint32(0, it.position >>> 0, true);
++          dv.setUint16(4, 20480, true);
++          dv.setUint16(6, 0, true);
++          dv.setUint32(8, it.length >>> 0, true);
++          dv.setUint16(12, (499 - (it.row || 0)) & 0xFFFF, true);
++          dv.setUint16(14, it.group || 0, true);
++          dv.setFloat32(24, 0, true);
++          dv.setFloat32(28, 0, true);
++        });
++        this.u8(EV.ARR_PLAYLIST);
++        this.varLen(itemBytes.length);
++        for (const b of itemBytes) this.u8(b);
++      }
++    });
++
++    const dataBytes = this.bytes;
++    this.bytes = [];
++    this.magic('FLhd');
++    this.u32(6);
++    this.u16(p.format || 0);
++    this.u16(p.channels.length || 0);
++    this.u16(p.ppq || 96);
++    this.magic('FLdt');
++    this.u32(dataBytes.length);
++    for (const b of dataBytes) this.u8(b);
++
++    return new Uint8Array(this.bytes);
++  }
++}
++
++// ---------------------------------------------------------------------------
++// Song timeline: where every note actually plays.
++//
++// When the project has an arrangement with pattern clips on the playlist, the
++// notes are placed exactly where the playlist puts them (respecting each clip's
++// start offset and length). Otherwise patterns are laid end to end, each one
++// rounded up to a whole bar, as a fallback.
++//
++// Returns { clips: [{ channelIdx, start, length, notes: [...] }], end } with
++// positions in project ticks (proj.ppq per beat); note positions are relative
++// to their clip.
++// ---------------------------------------------------------------------------
++function buildTimeline(proj, options = {}) {
++  const { channelFilter = null, patternFilter = null, arrangementIndex = null } = options;
++  const ppq = proj.ppq || 96;
++  const bar = ppq * (proj.timeSigNum || 4);
++  const patIndex = new Map(proj.patterns.map((pat, i) => [pat, i]));
++  const patternAllowed = pat => !patternFilter || patternFilter.has(patIndex.get(pat));
++  const clips = [];
++
++  const addClip = (pat, start, length, from) => {
++    const byChannel = new Map();
++    pat.notes.forEach(n => {
++      const rel = n.position - from;
++      if (rel < 0 || rel >= length) return;
++      const idx = resolveChannelIndex(proj.channels, n.channel ?? 0);
++      if (channelFilter && !channelFilter.has(idx)) return;
++      if (!byChannel.has(idx)) byChannel.set(idx, []);
++      byChannel.get(idx).push({ ...n, position: rel, length: Math.max(1, Math.min(n.length, length - rel)) });
++    });
++    byChannel.forEach((notes, channelIdx) => {
++      notes.sort((a, b) => a.position - b.position || a.key - b.key);
++      clips.push({ channelIdx, start, length, notes, patternName: pat.name });
++    });
++  };
++
++  const arrangements = proj.arrangements || [];
++  const hasPatternItems = a => a && a.tracks.some(t => t.items.some(it => it.kind === 'pattern' && it.patternIid != null));
++  const arr = arrangementIndex != null && hasPatternItems(arrangements[arrangementIndex])
++    ? arrangements[arrangementIndex]
++    : arrangements.find(hasPatternItems);
++
++  if (arr) {
++    arr.tracks.forEach(track => {
++      if (track.enabled === false) return;
++      track.items.forEach(it => {
++        if (it.kind !== 'pattern' || it.patternIid == null) return;
++        const pat = proj.patterns.find(p => p.iid === it.patternIid);
++        if (!pat || !patternAllowed(pat)) return;
++        const span = it.length > 0 ? it.length : patternSpan(pat, bar);
++        addClip(pat, it.position, span, it.startOffset || 0);
++      });
++    });
++  } else {
++    let offset = 0;
++    proj.patterns.forEach(pat => {
++      const span = patternSpan(pat, bar);
++      if (patternAllowed(pat)) addClip(pat, offset, span, 0);
++      offset += span;
++    });
++  }
++
++  clips.sort((a, b) => a.start - b.start || a.channelIdx - b.channelIdx);
++  const end = clips.reduce((m, c) => Math.max(m, c.start + c.length), 0);
++  return { clips, end, fromArrangement: !!arr };
++}
++
++function patternSpan(pat, bar) {
++  const maxEnd = pat.notes.reduce((m, n) => Math.max(m, n.position + n.length), 0);
++  return Math.max(bar, Math.ceil(maxEnd / bar) * bar);
++}
++
++class MidiWriter {
++  constructor(proj) {
++    this.proj = proj;
++  }
++
++  static vlq(n) {
++    n = Math.max(0, Math.floor(n)) >>> 0;
++    const groups = [n & 0x7F];
++    n = Math.floor(n / 128);
++    while (n > 0) { groups.push(n & 0x7F); n = Math.floor(n / 128); }
++    groups.reverse();
++    return groups.map((g, i) => i < groups.length - 1 ? (g | 0x80) : g);
++  }
++
++  static textBytes(str) {
++    const out = [];
++    for (const ch of String(str)) {
++      const code = ch.codePointAt(0);
++      out.push(code <= 255 ? code : 0x3F);
++    }
++    return out;
++  }
++
++  static trackChunk(events) {
++    events.sort((a, b) => (a.tick - b.tick) || (a.priority || 0) - (b.priority || 0));
++    const body = [];
++    let prevTick = 0;
++    for (const ev of events) {
++      const delta = Math.max(0, ev.tick - prevTick);
++      body.push(...MidiWriter.vlq(delta));
++      body.push(...ev.bytes);
++      prevTick = ev.tick;
++    }
++    body.push(0, 0xFF, 0x2F, 0x00);
++    const out = [0x4D,0x54,0x72,0x6B];
++    out.push((body.length>>>24)&0xFF,(body.length>>>16)&0xFF,(body.length>>>8)&0xFF,body.length&0xFF);
++    out.push(...body);
++    return out;
++  }
++
++  build(options = {}) {
++    const { onlyChannelIndex = null, channelFilter = null, patternFilter = null, arrangementIndex = null } = options;
++    const p = this.proj;
++    const ppq = Math.max(1, Math.min(0x7FFF, p.ppq || 96));
++
++    const events = [];
++    const usPerBeat = Math.round(60000000 / (p.tempo || 140));
++    events.push({ tick: 0, priority: -2, bytes: [0xFF,0x51,0x03, (usPerBeat>>16)&0xFF, (usPerBeat>>8)&0xFF, usPerBeat&0xFF] });
++    const denPow = Math.max(0, Math.round(Math.log2(p.timeSigDen || 4)));
++    events.push({ tick: 0, priority: -1, bytes: [0xFF,0x58,0x04, p.timeSigNum || 4, denPow, 24, 8] });
++    const titleSrc = onlyChannelIndex !== null && p.channels[onlyChannelIndex]
++      ? p.channels[onlyChannelIndex].name
++      : (p.title || 'Untitled');
++    const titleBytes = MidiWriter.textBytes(titleSrc);
++    events.push({ tick: 0, priority: -3, bytes: [0xFF,0x03, ...MidiWriter.vlq(titleBytes.length), ...titleBytes] });
++
++    p.timeMarkers.forEach(tm => {
++      if (!tm.name) return;
++      const nameBytes = MidiWriter.textBytes(tm.name);
++      events.push({ tick: tm.position || 0, priority: -4, bytes: [0xFF,0x06, ...MidiWriter.vlq(nameBytes.length), ...nameBytes] });
++    });
++
++    const timeline = buildTimeline(p, { channelFilter, patternFilter, arrangementIndex });
++    timeline.clips.forEach(clip => {
++      const idx = clip.channelIdx;
++      if (onlyChannelIndex !== null && idx !== onlyChannelIndex) return;
++      const midiCh = onlyChannelIndex !== null ? 0 : (idx % 15 >= 9 ? (idx % 15) + 1 : idx % 15); // skip GM drum channel 10
++      clip.notes.forEach(n => {
++        const tick = clip.start + n.position;
++        const length = Math.max(1, n.length);
++        const key = Math.max(0, Math.min(127, n.key));
++        const velocity = Math.max(1, Math.min(127, n.velocity ?? 100));
++        if (n.slide) {
++          events.push({ tick, priority: 0.4, bytes: [0xB0 | midiCh, 5, 20] });
++          events.push({ tick, priority: 0.5, bytes: [0xB0 | midiCh, 65, 127] });
++        }
++        events.push({ tick, priority: 1, bytes: [0x90 | midiCh, key, velocity] });
++        if (n.slide) events.push({ tick, priority: 1.5, bytes: [0xB0 | midiCh, 65, 0] });
++        events.push({ tick: tick + length, priority: 0, bytes: [0x80 | midiCh, key, 0] });
++      });
++    });
++
++    const track = MidiWriter.trackChunk(events);
++    const header = [0x4D,0x54,0x68,0x64, 0,0,0,6, 0,0, 0,1, (ppq>>8)&0xFF, ppq&0xFF];
++    return new Uint8Array([...header, ...track]);
++  }
++}
++
++class FLMWriterJSON {
++  constructor(proj) { this.proj = proj; }
++
++  build(options = {}) {
++    const { channelFilter = null, patternFilter = null, arrangementIndex = null } = options;
++    const p = this.proj;
++    const channels = p.channels.filter((c, i) => !channelFilter || channelFilter.has(i));
++    const patterns = p.patterns.filter((pat, i) => !patternFilter || patternFilter.has(i));
++    const arrangements = arrangementIndex === null ? p.arrangements : p.arrangements.filter((a, i) => i === arrangementIndex);
++    const payload = {
++      title: p.title, author: p.author, genre: p.genre, comment: p.comment,
++      url: p.url, licensee: p.licensee, dataPath: p.dataPath,
++      createdOn: p.createdOn ? p.createdOn.toISOString() : null, timeSpentHours: p.timeSpentHours,
++      tempo: p.tempo, ppq: p.ppq, timeSigNum: p.timeSigNum, timeSigDen: p.timeSigDen,
++      mainVolume: p.mainVolume, mainPitch: p.mainPitch, loopActive: p.loopActive, panLaw: p.panLaw,
++      channels: channels.map(c => ({
++        name: c.name, volume: c.volume, pan: c.pan, color: c.color, kind: c.kind,
++        muted: !!c.muted, enabled: c.enabled !== false, rootNote: c.rootNote,
++        fineTune: c.fineTune, reverb: c.reverb, groupNum: c.groupNum, samplePath: c.samplePath,
++        cutoff: c.cutoff, resonance: c.resonance, preamp: c.preamp, fadeIn: c.fadeIn, fadeOut: c.fadeOut,
++        stereoDelay: c.stereoDelay, timeShift: c.timeShift, ringMod: c.ringMod, stretchTime: c.stretchTime,
++        pluginName: c.pluginName || null,
++        automation: c.automation || null,
++      })),
++      patterns: patterns.map(pat => ({
++        name: pat.name, color: pat.color,
++        notes: pat.notes.map(n => ({ position: n.position, length: n.length, key: n.key, velocity: n.velocity, pan: n.pan, channel: n.channel, slide: !!n.slide }))
++      })),
++      timeMarkers: p.timeMarkers,
++      inserts: p.inserts.map(i => ({
++        name: i.name, color: i.color, output: i.output, input: i.input, enabled: i.enabled, solo: i.solo, routing: i.routing,
++        effects: (i.slots || []).filter(s => s.pluginName).map(s => s.pluginName),
++      })),
++      mixerParams: p.mixerParams,
++      effectsUsed: p.effectsUsed || [],
++      arrangements: arrangements.map(a => ({
++        name: a.name,
++        tracks: a.tracks.map(t => ({
++          name: t.name, color: t.color, enabled: t.enabled,
++          items: t.items.map(it => ({ position: it.position, length: it.length, label: it.label, kind: it.kind }))
++        }))
++      })),
++    };
++    const json = JSON.stringify(payload);
++    const jsonBytes = new TextEncoder().encode(json);
++    const tag = [0x46,0x4C,0x4D,0x31];
++    const len = jsonBytes.length;
++    const lenBytes = [(len>>>24)&0xFF,(len>>>16)&0xFF,(len>>>8)&0xFF,len&0xFF];
++    return new Uint8Array([...tag, ...lenBytes, ...jsonBytes]);
++  }
++}
++
++if (typeof module !== 'undefined' && module.exports) {
++  module.exports = {
++    EV, CHAN_KIND, resolveChannelIndex, FLPParser, FLMParser, RealFlmWriter, FLMWriter, MidiWriter, FLMWriterJSON,
++    buildTimeline,
++  };
++}
+diff --git a/icons/icon-192 b/icons/icon-192
+deleted file mode 100644
+index 8b13789..0000000
+--- a/icons/icon-192
++++ /dev/null
+@@ -1 +0,0 @@
+-
+diff --git a/index.html b/index.html
+index d16d5ca..dd5a1df 100644
+--- a/index.html
++++ b/index.html
+@@ -939,1275 +939,8 @@ body.theme-light .note-box       { background: #EAF4FF; }
+   </footer>
+ </div>
+ 
++<script src="core.js"></script>
+ <script>
+-const EV = {
+-  ENABLED: 0, VOL: 2, PAN: 3,
+-  LOOP_ACTIVE: 9, SHOW_INFO: 10, MAIN_VOL: 12, ZIPPED: 15,
+-  PING_PONG: 20, CHAN_TYPE: 21, ROUTED_TO: 22, PAN_LAW: 23,
+-  PAT_LOOPED: 26, PLAY_TRUNCATED: 30,
+-  IS_LOCKED: 32, TM_NUMERATOR: 33, TM_DENOMINATOR: 34,
+-  ARR_TSNUM: 17, ARR_TSDEN: 18, LICENSED: 28,
+-
+-  CHAN_NEW: 64, CUR_PATTERN: 65, TEMPO_OLD: 66, PATTERNS_CUR_SEL: 67,
+-  FREQ_TILT: 69, FX_FLAGS: 70, CUTOFF: 71, VOL_WORD: 72, PAN_WORD: 73,
+-  PREAMP: 74, FADE_OUT: 75, FADE_IN: 76, RESONANCE: 83, STEREO_DELAY: 85,
+-  POGO: 86, TIME_SHIFT: 89, MAIN_PITCH: 80, CHAN_CHILDREN: 94,
+-  INS_ICON: 95, SWING: 97, SLOT_INDEX: 98, ARR_NEW: 99, ARR_CUR: 100,
+-
+-  COLOR: 128, RING_MOD: 131, CUT_GROUP: 132, ROOT_NOTE: 135,
+-  DELAY_MOD_XY: 138, REVERB: 139, STRETCH_TIME: 140, FINE_TUNE: 142,
+-  SAMPLER_FLAGS: 143, LAYER_FLAGS: 144, GROUP_NUM: 145, CUR_GROUP_ID: 146,
+-  INS_OUTPUT: 147, TM_POSITION: 148, INS_COLOR: 149, PAT_COLOR: 150,
+-  ARR_LOOP_POS: 152, AU_SAMPLE_RATE: 153, INS_INPUT: 154, TEMPO_NEW: 156,
+-  FL_BUILD: 159,
+-
+-  CHAN_NAME: 192, PAT_NAME: 193, TITLE: 194, COMMENT: 195, SAMPLE_PATH: 196,
+-  URL: 197, INTERNAL_NAME: 201, DATA_PATH: 202, PLUGIN_NAME: 203,
+-  INS_NAME: 204, TM_NAME: 205, GENRE: 206, ARTISTS: 207, VERSION: 199,
+-  LICENSEE: 200, DISPLAY_GROUP_NAME: 231, ARR_TRACK_NAME: 239, ARR_NAME: 241,
+-
+-  ARR_PLSELECTION: 217, PAT_CONTROLLERS: 223, PAT_NOTES: 224,
+-  MIXER_PARAMS: 225, CHAN_DELAY: 209, CHAN_PARAMETERS: 215,
+-  CHAN_ENV_LFO: 218, CHAN_LEVELS: 219, CHAN_POLYPHONY: 221,
+-  CHAN_TRACKING: 228, CHAN_LEVEL_ADJUSTS: 229, CHAN_AUTOMATION: 234,
+-  ARR_PLAYLIST: 233, ARR_TRACK_DATA: 238, PROJECT_TIMESTAMP: 237,
+-  INS_ROUTING: 235, INS_FLAGS: 236,
+-};
+-
+-const CHAN_KIND = { 0: 'Sampler', 2: 'Native', 3: 'Layer', 4: 'Instrument', 5: 'Automation' };
+-const MIXER_PARAM_ID = {
+-  SLOT_ENABLED: 0, SLOT_MIX: 1, SEND_START: 64, SEND_END: 191,
+-  VOLUME: 192, PAN: 193, STEREO_SEP: 194,
+-  LOW_GAIN: 208, MID_GAIN: 209, HIGH_GAIN: 210,
+-  LOW_FREQ: 216, MID_FREQ: 217, HIGH_FREQ: 218,
+-  LOW_Q: 224, MID_Q: 225, HIGH_Q: 226,
+-};
+-
+-const PALETTE = ['#A855F7','#C084FC','#00D97E','#FF3B5C','#E879F9','#7C3AED','#00C2D9','#FF6AC2'];
+-
+-function colorForIndex(i) { return PALETTE[i % PALETTE.length]; }
+-
+-function resolveChannelIndex(channels, rackChannel) {
+-  const byIid = channels.findIndex(c => c.iid === rackChannel);
+-  if (byIid >= 0) return byIid;
+-  return Math.min(Math.max(0, channels.length - 1), Math.max(0, rackChannel ?? 0));
+-}
+-
+-function rgbFromFlpColor(c) {
+-  if (!c) return null;
+-  const r = c & 0xFF, g = (c >> 8) & 0xFF, b = (c >> 16) & 0xFF;
+-  return `rgb(${r},${g},${b})`;
+-}
+-
+-function escapeHtml(s) {
+-  return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+-}
+-
+-function formatDuration(sec) {
+-  if (!sec || !isFinite(sec)) return '—';
+-  const m = Math.floor(sec / 60), s = Math.round(sec % 60);
+-  return `${m}:${String(s).padStart(2,'0')}`;
+-}
+-
+-function delphiDateToJs(days) {
+-  if (!days || !isFinite(days)) return null;
+-  const epoch = Date.UTC(1899, 11, 30);
+-  return new Date(epoch + days * 86400000);
+-}
+-
+-class FLPParser {
+-  constructor(buf) {
+-    this.buf = buf;
+-    this.dv  = new DataView(buf);
+-    this.pos = 0;
+-    this.proj = {
+-      version: '', versionInt: 0, title: 'Untitled', author: '', genre: '', comment: '',
+-      url: '', licensee: '', dataPath: '', createdOn: null, timeSpentHours: 0,
+-      loopActive: false, panLaw: 0, flBuild: 0,
+-      ppq: 96, tempo: 140, timeSigNum: 4, timeSigDen: 4,
+-      mainVolume: 100, mainPitch: 0, format: 0, numChannelsHeader: 0,
+-      channels: [], patterns: [], timeMarkers: [], arrangements: [], inserts: [],
+-      mixerParams: {}, effectsUsed: [], warnings: []
+-    };
+-    this.curCh      = null;
+-    this.curPat     = null;
+-    this.curArr     = null;
+-    this.curTrack   = null;
+-    this.curIns     = null;
+-    this.curSlot    = null;
+-    this.curMarker  = null;
+-    this.pendingTrackName = null;
+-  }
+-
+-  u8()  { const v = this.dv.getUint8(this.pos); this.pos += 1; return v; }
+-  u16() { const v = this.dv.getUint16(this.pos, true); this.pos += 2; return v; }
+-  u32() { const v = this.dv.getUint32(this.pos, true); this.pos += 4; return v; }
+-
+-  magic() { return String.fromCharCode(this.u8(), this.u8(), this.u8(), this.u8()); }
+-
+-  varLen() {
+-    let n = 0, shift = 0, b;
+-    do { b = this.u8(); n |= (b & 0x7F) << shift; shift += 7; } while (b & 0x80);
+-    return n >>> 0;
+-  }
+-
+-  decode(bytes) {
+-    if (bytes.length >= 2 && bytes.length % 2 === 0) {
+-      let zeroOdd = true;
+-      for (let i = 1; i < bytes.length; i += 2) { if (bytes[i] !== 0) { zeroOdd = false; break; } }
+-      if (zeroOdd) {
+-        try {
+-          const s = new TextDecoder('utf-16le').decode(bytes);
+-          return s.replace(/\u0000+$/,'').trim();
+-        } catch (e) {}
+-      }
+-    }
+-    try { return new TextDecoder('utf-8').decode(bytes).replace(/\u0000+$/,'').trim(); } catch (e) {}
+-    return new TextDecoder('latin1').decode(bytes).replace(/\u0000+$/,'').trim();
+-  }
+-
+-  ensureArrangement() {
+-    if (!this.curArr) this.switchArrangement(0);
+-    return this.curArr;
+-  }
+-
+-  parse() {
+-    const m1 = this.magic();
+-    if (m1 !== 'FLhd') throw new Error(`Not a valid .flp file — header magic was "${m1}"`);
+-    this.u32();
+-    this.proj.format          = this.u16();
+-    this.proj.numChannelsHeader = this.u16();
+-    this.proj.ppq              = this.u16() || 96;
+-
+-    const m2 = this.magic();
+-    if (m2 !== 'FLdt') throw new Error(`Expected FLdt chunk — got "${m2}"`);
+-    const dlen = this.u32();
+-    const end  = Math.min(this.pos + dlen, this.buf.byteLength);
+-
+-    let safety = 0;
+-    this.skippedEvents = 0;
+-    while (this.pos < end - 1 && ++safety < 4000000) {
+-      const before = this.pos;
+-      try { this.parseEvent(end); }
+-      catch (e) {
+-        this.proj.warnings.push(`Parse stopped at offset ${before}: ${e.message}`);
+-        break;
+-      }
+-      if (this.pos <= before) break;
+-    }
+-    this.flushTimeMarker();
+-    this.finalizePlaylist();
+-
+-    if (!this.proj.channels.length) this.proj.warnings.push('No channels were detected — the file may use an unsupported FLP revision.');
+-    if (this.skippedEvents) this.proj.warnings.push(`${this.skippedEvents} malformed event(s) were skipped without aborting the parse.`);
+-    return this.proj;
+-  }
+-
+-  parseEvent(end) {
+-    const id = this.u8();
+-    if (id < 64) {
+-      this.safe(() => this.onByte(id, this.u8()));
+-    } else if (id < 128) {
+-      this.safe(() => this.onWord(id, this.u16()));
+-    } else if (id < 192) {
+-      this.safe(() => this.onDWord(id, this.u32()));
+-    } else {
+-      const len   = this.varLen();
+-      const start = this.pos;
+-      const safe  = Math.max(0, Math.min(len, this.buf.byteLength - this.pos));
+-      const bytes = new Uint8Array(this.buf, this.pos, safe);
+-      this.safe(() => this.onData(id, bytes, len));
+-      this.pos = start + len;
+-    }
+-  }
+-
+-  safe(fn) {
+-    try { fn(); }
+-    catch (e) {
+-      this.skippedEvents++;
+-      if (this.skippedEvents <= 5) this.proj.warnings.push(`Ignored a malformed event: ${e.message}`);
+-    }
+-  }
+-
+-  onByte(id, v) {
+-    switch (id) {
+-      case EV.MAIN_VOL:      this.proj.mainVolume = v; return;
+-      case EV.ARR_TSNUM:     this.proj.timeSigNum = v || 4; return;
+-      case EV.ARR_TSDEN:     this.proj.timeSigDen = v || 4; return;
+-      case EV.LOOP_ACTIVE:   this.proj.loopActive = v !== 0; return;
+-      case EV.PAN_LAW:       this.proj.panLaw = v; return;
+-      case EV.TM_NUMERATOR:  this.curMarker = this.curMarker || {}; this.curMarker.numerator = v; return;
+-      case EV.TM_DENOMINATOR:this.curMarker = this.curMarker || {}; this.curMarker.denominator = v; return;
+-      case EV.PAT_LOOPED:    if (this.curPat) this.curPat.looped = v !== 0; return;
+-      case EV.PLAY_TRUNCATED: this.proj.playTruncatedNotes = v !== 0; return;
+-    }
+-    const ch = this.curCh;
+-    if (!ch) return;
+-    switch (id) {
+-      case EV.ENABLED:   ch.enabled = v !== 0; break;
+-      case EV.VOL:       ch.volume  = v;       break;
+-      case EV.PAN:       ch.pan     = v - 64;  break;
+-      case EV.CHAN_TYPE: ch.type    = v; ch.kind = CHAN_KIND[v] || 'Unknown'; break;
+-    }
+-  }
+-
+-  onWord(id, v) {
+-    switch (id) {
+-      case EV.TEMPO_OLD:   if (v > 0) this.proj.tempo = v; break;
+-      case EV.CUR_PATTERN: this.switchPattern(v); break;
+-      case EV.MAIN_PITCH:  this.proj.mainPitch = v > 32767 ? v - 65536 : v; break;
+-      case EV.ARR_NEW:     this.switchArrangement(v); break;
+-      case EV.INS_ICON:
+-        if (!this.curIns || this.curIns._seenIcon) {
+-          this.curIns = { index: this.proj.inserts.length, name: `Insert ${this.proj.inserts.length + 1}`, color: 0, icon: v, output: -1, input: -1, enabled: true, routing: [], slots: [] };
+-          this.proj.inserts.push(this.curIns);
+-        }
+-        this.curIns.icon = v;
+-        this.curIns._seenIcon = true;
+-        this.curSlot = null;
+-        break;
+-      case EV.SLOT_INDEX:
+-        if (this.curIns) {
+-          this.curSlot = { index: v, pluginName: null };
+-          this.curIns.slots.push(this.curSlot);
+-        }
+-        break;
+-      case EV.CUTOFF:       if (this.curCh) this.curCh.cutoff = v; break;
+-      case EV.RESONANCE:    if (this.curCh) this.curCh.resonance = v; break;
+-      case EV.PREAMP:       if (this.curCh) this.curCh.preamp = v; break;
+-      case EV.FADE_IN:      if (this.curCh) this.curCh.fadeIn = v; break;
+-      case EV.FADE_OUT:     if (this.curCh) this.curCh.fadeOut = v; break;
+-      case EV.STEREO_DELAY: if (this.curCh) this.curCh.stereoDelay = v; break;
+-      case EV.TIME_SHIFT:   if (this.curCh) this.curCh.timeShift = v; break;
+-      case EV.SWING:        this.proj.swing = v; break;
+-      case EV.CHAN_NEW:
+-        this.curCh = { iid: v, name: `Channel ${this.proj.channels.length + 1}`, volume: 100, pan: 0, enabled: true, muted: false, type: 0, kind: 'Sampler', color: 0, pluginName: null };
+-        this.proj.channels.push(this.curCh);
+-        this.curSlot = null;
+-        break;
+-    }
+-  }
+-
+-  onDWord(id, v) {
+-    switch (id) {
+-      case EV.COLOR:
+-        if (this.curCh) this.curCh.color = v;
+-        break;
+-      case EV.PAT_COLOR:
+-        if (this.curPat) this.curPat.color = v;
+-        break;
+-      case EV.TEMPO_NEW:
+-        if (v > 0) this.proj.tempo = v / 1000;
+-        break;
+-      case EV.ROOT_NOTE:
+-        if (this.curCh) this.curCh.rootNote = v;
+-        break;
+-      case EV.FINE_TUNE:
+-        if (this.curCh) this.curCh.fineTune = v > 0x7FFFFFFF ? v - 0x100000000 : v;
+-        break;
+-      case EV.REVERB:
+-        if (this.curCh) this.curCh.reverb = v;
+-        break;
+-      case EV.GROUP_NUM:
+-        if (this.curCh) this.curCh.groupNum = v;
+-        break;
+-      case EV.RING_MOD:
+-        if (this.curCh) this.curCh.ringMod = v;
+-        break;
+-      case EV.CUT_GROUP:
+-        if (this.curCh) { this.curCh.cutGroupIn = v & 0xFFFF; this.curCh.cutGroupOut = (v >>> 16) & 0xFFFF; }
+-        break;
+-      case EV.DELAY_MOD_XY:
+-        if (this.curCh) this.curCh.delayModXY = v;
+-        break;
+-      case EV.STRETCH_TIME:
+-        if (this.curCh) this.curCh.stretchTime = v;
+-        break;
+-      case EV.SAMPLER_FLAGS:
+-        if (this.curCh) this.curCh.samplerFlags = v;
+-        break;
+-      case EV.LAYER_FLAGS:
+-        if (this.curCh) this.curCh.layerFlags = v;
+-        break;
+-      case EV.FL_BUILD:
+-        this.proj.flBuild = v;
+-        break;
+-      case EV.TM_POSITION:
+-        this.curMarker = this.curMarker || {};
+-        this.curMarker.position = v;
+-        this.flushTimeMarker();
+-        break;
+-      case EV.INS_OUTPUT:
+-        if (this.curIns) this.curIns.output = v > 0x7FFFFFFF ? v - 0x100000000 : v;
+-        break;
+-      case EV.INS_INPUT:
+-        if (this.curIns) this.curIns.input = v > 0x7FFFFFFF ? v - 0x100000000 : v;
+-        break;
+-      case EV.INS_COLOR:
+-        if (this.curIns) this.curIns.color = v;
+-        break;
+-    }
+-  }
+-
+-  onData(id, bytes, len) {
+-    switch (id) {
+-      case EV.CHAN_NAME: {
+-        const name = this.decode(bytes);
+-        if (!this.curCh || this.curCh._namedAlready) {
+-          this.curCh = { iid: null, name: name || `Channel ${this.proj.channels.length + 1}`, volume: 100, pan: 0, enabled: true, muted: false, type: 0, kind: 'Sampler', color: 0, pluginName: null };
+-          this.proj.channels.push(this.curCh);
+-        } else if (name) {
+-          this.curCh.name = name;
+-        }
+-        this.curCh._namedAlready = true;
+-        break;
+-      }
+-      case EV.SAMPLE_PATH:
+-        if (this.curCh) this.curCh.samplePath = this.decode(bytes);
+-        break;
+-      case EV.PAT_NAME: {
+-        const name = this.decode(bytes);
+-        if (this.curPat && name) this.curPat.name = name;
+-        break;
+-      }
+-      case EV.TITLE:    { const s = this.decode(bytes); if (s) this.proj.title = s; break; }
+-      case EV.COMMENT:  this.proj.comment  = this.decode(bytes); break;
+-      case EV.ARTISTS:  this.proj.author   = this.decode(bytes); break;
+-      case EV.URL:      this.proj.url      = this.decode(bytes); break;
+-      case EV.LICENSEE: this.proj.licensee = this.decode(bytes); break;
+-      case EV.DATA_PATH:this.proj.dataPath = this.decode(bytes); break;
+-      case EV.VERSION: {
+-        const s = this.decode(bytes);
+-        this.proj.version = s;
+-        const parts = s.split('.').map(n => parseInt(n, 10) || 0);
+-        this.proj.versionInt = (parts[0] || 0) * 1000 + (parts[1] || 0) * 10 + (parts[2] || 0);
+-        break;
+-      }
+-      case EV.GENRE:        this.proj.genre = this.decode(bytes); break;
+-      case EV.PAT_NOTES:    this.parseNotes(bytes); break;
+-      case EV.CHAN_AUTOMATION: this.parseAutomation(bytes); break;
+-      case EV.PLUGIN_NAME: {
+-        const name = this.decode(bytes);
+-        if (!name) break;
+-        if (this.curSlot) this.curSlot.pluginName = name;
+-        else if (this.curCh) this.curCh.pluginName = name;
+-        if (!this.proj.effectsUsed.includes(name)) this.proj.effectsUsed.push(name);
+-        break;
+-      }
+-      case EV.INTERNAL_NAME: {
+-        const name = this.decode(bytes);
+-        if (!name) break;
+-        if (this.curSlot && !this.curSlot.pluginName) this.curSlot.pluginName = name;
+-        else if (this.curCh && !this.curCh.pluginName) this.curCh.pluginName = name;
+-        if (!this.proj.effectsUsed.includes(name)) this.proj.effectsUsed.push(name);
+-        break;
+-      }
+-      case EV.TM_NAME:
+-        this.curMarker = this.curMarker || {};
+-        this.curMarker.name = this.decode(bytes);
+-        break;
+-      case EV.ARR_NAME:
+-        if (this.curArr) {
+-          const name = this.decode(bytes);
+-          if (name) this.curArr.name = name;
+-        }
+-        break;
+-      case EV.ARR_TRACK_NAME:
+-        this.pendingTrackName = this.decode(bytes);
+-        break;
+-      case EV.ARR_TRACK_DATA:
+-        this.parseTrackData(bytes);
+-        break;
+-      case EV.ARR_PLAYLIST:
+-        this.parsePlaylist(bytes);
+-        break;
+-      case EV.PROJECT_TIMESTAMP:
+-        this.parseTimestamp(bytes);
+-        break;
+-      case EV.INS_NAME:
+-        if (this.curIns) this.curIns.name = this.decode(bytes);
+-        break;
+-      case EV.INS_ROUTING:
+-        if (this.curIns) this.curIns.routing = Array.from(bytes).map(b => b !== 0);
+-        break;
+-      case EV.INS_FLAGS:
+-        this.parseInsertFlags(bytes);
+-        break;
+-      case EV.MIXER_PARAMS:
+-        this.parseMixerParams(bytes);
+-        break;
+-    }
+-  }
+-
+-  switchPattern(idx) {
+-    while (this.proj.patterns.length <= idx) {
+-      this.proj.patterns.push({ id: this.proj.patterns.length, name: `Pattern ${this.proj.patterns.length + 1}`, color: 0, notes: [] });
+-    }
+-    this.curPat = this.proj.patterns[idx];
+-  }
+-
+-  switchArrangement(idx) {
+-    while (this.proj.arrangements.length <= idx) {
+-      this.proj.arrangements.push({ id: this.proj.arrangements.length, name: `Arrangement ${this.proj.arrangements.length + 1}`, tracks: [], playlistItems: [] });
+-    }
+-    this.curArr = this.proj.arrangements[idx];
+-    this.curTrack = null;
+-    this.pendingTrackName = null;
+-  }
+-
+-  flushTimeMarker() {
+-    if (this.curMarker && (this.curMarker.name || this.curMarker.position !== undefined)) {
+-      this.proj.timeMarkers.push({
+-        position: this.curMarker.position ?? 0,
+-        name: this.curMarker.name || '',
+-        numerator: this.curMarker.numerator,
+-        denominator: this.curMarker.denominator,
+-      });
+-    }
+-    this.curMarker = null;
+-  }
+-
+-  parseNotes(bytes) {
+-    if (!this.curPat || bytes.length < 24) return;
+-
+-    if (bytes.length % 24 !== 0) {
+-      this.proj.warnings.push(`Note block of ${bytes.length} bytes doesn't divide evenly by 24 — this FL version may use a different note struct; notes in "${this.curPat.name}" were skipped.`);
+-      return;
+-    }
+-
+-    const count = Math.floor(bytes.length / 24);
+-    let slideCount = 0;
+-    for (let i = 0; i < count; i++) {
+-      const o = i * 24;
+-      const dv = new DataView(bytes.buffer, bytes.byteOffset + o, 24);
+-
+-      const position    = dv.getUint32(0, true);
+-      const flags       = dv.getUint16(4, true);
+-      const rackChannel = dv.getUint16(6, true);
+-      const length      = dv.getUint32(8, true);
+-      const key         = dv.getUint16(12, true);
+-      const group       = dv.getUint16(14, true);
+-      const finePitch   = dv.getUint8(16);
+-      const release     = dv.getUint8(18);
+-      const midiChannel = dv.getUint8(19);
+-      const pan         = dv.getUint8(20);
+-      const velocity    = dv.getUint8(21);
+-      const modX        = dv.getUint8(22);
+-      const modY        = dv.getUint8(23);
+-      const slide       = (flags & 0x0008) !== 0;
+-
+-      if (length <= 0 || length > this.proj.ppq * 256) continue;
+-      if (key > 131) continue;
+-      if (slide) slideCount++;
+-
+-      this.curPat.notes.push({ position, length, key, finePitch, release, pan, velocity, group, midiChannel, channel: rackChannel, flags, slide, modX, modY });
+-    }
+-    if (slideCount) this.curPat.slideCount = (this.curPat.slideCount || 0) + slideCount;
+-  }
+-
+-  parseAutomation(bytes) {
+-    if (!this.curCh || bytes.length < 21) return;
+-    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+-    const lfoAmount = dv.getInt32(4, true);
+-    const pointCountOffset = 17;
+-    if (bytes.length < pointCountOffset + 4) return;
+-    const pointCount = dv.getUint32(pointCountOffset, true);
+-    const points = [];
+-    let cursor = pointCountOffset + 4;
+-    let position = 0;
+-    const maxPoints = Math.min(pointCount, Math.floor((bytes.length - cursor) / 24));
+-    for (let i = 0; i < maxPoints; i++) {
+-      if (cursor + 24 > bytes.length) break;
+-      const offset = dv.getFloat64(cursor, true);
+-      const value  = dv.getFloat64(cursor + 8, true);
+-      const tension = dv.getFloat32(cursor + 16, true);
+-      position += offset;
+-      points.push({ position, value, tension });
+-      cursor += 24;
+-    }
+-    this.curCh.automation = { lfoAmount, points };
+-  }
+-
+-  parseTimestamp(bytes) {
+-    if (bytes.length < 16) return;
+-    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+-    const createdOnDays = dv.getFloat64(0, true);
+-    const timeSpentDays = dv.getFloat64(8, true);
+-    this.proj.createdOn = delphiDateToJs(createdOnDays);
+-    this.proj.timeSpentHours = timeSpentDays * 24;
+-  }
+-
+-  parseTrackData(bytes) {
+-    const arr = this.ensureArrangement();
+-    if (bytes.length < 13) return;
+-    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+-    const track = {
+-      index: arr.tracks.length,
+-      name: this.pendingTrackName || `Track ${arr.tracks.length + 1}`,
+-      color: bytes.length >= 8 ? dv.getUint32(4, true) : 0,
+-      icon: bytes.length >= 12 ? dv.getUint32(8, true) : 0,
+-      enabled: bytes.length >= 13 ? dv.getUint8(12) !== 0 : true,
+-      items: [],
+-    };
+-    arr.tracks.push(track);
+-    this.pendingTrackName = null;
+-  }
+-
+-  parsePlaylist(bytes) {
+-    const arr = this.ensureArrangement();
+-    const isNew = bytes.length % 60 === 0 && bytes.length % 32 !== 0;
+-    const stride = isNew ? 60 : 32;
+-    if (bytes.length % stride !== 0) {
+-      this.proj.warnings.push(`Playlist block of ${bytes.length} bytes doesn't divide evenly by ${stride} — items in arrangement "${arr.name}" were skipped.`);
+-      return;
+-    }
+-    const count = Math.floor(bytes.length / stride);
+-    for (let i = 0; i < count; i++) {
+-      const o = i * stride;
+-      const dv = new DataView(bytes.buffer, bytes.byteOffset + o, stride);
+-      const position    = dv.getUint32(0, true);
+-      const patternBase = dv.getUint16(4, true);
+-      const itemIndex   = dv.getUint16(6, true);
+-      const length      = dv.getUint32(8, true);
+-      const trackRvIdx  = dv.getUint16(12, true);
+-      const group       = dv.getUint16(14, true);
+-      const startOffset = dv.getFloat32(24, true);
+-      const endOffset   = dv.getFloat32(28, true);
+-      arr.playlistItems.push({ position, patternBase, itemIndex, length, trackRvIdx, group, startOffset, endOffset });
+-    }
+-  }
+-
+-  finalizePlaylist() {
+-    const maxTrackIdx = this.proj.versionInt >= 12091 ? 499 : 198;
+-    for (const arr of this.proj.arrangements) {
+-      for (const item of arr.playlistItems) {
+-        const row = maxTrackIdx - item.trackRvIdx;
+-        let label = 'Unknown';
+-        let kind = 'pattern';
+-        if (item.itemIndex >= item.patternBase && item.patternBase > 0) {
+-          const patId = item.itemIndex - item.patternBase;
+-          const pat = this.proj.patterns[patId];
+-          label = pat ? pat.name : `Pattern #${patId + 1}`;
+-          kind = 'pattern';
+-        } else {
+-          const ch = this.proj.channels.find(c => c.iid === item.itemIndex);
+-          label = ch ? ch.name : `Channel #${item.itemIndex}`;
+-          kind = 'channel';
+-        }
+-        let track = arr.tracks.find(t => t._row === row);
+-        if (!track) {
+-          track = arr.tracks.find(t => t._row === undefined && !t._rowAssigned);
+-          if (track) { track._row = row; track._rowAssigned = true; }
+-        }
+-        if (!track) {
+-          track = { index: arr.tracks.length, name: `Row ${row}`, color: 0, icon: 0, enabled: true, items: [], _row: row, _rowAssigned: true };
+-          arr.tracks.push(track);
+-        }
+-        track.items.push({ position: item.position, length: item.length, label, kind, group: item.group });
+-      }
+-    }
+-  }
+-
+-  parseInsertFlags(bytes) {
+-    if (!this.curIns || bytes.length < 8) return;
+-    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+-    const flags = dv.getUint32(4, true);
+-    this.curIns.enabled = (flags & (1 << 3)) !== 0;
+-    this.curIns.solo = (flags & (1 << 12)) !== 0;
+-    this.curIns.locked = (flags & (1 << 11)) !== 0;
+-  }
+-
+-  parseMixerParams(bytes) {
+-    if (bytes.length < 12) return;
+-    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+-    const count = Math.floor(bytes.length / 12);
+-    const params = {};
+-    for (let i = 0; i < count; i++) {
+-      const o = i * 12;
+-      const paramId    = dv.getUint8(o + 4);
+-      const channelData = dv.getUint16(o + 6, true);
+-      const msg        = dv.getInt32(o + 8, true);
+-      const insertIdx  = (channelData >> 6) & 0x7F;
+-      const slotIdx    = channelData & 0x3F;
+-      if (!params[insertIdx]) params[insertIdx] = { slots: {}, sends: {} };
+-      const bucket = params[insertIdx];
+-      if (paramId === MIXER_PARAM_ID.SLOT_ENABLED || paramId === MIXER_PARAM_ID.SLOT_MIX) {
+-        if (!bucket.slots[slotIdx]) bucket.slots[slotIdx] = {};
+-        bucket.slots[slotIdx][paramId === MIXER_PARAM_ID.SLOT_ENABLED ? 'enabled' : 'mix'] = msg;
+-      } else if (paramId >= MIXER_PARAM_ID.SEND_START && paramId <= MIXER_PARAM_ID.SEND_END) {
+-        bucket.sends[paramId - MIXER_PARAM_ID.SEND_START] = msg;
+-      } else if (paramId === MIXER_PARAM_ID.VOLUME) {
+-        bucket.volume = msg;
+-      } else if (paramId === MIXER_PARAM_ID.PAN) {
+-        bucket.pan = msg;
+-      } else if (paramId === MIXER_PARAM_ID.STEREO_SEP) {
+-        bucket.stereoSep = msg;
+-      }
+-    }
+-    this.proj.mixerParams = params;
+-  }
+-}
+-
+-class FLMParser {
+-  constructor(buf) {
+-    this.buf = buf;
+-    this.bytes = new Uint8Array(buf);
+-    this.dv = new DataView(buf);
+-    this.proj = {
+-      version: '', versionInt: 0, title: 'Untitled', author: '', genre: '', comment: '',
+-      url: '', licensee: '', dataPath: '', createdOn: null, timeSpentHours: 0,
+-      loopActive: false, panLaw: 0, flBuild: 0,
+-      ppq: 96, tempo: 140, timeSigNum: 4, timeSigDen: 4,
+-      mainVolume: 100, mainPitch: 0, format: 0, numChannelsHeader: 0,
+-      channels: [], patterns: [], timeMarkers: [], arrangements: [], inserts: [],
+-      mixerParams: {}, effectsUsed: [], warnings: []
+-    };
+-  }
+-
+-  decodeAscii(bytes) {
+-    let end = bytes.indexOf(0);
+-    if (end < 0) end = bytes.length;
+-    return new TextDecoder('ascii').decode(bytes.subarray(0, end));
+-  }
+-
+-  isUpperTag(off) {
+-    if (off + 4 > this.bytes.length) return false;
+-    for (let i = 0; i < 4; i++) {
+-      const c = this.bytes[off + i];
+-      const isUpper = c >= 65 && c <= 90;
+-      const isDigit = c >= 48 && c <= 57;
+-      if (!isUpper && !isDigit) return false;
+-    }
+-    return true;
+-  }
+-
+-  parse() {
+-    const magic = this.decodeAscii(this.bytes.subarray(0, 8));
+-    if (magic !== '10LFHEAD') {
+-      throw new Error(`Not a recognized FLM file — header magic was "${magic}" (expected "10LFHEAD")`);
+-    }
+-    this.proj.title = this.decodeAscii(this.bytes.subarray(20, 20 + 256)) || 'Untitled';
+-
+-    const tempoOffset = 276;
+-    if (tempoOffset + 8 <= this.bytes.length) {
+-      const t = this.dv.getFloat64(tempoOffset, true);
+-      if (t > 20 && t < 999) this.proj.tempo = t;
+-    }
+-
+-    let scanStart = tempoOffset + 8;
+-    let chunkStart = -1;
+-    for (let i = scanStart; i < this.bytes.length - 4; i++) {
+-      if (this.isUpperTag(i)) { chunkStart = i; break; }
+-    }
+-
+-    this.proj.warnings.push('This project was reconstructed from a reverse-engineered, unofficial reading of the real FLM format — some data (effects, mixer levels, automation) is not decoded yet.');
+-
+-    if (chunkStart < 0) {
+-      this.proj.warnings.push('Could not locate the chunk section of this file — only title/tempo were recovered.');
+-      return this.proj;
+-    }
+-
+-    const ctx = { channel: null, pattern: null };
+-    this.walkChunks(chunkStart, this.bytes.length, ctx, 0);
+-
+-    this.proj.channels.forEach(ch => {
+-      if (ch.name === 'MASTER') { ch.kind = 'Master'; return; }
+-      const ownPatterns = this.proj.patterns.filter(p => p.channelIid === ch.iid);
+-      const hasNotes = ownPatterns.some(p => p.notes.length > 0);
+-      const hasAudio = ownPatterns.some(p => p.audioPath);
+-      ch.kind = hasNotes ? 'Instrument' : hasAudio ? 'Audio' : 'FLM';
+-    });
+-
+-    const flmSlideCount = this.proj.patterns.reduce((s, p) => s + p.notes.filter(n => n.slide).length, 0);
+-    if (flmSlideCount) this.proj.warnings.push(`${flmSlideCount} note(s) were flagged as slide/portamento — this is inferred by analogy with the FLP flag byte and hasn't been confirmed against a real FLM file that actually contains slides.`);
+-
+-    if (!this.proj.channels.length) this.proj.warnings.push('No channels were decoded — this FLM revision may differ from the one this parser was built from.');
+-    return this.proj;
+-  }
+-
+-  walkChunks(offset, end, ctx, depth) {
+-    if (depth > 12) return;
+-    let safety = 0;
+-    while (offset + 8 <= end && ++safety < 200000) {
+-      if (!this.isUpperTag(offset)) { offset++; continue; }
+-      const tag = this.decodeAscii(this.bytes.subarray(offset, offset + 4));
+-      let length;
+-      try { length = this.dv.getUint32(offset + 4, true); } catch (e) { offset++; continue; }
+-      const payloadStart = offset + 8;
+-      const payloadEnd = payloadStart + length;
+-      if (length < 0 || payloadEnd > end || payloadEnd > this.bytes.length || payloadEnd <= payloadStart) {
+-        offset++;
+-        continue;
+-      }
+-
+-      this.handleChunk(tag, payloadStart, payloadEnd, ctx);
+-
+-      if (tag === 'CHNL' || tag === 'CLIP' || tag === 'RACK' || tag === 'TRKH') {
+-        const childCtx = tag === 'CHNL' ? { channel: ctx.channel, pattern: null }
+-          : tag === 'CLIP' ? { channel: ctx.channel, pattern: ctx.pattern }
+-          : ctx;
+-        const recurseStart = tag === 'RACK' ? Math.min(payloadEnd, payloadStart + 8) : payloadStart;
+-        this.walkChunks(recurseStart, payloadEnd, childCtx, depth + 1);
+-      }
+-
+-      offset = payloadEnd;
+-    }
+-  }
+-
+-  handleChunk(tag, start, end, ctx) {
+-    const bytes = this.bytes.subarray(start, end);
+-    switch (tag) {
+-      case 'CHNL': {
+-        let name = `Channel ${this.proj.channels.length + 1}`;
+-        if (bytes.length > 17) {
+-          const decoded = this.decodeAscii(bytes.subarray(16, Math.min(bytes.length, 16 + 128)));
+-          if (decoded && /^[\x20-\x7E]+$/.test(decoded)) name = decoded;
+-        }
+-        const ch = { iid: this.proj.channels.length, name, volume: 100, pan: 0, enabled: true, muted: false, type: 0, kind: 'FLM', color: 0 };
+-        this.proj.channels.push(ch);
+-        ctx.channel = ch;
+-        break;
+-      }
+-      case 'CLIP': {
+-        const idx = this.proj.patterns.length;
+-        const chName = ctx.channel ? ctx.channel.name : 'Clip';
+-        const pat = { id: idx, name: `${chName} #${idx + 1}`, color: 0, notes: [], channelIid: ctx.channel ? ctx.channel.iid : null };
+-        this.proj.patterns.push(pat);
+-        ctx.pattern = pat;
+-        break;
+-      }
+-      case 'EVN2': {
+-        if (!ctx.pattern) break;
+-        this.parseEvn2(bytes, ctx.pattern, ctx.channel ? ctx.channel.iid : 0);
+-        break;
+-      }
+-      case 'PTH1': {
+-        if (!ctx.pattern || bytes.length <= 6) break;
+-        const decoded = this.decodeAscii(bytes.subarray(6));
+-        if (decoded && /^[\x20-\x7E]+$/.test(decoded) && decoded.length > 2) {
+-          ctx.pattern.audioPath = decoded;
+-          const base = decoded.split(/[\\/]/).pop();
+-          if (base) ctx.pattern.name = base;
+-        }
+-        break;
+-      }
+-      case 'PRST': {
+-        if (bytes.length < 4) break;
+-        const pdv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+-        const len1 = pdv.getUint32(0, true);
+-        let off2 = 4 + len1;
+-        if (len1 < 0 || off2 + 4 > bytes.length) break;
+-        const len2 = pdv.getUint32(off2, true);
+-        off2 += 4;
+-        if (len2 <= 0 || len2 > 300 || off2 + len2 > bytes.length) break;
+-        const decoded = this.decodeAscii(bytes.subarray(off2, off2 + len2));
+-        if (decoded && /^[\x20-\x7E]+$/.test(decoded)) {
+-          const base = decoded.split(/[\\/]/).pop().replace(/\.(dwp|flmpst)$/i, '');
+-          if (base && base !== '<empty>' && base.length > 1 && !this.proj.effectsUsed.includes(base)) this.proj.effectsUsed.push(base);
+-        }
+-        break;
+-      }
+-    }
+-  }
+-
+-  parseEvn2(bytes, pattern, channelIid) {
+-    if (bytes.length < 4) return;
+-    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+-    const recordSize = dv.getUint32(0, true);
+-    if (recordSize <= 0 || recordSize > 64) return;
+-    const notesBytes = bytes.subarray(4);
+-    const count = Math.floor(notesBytes.length / recordSize);
+-    for (let i = 0; i < count; i++) {
+-      const o = i * recordSize;
+-      if (o + 20 > notesBytes.length) break;
+-      const rdv = new DataView(notesBytes.buffer, notesBytes.byteOffset + o, 20);
+-      const lengthBeats = rdv.getFloat32(6, true);
+-      const key = notesBytes[o + 10];
+-      const velocityRaw = rdv.getUint16(12, true);
+-      const releaseRaw = rdv.getUint16(14, true);
+-      const flagByte = notesBytes[o + 16];
+-      const slide = (flagByte & 0x08) !== 0;
+-      const posRaw = notesBytes[o + 17] | (notesBytes[o + 18] << 8) | (notesBytes[o + 19] << 16);
+-      const positionBeats = posRaw / 16384;
+-
+-      if (!(lengthBeats > 0) || lengthBeats > 256 || key > 131) continue;
+-
+-      const position = Math.round(positionBeats * this.proj.ppq);
+-      const length = Math.max(1, Math.round(lengthBeats * this.proj.ppq));
+-      const velocity = Math.max(1, Math.min(127, Math.round((velocityRaw / 32767) * 127)));
+-      const release = Math.max(0, Math.min(127, Math.round((releaseRaw / 32767) * 127)));
+-
+-      pattern.notes.push({ position, length, key, finePitch: 120, release, pan: 64, velocity, group: 0, midiChannel: 0, channel: channelIid, flags: flagByte, slide });
+-    }
+-  }
+-}
+-
+-class RealFlmWriter {
+-  constructor(proj) {
+-    this.proj = proj;
+-    this.bytes = [];
+-  }
+-
+-  u8(v) { this.bytes.push(v & 0xFF); }
+-  u16(v) { this.bytes.push(v & 0xFF, (v >> 8) & 0xFF); }
+-  u32(v) { this.bytes.push(v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, (v >> 24) & 0xFF); }
+-  f32(v) { const b = new Uint8Array(4); new DataView(b.buffer).setFloat32(0, v, true); this.bytes.push(...b); }
+-  f64(v) { const b = new Uint8Array(8); new DataView(b.buffer).setFloat64(0, v, true); this.bytes.push(...b); }
+-  ascii(s) { for (const ch of String(s)) this.u8(Math.min(255, ch.codePointAt(0))); }
+-  zeros(n) { for (let i = 0; i < n; i++) this.u8(0); }
+-
+-  buildChunk(tag, payloadBytes) {
+-    const out = [];
+-    for (const ch of tag) out.push(ch.charCodeAt(0));
+-    const len = payloadBytes.length;
+-    out.push(len & 0xFF, (len >> 8) & 0xFF, (len >> 16) & 0xFF, (len >> 24) & 0xFF);
+-    return out.concat(payloadBytes);
+-  }
+-
+-  buildEvn2(notes, ppq) {
+-    const w = new RealFlmWriter(this.proj);
+-    w.u32(20);
+-    notes.forEach(n => {
+-      const start = w.bytes.length;
+-      w.zeros(6);
+-      w.f32(Math.max(0.001, n.length / (ppq || 96)));
+-      w.u8(Math.max(0, Math.min(127, n.key)));
+-      w.u8(0);
+-      const vel = Math.round((Math.max(1, Math.min(127, n.velocity || 100)) / 127) * 32767);
+-      const rel = Math.round((Math.max(0, Math.min(127, n.release ?? 64)) / 127) * 32767);
+-      w.u16(vel);
+-      w.u16(rel);
+-      w.u8(n.slide ? 0x08 : 0);
+-      const posRaw = Math.max(0, Math.round((n.position / (ppq || 96)) * 16384)) & 0xFFFFFF;
+-      w.u8(posRaw & 0xFF); w.u8((posRaw >> 8) & 0xFF); w.u8((posRaw >> 16) & 0xFF);
+-      if (w.bytes.length - start !== 20) { /* unreachable if fields above stay 20 bytes total */ }
+-    });
+-    w.zeros(18);
+-    return this.buildChunk('EVN2', w.bytes);
+-  }
+-
+-  buildClip(pattern, ppq) {
+-    const w = new RealFlmWriter(this.proj);
+-    let maxEnd = 0;
+-    pattern.notes.forEach(n => { maxEnd = Math.max(maxEnd, n.position + n.length); });
+-    const durQ14 = Math.max(1, Math.round((maxEnd / (ppq || 96)) * 16384));
+-    w.u32(durQ14);
+-    w.bytes.push(...this.buildEvn2(pattern.notes, ppq));
+-    return this.buildChunk('CLIP', w.bytes);
+-  }
+-
+-  buildKeyb() {
+-    const w = new RealFlmWriter(this.proj);
+-    const json = JSON.stringify({ chords: [], rootNote: 0 }, null, 4);
+-    const jsonBytes = [];
+-    for (const ch of json) jsonBytes.push(ch.charCodeAt(0));
+-    w.u32(jsonBytes.length);
+-    w.bytes.push(...jsonBytes);
+-    const scale = 'Major';
+-    w.u32(scale.length);
+-    w.ascii(scale);
+-    w.zeros(8);
+-    return this.buildChunk('KEYB', w.bytes);
+-  }
+-
+-  buildChnl(name, isMaster, patterns, ppq) {
+-    const w = new RealFlmWriter(this.proj);
+-    w.u32(isMaster ? 0 : 0x00010000);
+-    w.ascii('20HCCHHD');
+-    w.u8(0x64);
+-    w.u8(0x04); w.u8(0x00); w.u8(0xF0);
+-    w.ascii(name || 'Channel');
+-    w.u8(0);
+-    const trkW = new RealFlmWriter(this.proj);
+-    patterns.forEach(pat => {
+-      if (!pat.notes.length) return;
+-      trkW.bytes.push(...trkW.buildClip(pat, ppq));
+-    });
+-    w.bytes.push(...this.buildChunk('TRKH', trkW.bytes));
+-    return this.buildChunk('CHNL', w.bytes);
+-  }
+-
+-  build(options = {}) {
+-    const { channelFilter = null, patternFilter = null } = options;
+-    const p = this.proj;
+-    const ppq = p.ppq || 96;
+-
+-    this.ascii('10LFHEAD');
+-    this.u32(369);
+-    this.u32(2);
+-    this.u32(0);
+-
+-    const titleBytes = [];
+-    for (const ch of String(p.title || 'Untitled')) titleBytes.push(Math.min(255, ch.codePointAt(0)));
+-    this.bytes.push(...titleBytes.slice(0, 255));
+-    this.zeros(256 - Math.min(255, titleBytes.length));
+-
+-    this.f64(p.tempo || 140);
+-    this.zeros(16);
+-    this.zeros(56);
+-    this.u32(0);
+-    this.u32(0);
+-    this.u8(1); this.u8(1); this.u8(0); this.u8(0);
+-    const ver = '4.10.15';
+-    this.u32(ver.length);
+-    this.ascii(ver);
+-    this.u8(0);
+-    this.u8(0);
+-    this.u8(0);
+-
+-    this.bytes.push(...this.buildChunk('TDIV', [4, 4]));
+-    this.bytes.push(...this.buildKeyb());
+-
+-    const channels = p.channels.filter((c, i) => !channelFilter || channelFilter.has(i));
+-    const includedPatternIdx = p.patterns.map((pat, i) => (!patternFilter || patternFilter.has(i)) ? i : -1).filter(i => i >= 0);
+-
+-    let offset = 0;
+-    const patternOffsets = p.patterns.map(pat => {
+-      const start = offset;
+-      let maxEnd = 0;
+-      pat.notes.forEach(n => { maxEnd = Math.max(maxEnd, n.position + n.length); });
+-      offset += maxEnd || ppq * 4;
+-      return start;
+-    });
+-
+-    const notesByChannelIdx = new Map();
+-    includedPatternIdx.forEach(pi => {
+-      p.patterns[pi].notes.forEach(n => {
+-        const idx = resolveChannelIndex(p.channels, n.channel ?? 0);
+-        if (!channelFilter || channelFilter.has(idx)) {
+-          if (!notesByChannelIdx.has(idx)) notesByChannelIdx.set(idx, []);
+-          notesByChannelIdx.get(idx).push({ ...n, position: n.position + patternOffsets[pi] });
+-        }
+-      });
+-    });
+-
+-    const hasMaster = channels.some(ch => ch.name === 'MASTER');
+-    if (!hasMaster) this.bytes.push(...this.buildChnl('MASTER', true, [], ppq));
+-    channels.forEach(ch => {
+-      const idx = p.channels.indexOf(ch);
+-      const notes = notesByChannelIdx.get(idx) || [];
+-      const pats = notes.length ? [{ notes }] : [];
+-      this.bytes.push(...this.buildChnl(ch.name, ch.name === 'MASTER', pats, ppq));
+-    });
+-
+-    return new Uint8Array(this.bytes);
+-  }
+-}
+-
+-class FLMWriter {
+-  constructor(proj) {
+-    this.proj = proj;
+-    this.bytes = [];
+-  }
+-
+-  u8(v)  { this.bytes.push(v & 0xFF); }
+-  u16(v) { this.bytes.push(v & 0xFF, (v >> 8) & 0xFF); }
+-  u32(v) { this.bytes.push(v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, (v >> 24) & 0xFF); }
+-  magic(s) { for (let i = 0; i < 4; i++) this.u8(s.charCodeAt(i)); }
+-
+-  varLen(n) {
+-    n = n >>> 0;
+-    do {
+-      let b = n & 0x7F;
+-      n >>>= 7;
+-      if (n > 0) b |= 0x80;
+-      this.u8(b);
+-    } while (n > 0);
+-  }
+-
+-  text(id, str) {
+-    const body = [];
+-    const s = String(str ?? '');
+-    for (const ch of s) {
+-      const code = ch.codePointAt(0);
+-      body.push(code & 0xFF, (code >> 8) & 0xFF);
+-    }
+-    body.push(0, 0);
+-    this.u8(id);
+-    this.varLen(body.length);
+-    for (const b of body) this.u8(b);
+-  }
+-
+-  byteEv(id, v)  { this.u8(id); this.u8(v); }
+-  wordEv(id, v)  { this.u8(id); this.u16(v); }
+-  dwordEv(id, v) { this.u8(id); this.u32(v); }
+-
+-  build(options = {}) {
+-    const { channelFilter = null, patternFilter = null, arrangementIndex = null } = options;
+-    const p = this.proj;
+-
+-    this.text(EV.TITLE, p.title || 'Untitled');
+-    this.text(EV.ARTISTS, p.author || '');
+-    this.text(EV.GENRE, p.genre || '');
+-    this.text(EV.COMMENT, p.comment || '');
+-    this.text(EV.VERSION, p.version || '20.9.2');
+-
+-    this.dwordEv(EV.TEMPO_NEW, Math.round((p.tempo || 140) * 1000));
+-    this.byteEv(EV.ARR_TSNUM, p.timeSigNum || 4);
+-    this.byteEv(EV.ARR_TSDEN, p.timeSigDen || 4);
+-    this.byteEv(EV.MAIN_VOL, Math.max(0, Math.min(255, p.mainVolume ?? 100)));
+-    this.wordEv(EV.MAIN_PITCH, ((p.mainPitch ?? 0) + 65536) & 0xFFFF);
+-    this.byteEv(EV.LOOP_ACTIVE, p.loopActive ? 1 : 0);
+-    this.byteEv(EV.PAN_LAW, p.panLaw || 0);
+-
+-    p.channels.forEach((ch, i) => {
+-      if (channelFilter && !channelFilter.has(i)) return;
+-      this.wordEv(EV.CHAN_NEW, ch.iid ?? i);
+-      this.text(EV.CHAN_NAME, ch.name || `Channel ${i + 1}`);
+-      this.byteEv(EV.ENABLED, ch.enabled === false ? 0 : 1);
+-      this.byteEv(EV.VOL, Math.max(0, Math.min(255, Math.round(ch.volume ?? 100))));
+-      this.byteEv(EV.PAN, Math.max(0, Math.min(255, Math.round((ch.pan ?? 0) + 64))));
+-      this.byteEv(EV.CHAN_TYPE, ch.type ?? 0);
+-      this.dwordEv(EV.COLOR, ch.color || 0);
+-    });
+-
+-    p.patterns.forEach((pat, idx) => {
+-      if (patternFilter && !patternFilter.has(idx)) return;
+-      this.wordEv(EV.CUR_PATTERN, idx);
+-      this.text(EV.PAT_NAME, pat.name || `Pattern ${idx + 1}`);
+-      this.dwordEv(EV.PAT_COLOR, pat.color || 0);
+-
+-      if (pat.notes && pat.notes.length) {
+-        const noteBytes = new Uint8Array(pat.notes.length * 24);
+-        pat.notes.forEach((n, i) => {
+-          const o = i * 24;
+-          const dv = new DataView(noteBytes.buffer, o, 24);
+-          dv.setUint32(0, n.position >>> 0, true);
+-          dv.setUint16(4, n.flags ?? (n.slide ? 0x0008 : 0), true);
+-          dv.setUint16(6, n.channel || 0, true);
+-          dv.setUint32(8, n.length >>> 0, true);
+-          dv.setUint16(12, n.key ?? 60, true);
+-          dv.setUint16(14, n.group || 0, true);
+-          dv.setUint8(16, n.finePitch ?? 120);
+-          dv.setUint8(17, 0);
+-          dv.setUint8(18, n.release ?? 64);
+-          dv.setUint8(19, n.midiChannel ?? 0);
+-          dv.setUint8(20, n.pan ?? 64);
+-          dv.setUint8(21, n.velocity ?? 100);
+-          dv.setUint8(22, n.modX ?? 128);
+-          dv.setUint8(23, n.modY ?? 128);
+-        });
+-        this.u8(EV.PAT_NOTES);
+-        this.varLen(noteBytes.length);
+-        for (const b of noteBytes) this.u8(b);
+-      }
+-    });
+-
+-    p.timeMarkers.forEach(tm => {
+-      if (tm.numerator !== undefined) this.byteEv(EV.TM_NUMERATOR, tm.numerator);
+-      if (tm.denominator !== undefined) this.byteEv(EV.TM_DENOMINATOR, tm.denominator);
+-      if (tm.name) this.text(EV.TM_NAME, tm.name);
+-      this.dwordEv(EV.TM_POSITION, tm.position >>> 0);
+-    });
+-
+-    p.inserts.forEach((ins, i) => {
+-      this.wordEv(EV.INS_ICON, ins.icon || 0);
+-      this.text(EV.INS_NAME, ins.name || `Insert ${i + 1}`);
+-      this.dwordEv(EV.INS_COLOR, ins.color || 0);
+-      this.dwordEv(EV.INS_OUTPUT, (ins.output ?? -1) >>> 0);
+-      this.dwordEv(EV.INS_INPUT, (ins.input ?? -1) >>> 0);
+-    });
+-
+-    const arrangementsToWrite = arrangementIndex === null ? p.arrangements : p.arrangements.filter((a, i) => i === arrangementIndex);
+-    arrangementsToWrite.forEach((arr, ai) => {
+-      this.wordEv(EV.ARR_NEW, ai);
+-      this.text(EV.ARR_NAME, arr.name || `Arrangement ${ai + 1}`);
+-      arr.tracks.forEach(track => {
+-        this.text(EV.ARR_TRACK_NAME, track.name || `Track ${track.index + 1}`);
+-        const trackBytes = new Uint8Array(13);
+-        const dv = new DataView(trackBytes.buffer);
+-        dv.setUint32(4, track.color >>> 0, true);
+-        dv.setUint32(8, track.icon >>> 0, true);
+-        dv.setUint8(12, track.enabled === false ? 0 : 1);
+-        this.u8(EV.ARR_TRACK_DATA);
+-        this.varLen(trackBytes.length);
+-        for (const b of trackBytes) this.u8(b);
+-      });
+-      const allItems = arr.tracks.flatMap(t => t.items.map(it => ({ ...it, row: t._row ?? t.index })));
+-      if (allItems.length) {
+-        const itemBytes = new Uint8Array(allItems.length * 32);
+-        allItems.forEach((it, i) => {
+-          const o = i * 32;
+-          const dv = new DataView(itemBytes.buffer, o, 32);
+-          dv.setUint32(0, it.position >>> 0, true);
+-          dv.setUint16(4, 20480, true);
+-          dv.setUint16(6, 0, true);
+-          dv.setUint32(8, it.length >>> 0, true);
+-          dv.setUint16(12, (499 - (it.row || 0)) & 0xFFFF, true);
+-          dv.setUint16(14, it.group || 0, true);
+-          dv.setFloat32(24, 0, true);
+-          dv.setFloat32(28, 0, true);
+-        });
+-        this.u8(EV.ARR_PLAYLIST);
+-        this.varLen(itemBytes.length);
+-        for (const b of itemBytes) this.u8(b);
+-      }
+-    });
+-
+-    const dataBytes = this.bytes;
+-    this.bytes = [];
+-    this.magic('FLhd');
+-    this.u32(6);
+-    this.u16(p.format || 0);
+-    this.u16(p.channels.length || 0);
+-    this.u16(p.ppq || 96);
+-    this.magic('FLdt');
+-    this.u32(dataBytes.length);
+-    for (const b of dataBytes) this.u8(b);
+-
+-    return new Uint8Array(this.bytes);
+-  }
+-}
+-
+-class MidiWriter {
+-  constructor(proj) {
+-    this.proj = proj;
+-  }
+-
+-  static vlq(n) {
+-    n = Math.max(0, Math.floor(n)) >>> 0;
+-    const groups = [n & 0x7F];
+-    n = Math.floor(n / 128);
+-    while (n > 0) { groups.push(n & 0x7F); n = Math.floor(n / 128); }
+-    groups.reverse();
+-    return groups.map((g, i) => i < groups.length - 1 ? (g | 0x80) : g);
+-  }
+-
+-  static textBytes(str) {
+-    const out = [];
+-    for (const ch of String(str)) {
+-      const code = ch.codePointAt(0);
+-      out.push(code <= 255 ? code : 0x3F);
+-    }
+-    return out;
+-  }
+-
+-  static trackChunk(events) {
+-    events.sort((a, b) => (a.tick - b.tick) || (a.priority || 0) - (b.priority || 0));
+-    const body = [];
+-    let prevTick = 0;
+-    for (const ev of events) {
+-      const delta = Math.max(0, ev.tick - prevTick);
+-      body.push(...MidiWriter.vlq(delta));
+-      body.push(...ev.bytes);
+-      prevTick = ev.tick;
+-    }
+-    body.push(0, 0xFF, 0x2F, 0x00);
+-    const out = [0x4D,0x54,0x72,0x6B];
+-    out.push((body.length>>>24)&0xFF,(body.length>>>16)&0xFF,(body.length>>>8)&0xFF,body.length&0xFF);
+-    out.push(...body);
+-    return out;
+-  }
+-
+-  build(options = {}) {
+-    const { onlyChannelIndex = null, channelFilter = null, patternFilter = null } = options;
+-    const p = this.proj;
+-    const ppq = p.ppq || 96;
+-
+-    const events = [];
+-    const usPerBeat = Math.round(60000000 / (p.tempo || 140));
+-    events.push({ tick: 0, priority: -2, bytes: [0xFF,0x51,0x03, (usPerBeat>>16)&0xFF, (usPerBeat>>8)&0xFF, usPerBeat&0xFF] });
+-    const denPow = Math.max(0, Math.round(Math.log2(p.timeSigDen || 4)));
+-    events.push({ tick: 0, priority: -1, bytes: [0xFF,0x58,0x04, p.timeSigNum || 4, denPow, 24, 8] });
+-    const titleSrc = onlyChannelIndex !== null && p.channels[onlyChannelIndex]
+-      ? p.channels[onlyChannelIndex].name
+-      : (p.title || 'Untitled');
+-    const titleBytes = MidiWriter.textBytes(titleSrc);
+-    events.push({ tick: 0, priority: -3, bytes: [0xFF,0x03, ...MidiWriter.vlq(titleBytes.length), ...titleBytes] });
+-
+-    p.timeMarkers.forEach(tm => {
+-      if (!tm.name) return;
+-      const nameBytes = MidiWriter.textBytes(tm.name);
+-      events.push({ tick: tm.position || 0, priority: -4, bytes: [0xFF,0x06, ...MidiWriter.vlq(nameBytes.length), ...nameBytes] });
+-    });
+-
+-    let patternOffset = 0;
+-    const patternOffsets = p.patterns.map(pat => {
+-      const start = patternOffset;
+-      let maxEnd = 0;
+-      pat.notes.forEach(n => { maxEnd = Math.max(maxEnd, n.position + n.length); });
+-      patternOffset += maxEnd || ppq * 4;
+-      return start;
+-    });
+-
+-    p.patterns.forEach((pat, pi) => {
+-      if (patternFilter && !patternFilter.has(pi)) return;
+-      pat.notes.forEach(n => {
+-        const idx = resolveChannelIndex(p.channels, n.channel ?? 0);
+-        if (onlyChannelIndex !== null && idx !== onlyChannelIndex) return;
+-        if (channelFilter && !channelFilter.has(idx)) return;
+-        const midiCh = onlyChannelIndex !== null ? 0 : idx % 16;
+-        const tick = patternOffsets[pi] + n.position;
+-        const length = Math.max(1, n.length);
+-        const key = Math.max(0, Math.min(127, n.key));
+-        const velocity = Math.max(1, Math.min(127, n.velocity || 100));
+-        if (n.slide) {
+-          events.push({ tick, priority: 0.4, bytes: [0xB0 | midiCh, 5, 20] });
+-          events.push({ tick, priority: 0.5, bytes: [0xB0 | midiCh, 65, 127] });
+-        }
+-        events.push({ tick, priority: 1, bytes: [0x90 | midiCh, key, velocity] });
+-        if (n.slide) events.push({ tick, priority: 1.5, bytes: [0xB0 | midiCh, 65, 0] });
+-        events.push({ tick: tick + length, priority: 0, bytes: [0x80 | midiCh, key, 0] });
+-      });
+-    });
+-
+-    const track = MidiWriter.trackChunk(events);
+-    const header = [0x4D,0x54,0x68,0x64, 0,0,0,6, 0,0, 0,1, (ppq>>8)&0xFF, ppq&0xFF];
+-    return new Uint8Array([...header, ...track]);
+-  }
+-}
+-
+-class FLMWriterJSON {
+-  constructor(proj) { this.proj = proj; }
+-
+-  build(options = {}) {
+-    const { channelFilter = null, patternFilter = null, arrangementIndex = null } = options;
+-    const p = this.proj;
+-    const channels = p.channels.filter((c, i) => !channelFilter || channelFilter.has(i));
+-    const patterns = p.patterns.filter((pat, i) => !patternFilter || patternFilter.has(i));
+-    const arrangements = arrangementIndex === null ? p.arrangements : p.arrangements.filter((a, i) => i === arrangementIndex);
+-    const payload = {
+-      title: p.title, author: p.author, genre: p.genre, comment: p.comment,
+-      url: p.url, licensee: p.licensee, dataPath: p.dataPath,
+-      createdOn: p.createdOn ? p.createdOn.toISOString() : null, timeSpentHours: p.timeSpentHours,
+-      tempo: p.tempo, ppq: p.ppq, timeSigNum: p.timeSigNum, timeSigDen: p.timeSigDen,
+-      mainVolume: p.mainVolume, mainPitch: p.mainPitch, loopActive: p.loopActive, panLaw: p.panLaw,
+-      channels: channels.map(c => ({
+-        name: c.name, volume: c.volume, pan: c.pan, color: c.color, kind: c.kind,
+-        muted: !!c.muted, enabled: c.enabled !== false, rootNote: c.rootNote,
+-        fineTune: c.fineTune, reverb: c.reverb, groupNum: c.groupNum, samplePath: c.samplePath,
+-        cutoff: c.cutoff, resonance: c.resonance, preamp: c.preamp, fadeIn: c.fadeIn, fadeOut: c.fadeOut,
+-        stereoDelay: c.stereoDelay, timeShift: c.timeShift, ringMod: c.ringMod, stretchTime: c.stretchTime,
+-        pluginName: c.pluginName || null,
+-        automation: c.automation || null,
+-      })),
+-      patterns: patterns.map(pat => ({
+-        name: pat.name, color: pat.color,
+-        notes: pat.notes.map(n => ({ position: n.position, length: n.length, key: n.key, velocity: n.velocity, pan: n.pan, channel: n.channel, slide: !!n.slide }))
+-      })),
+-      timeMarkers: p.timeMarkers,
+-      inserts: p.inserts.map(i => ({
+-        name: i.name, color: i.color, output: i.output, input: i.input, enabled: i.enabled, solo: i.solo, routing: i.routing,
+-        effects: (i.slots || []).filter(s => s.pluginName).map(s => s.pluginName),
+-      })),
+-      mixerParams: p.mixerParams,
+-      effectsUsed: p.effectsUsed || [],
+-      arrangements: arrangements.map(a => ({
+-        name: a.name,
+-        tracks: a.tracks.map(t => ({
+-          name: t.name, color: t.color, enabled: t.enabled,
+-          items: t.items.map(it => ({ position: it.position, length: it.length, label: it.label, kind: it.kind }))
+-        }))
+-      })),
+-    };
+-    const json = JSON.stringify(payload);
+-    const jsonBytes = new TextEncoder().encode(json);
+-    const tag = [0x46,0x4C,0x4D,0x31];
+-    const len = jsonBytes.length;
+-    const lenBytes = [(len>>>24)&0xFF,(len>>>16)&0xFF,(len>>>8)&0xFF,len&0xFF];
+-    return new Uint8Array([...tag, ...lenBytes, ...jsonBytes]);
+-  }
+-}
+ 
+ 
+ const dropZone     = document.getElementById('dropZone');
+@@ -2404,7 +1137,7 @@ const I18N = {
+     failedToParse: 'Failed to parse: {err}',
+     batchDone: 'Batch done — {ok}/{total} file(s) parsed successfully.',
+     noChunksFound: 'no chunks found',
+-    flmShowcaseNote: 'This is a reverse-engineered reading of the real FL Studio Mobile container format (magic <strong>"10LFHEAD"</strong>, chunk-based <strong>TAG+length+payload</strong> framing). The tree below is every chunk this scanner could walk into — useful for spotting chunk types this tool doesn\'t decode yet (effect racks, samplers, mixer params).',
++    flmShowcaseNote: 'This is a reverse-engineered reading of the real FL Studio Mobile container format (magic <strong>"10LF"</strong>, chunk-based <strong>TAG+length+payload</strong> framing). The tree below is every chunk this scanner could walk into — useful for spotting chunk types this tool doesn\'t decode yet (effect racks, samplers, mixer params).',
+     batchFailed: 'Failed: {err}',
+     openFullView: '↗ Open full view',
+     chAbbr: 'ch', patAbbr: 'pat', notesAbbr: 'notes',
+@@ -2421,7 +1154,7 @@ const I18N = {
+     generatedSingleChannelMid: 'Generated a single-channel .mid for "{name}". Select that channel/track in FL Studio Mobile, then Channel Menu → Import MIDI Tracks.',
+     generatedCombinedMid: 'Generated {name}.mid ({kb} KB) from the selected channels/patterns, combined on separate MIDI channels. For the documented Channel Menu → Import MIDI Tracks flow, prefer the per-channel ↓ .mid buttons below instead.',
+     couldNotBuildMid: 'Could not build the .mid file: {err}',
+-    noteBoxHtml: 'FL Studio Mobile has a documented <strong>"Import MIDI Tracks"</strong> feature on the <strong>Channel Menu</strong> — it imports notes into whichever channel/track is currently selected, one at a time. That\'s why each channel below has its own ↓ .mid button: select the matching channel in the app first, then import.<br><br>Notes outlined in white on the piano roll above are <strong>slide notes</strong> (portamento) — their slide flag is now read from and written back to the note data, so they no longer collapse into normal notes on export.<br><br><strong>Reading real .flm files now works</strong> — this tool can open actual FL Studio Mobile projects (not just .flp), based on reverse-engineering a real sample file: the "10LFHEAD" header, its chunk-based container, and the exact note-event byte layout inside each clip. <strong>Writing</strong> a .flm now uses that same real format too (the "⬇ Download .flm" button above) — channels, notes and slides should carry over, though effect racks and chord-pad metadata aren\'t reconstructed yet, so treat it as a strong best-effort rather than a guaranteed-perfect import. Track rows in the playlist above are grouped by the raw reversed-index stored per item, since the exact mapping to a named track isn\'t confirmed across every FL version — treat row numbers as a best-effort grouping, not ground truth.',
++    noteBoxHtml: 'FL Studio Mobile has a documented <strong>"Import MIDI Tracks"</strong> feature on the <strong>Channel Menu</strong> — it imports notes into whichever channel/track is currently selected, one at a time. That\'s why each channel below has its own ↓ .mid button: select the matching channel in the app first, then import.<br><br>Notes outlined in white on the piano roll above are <strong>slide notes</strong> (portamento) — their slide flag is now read from and written back to the note data, so they no longer collapse into normal notes on export.<br><br><strong>Reading real .flm files now works</strong> — this tool can open actual FL Studio Mobile projects (not just .flp), based on reverse-engineering a real sample file: the "10LF" header, its chunk-based container, and the note records inside each clip. <strong>Writing</strong> a .flm uses the same format (the "⬇ Download .flm" button above): channels, notes, slides and the playlist layout are written, but instruments and effects are not — each channel opens with an empty rack, so pick a sound for it in the app.',
+   },
+   pt: {
+     badge: 'CONVERSOR BEST-EFFORT',
+@@ -2574,7 +1307,7 @@ const I18N = {
+     failedToParse: 'Falha ao converter: {err}',
+     batchDone: 'Lote concluído — {ok}/{total} arquivo(s) convertido(s) com sucesso.',
+     noChunksFound: 'nenhum chunk encontrado',
+-    flmShowcaseNote: 'Essa é uma leitura reverso-engenheirada do formato de container real do FL Studio Mobile (magic <strong>"10LFHEAD"</strong>, framing baseado em chunks <strong>TAG+tamanho+payload</strong>). A árvore abaixo é todo chunk que esse scanner conseguiu percorrer — útil pra identificar tipos de chunk que essa ferramenta ainda não decodifica (racks de efeito, samplers, parâmetros do mixer).',
++    flmShowcaseNote: 'Essa é uma leitura reverso-engenheirada do formato de container real do FL Studio Mobile (magic <strong>"10LF"</strong>, framing baseado em chunks <strong>TAG+tamanho+payload</strong>). A árvore abaixo é todo chunk que esse scanner conseguiu percorrer — útil pra identificar tipos de chunk que essa ferramenta ainda não decodifica (racks de efeito, samplers, parâmetros do mixer).',
+     batchFailed: 'Falhou: {err}',
+     openFullView: '↗ Abrir visão completa',
+     chAbbr: 'ca', patAbbr: 'pat', notesAbbr: 'notas',
+@@ -2591,7 +1324,7 @@ const I18N = {
+     generatedSingleChannelMid: '.mid de canal único gerado para "{name}". Selecione esse canal/track no FL Studio Mobile, depois Channel Menu → Import MIDI Tracks.',
+     generatedCombinedMid: '{name}.mid gerado ({kb} KB) a partir dos canais/patterns selecionados, combinados em canais MIDI separados. Pro fluxo documentado Channel Menu → Import MIDI Tracks, prefira os botões ↓ .mid por canal abaixo.',
+     couldNotBuildMid: 'Não deu pra gerar o arquivo .mid: {err}',
+-    noteBoxHtml: 'O FL Studio Mobile tem um recurso documentado de <strong>"Import MIDI Tracks"</strong> no <strong>Channel Menu</strong> — ele importa notas pro canal/track que estiver selecionado no momento, um de cada vez. Por isso cada canal abaixo tem seu próprio botão ↓ .mid: selecione o canal certo no app primeiro, depois importe.<br><br>Notas com contorno branco no piano roll acima são <strong>notas slide</strong> (portamento) — a flag de slide agora é lida e reescrita nos dados da nota, então elas não viram mais notas normais na exportação.<br><br><strong>Ler arquivos .flm reais agora funciona</strong> — essa ferramenta consegue abrir projetos reais do FL Studio Mobile (não só .flp), baseado em engenharia reversa de um arquivo real: o header "10LFHEAD", o container baseado em chunks, e o layout exato dos bytes de nota dentro de cada clipe. <strong>Escrever</strong> um .flm agora também usa esse mesmo formato real (botão "⬇ Baixar .flm" acima) — canais, notas e slides devem ser preservados, mas racks de efeito e metadados de acorde ainda não são reconstruídos, então trate como um best-effort forte, não como uma importação perfeita garantida. As linhas de track na playlist acima são agrupadas pelo índice reverso bruto guardado por item, já que o mapeamento exato pra uma track nomeada não está confirmado em toda versão do FL — trate os números de linha como um agrupamento best-effort, não como verdade absoluta.',
++    noteBoxHtml: 'O FL Studio Mobile tem um recurso documentado de <strong>"Import MIDI Tracks"</strong> no <strong>Channel Menu</strong> — ele importa notas pro canal/track que estiver selecionado no momento, um de cada vez. Por isso cada canal abaixo tem seu próprio botão ↓ .mid: selecione o canal certo no app primeiro, depois importe.<br><br>Notas com contorno branco no piano roll acima são <strong>notas slide</strong> (portamento) — a flag de slide agora é lida e reescrita nos dados da nota, então elas não viram mais notas normais na exportação.<br><br><strong>Ler arquivos .flm reais agora funciona</strong> — essa ferramenta consegue abrir projetos reais do FL Studio Mobile (não só .flp), baseado em engenharia reversa de um arquivo real: o header "10LF", o container baseado em chunks e os registros de nota dentro de cada clipe. <strong>Escrever</strong> um .flm usa o mesmo formato (botão "⬇ Baixar .flm" acima): canais, notas, slides e a disposição da playlist são gravados, mas instrumentos e efeitos não — cada canal abre com o rack vazio, então escolha um som pra ele no app.',
+   },
+ };
+ 
+@@ -3043,7 +1776,7 @@ document.getElementById('genBuildBtn').addEventListener('click', () => {
+     ppq, tempo, timeSigNum, timeSigDen,
+     mainVolume: 100, mainPitch: 0, format: 0, numChannelsHeader: genChannels.length,
+     channels: genChannels.map(c => ({ ...c })),
+-    patterns: [{ id: 0, name: 'Pattern 1', color: 0, notes: genChannels.flatMap(c => notesByChannel.get(c.iid) || []) }],
++    patterns: [{ id: 0, iid: 1, name: 'Pattern 1', color: 0, notes: genChannels.flatMap(c => notesByChannel.get(c.iid) || []) }],
+     timeMarkers: [], arrangements: [], inserts: [], mixerParams: {}, effectsUsed: [],
+     warnings: [t('generatedFromScratch')],
+   };
+@@ -3430,8 +2163,8 @@ function renderBatch(results) {
+       downloadBlob(new Blob([JSON.stringify(r.proj, null, 2)], { type: 'application/json' }), `${r.base}.analysis.json`);
+     });
+     item.querySelector('[data-act="flm"]').addEventListener('click', () => {
+-      const bytes = new FLMWriter(r.proj).build();
+-      downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), `${r.base}.variantA.flm`);
++      const bytes = new RealFlmWriter(r.proj).build();
++      downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), `${r.base}.flm`);
+     });
+     list.appendChild(item);
+   });
+@@ -3483,6 +2216,21 @@ function hexDump(buf, maxBytes) {
+   return lines.join('\n');
+ }
+ 
++// Exact chunk tree when the lengths tile the file; the tolerant scan otherwise.
++function flmChunkTree(buf, maxNodes) {
++  const bytes = new Uint8Array(buf);
++  const top = bytes.length > 4 ? readFlmChunks(bytes, new DataView(buf), 4, bytes.length) : null;
++  if (!top) return scanFlmChunkTree(buf, maxNodes);
++  const nodes = [];
++  const walk = (list, depth) => list.forEach(n => {
++    if (nodes.length >= maxNodes) return;
++    nodes.push({ tag: n.tag, length: n.length, depth, offset: n.offset });
++    if (n.children) walk(n.children, depth + 1);
++  });
++  walk(top, 0);
++  return nodes;
++}
++
+ function scanFlmChunkTree(buf, maxNodes) {
+   const bytes = new Uint8Array(buf);
+   const dv = new DataView(buf);
+@@ -3547,7 +2295,7 @@ function renderFlmShowcase(proj, buf, file) {
+   treeLabel.textContent = t('chunkTree');
+   showcaseBody.appendChild(treeLabel);
+ 
+-  const nodes = scanFlmChunkTree(buf, 400);
++  const nodes = flmChunkTree(buf, 400);
+   const treeBox = document.createElement('div');
+   treeBox.className = 'hex-dump';
+   treeBox.style.maxHeight = '260px';
+@@ -3876,7 +2624,7 @@ function renderDetection(proj) {
+     });
+     row.querySelector('.channel-midi-btn:not(.chan-delete-btn)').addEventListener('click', () => {
+       if (!currentProj) return;
+-      const bytes = new MidiWriter(getExportProj()).build({ onlyChannelIndex: i });
++      const bytes = new MidiWriter(getExportProj()).build({ onlyChannelIndex: i, arrangementIndex: activeArrIdx });
+       const safeName = ch.name.replace(/[^a-z0-9]+/gi, '_').slice(0, 24) || `channel_${i+1}`;
+       downloadBlob(new Blob([bytes], { type: 'audio/midi' }), `${currentFileBase}_${safeName}.mid`);
+       setStatus('success', t('generatedSingleChannelMid', { name: ch.name }));
+@@ -4348,14 +3096,14 @@ primaryDownloadBtn.addEventListener('click', () => {
+   haptic(25);
+   try {
+     if (downloadFormat === 'flm') {
+-      const bytes = new RealFlmWriter(getExportProj()).build({ channelFilter: selectedChannels, patternFilter: selectedPatterns });
++      const bytes = new RealFlmWriter(getExportProj()).build({ channelFilter: selectedChannels, patternFilter: selectedPatterns, arrangementIndex: activeArrIdx });
+       downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), `${currentFileBase}.flm`);
+       setStatus('success', currentLang === 'pt'
+-        ? `${currentFileBase}.flm gerado (${(bytes.length / 1024).toFixed(1)} KB) usando o formato real reverso-engenheirado (header "10LFHEAD" + chunks). Ainda é best-effort — racks de efeito e metadados de acorde não são reconstruídos. Testa no FL Studio Mobile e me conta o que rolou.`
+-        : `Generated ${currentFileBase}.flm (${(bytes.length / 1024).toFixed(1)} KB) using the real reverse-engineered format ("10LFHEAD" header + chunks). Still best-effort — effect racks and chord metadata aren't reconstructed. Test it in FL Studio Mobile and let me know what happens.`);
++        ? `${currentFileBase}.flm gerado (${(bytes.length / 1024).toFixed(1)} KB) no formato do FL Studio Mobile ("10LF" + chunks, engenharia reversa). Notas, canais e a posição dos clipes na playlist são gravados; os instrumentos ficam vazios — escolha um som para cada canal depois de abrir o projeto.`
++        : `Generated ${currentFileBase}.flm (${(bytes.length / 1024).toFixed(1)} KB) in the FL Studio Mobile format ("10LF" + chunks, reverse-engineered). Notes, channels and clip placement on the playlist are written; instruments are left empty — pick a sound for each channel after opening the project.`);
+     } else {
+       const writer = new MidiWriter(getExportProj());
+-      const bytes = writer.build({ channelFilter: selectedChannels, patternFilter: selectedPatterns });
++      const bytes = writer.build({ channelFilter: selectedChannels, patternFilter: selectedPatterns, arrangementIndex: activeArrIdx });
+       const blob = new Blob([bytes], { type: 'audio/midi' });
+       downloadBlob(blob, `${currentFileBase}.mid`);
+       setStatus('success', t('generatedCombinedMid', { name: currentFileBase, kb: (bytes.length / 1024).toFixed(1) }));
+@@ -4409,10 +3157,10 @@ if (navigator.share) {
+     if (!currentProj) return;
+     try {
+       if (downloadFormat === 'flm') {
+-        const bytes = new RealFlmWriter(getExportProj()).build({ channelFilter: selectedChannels, patternFilter: selectedPatterns });
++        const bytes = new RealFlmWriter(getExportProj()).build({ channelFilter: selectedChannels, patternFilter: selectedPatterns, arrangementIndex: activeArrIdx });
+         shareFile(new Blob([bytes], { type: 'application/octet-stream' }), `${currentFileBase}.flm`, 'application/octet-stream');
+       } else {
+-        const bytes = new MidiWriter(getExportProj()).build({ channelFilter: selectedChannels, patternFilter: selectedPatterns });
++        const bytes = new MidiWriter(getExportProj()).build({ channelFilter: selectedChannels, patternFilter: selectedPatterns, arrangementIndex: activeArrIdx });
+         shareFile(new Blob([bytes], { type: 'audio/midi' }), `${currentFileBase}.mid`, 'audio/midi');
+       }
+     } catch (err) {
+diff --git a/main.js b/main.js
+index 666105d..031adbe 100644
+--- a/main.js
++++ b/main.js
+@@ -6,12 +6,12 @@ const BACKGROUND_COLOR = '#07040F';
+ 
+ function resolveIndexHtml() {
+   // In a packaged build, the web app ships under process.resourcesPath/app
+-  // (see extraResources in project.js). During development it's just the
+-  // sibling index.html one directory up from this file.
++  // (see extraResources in project.js). During development it's the
++  // index.html next to this file.
+   if (app.isPackaged) {
+     return path.join(process.resourcesPath, 'app', 'index.html');
+   }
+-  return path.join(__dirname, '..', 'index.html');
++  return path.join(__dirname, 'index.html');
+ }
+ 
+ function resolveAppIcon() {
+diff --git a/package.json b/package.json
+index c1900bc..051a527 100644
+--- a/package.json
++++ b/package.json
+@@ -1,12 +1,13 @@
+ {
+   "name": "music-stuff-desktop",
+-  "version": "3.0.0",
+-  "description": "Music Stuff — native desktop app (Windows, macOS, Linux) wrapping the FLP/FLM Converter & Generator",
++  "version": "4.0.0",
++  "description": "Music Stuff \u2014 native desktop app (Windows, macOS, Linux) wrapping the FLP/FLM Converter & Generator",
+   "main": "main.js",
+   "author": "Brenninho",
+   "license": "Apache-2.0",
+   "private": true,
+   "scripts": {
++    "test": "node --test tests/core.test.js",
+     "start": "electron .",
+     "dist": "electron-builder --config project.js",
+     "dist:win": "electron-builder --config project.js --win",
+diff --git a/project.js b/project.js
+index e885340..750ba2e 100644
+--- a/project.js
++++ b/project.js
+@@ -21,17 +21,18 @@ module.exports = {
+   },
+ 
+   // Everything the packaged app needs: the Electron main process files
+-  // plus the actual web app (index.html + PWA assets) one level up.
++  // plus the web app itself (index.html, core.js and the PWA assets).
+   files: [
+     'main.js',
+     'package.json',
+     '!**/node_modules/**',
+   ],
+   extraResources: [
+-    { from: '../index.html', to: 'app/index.html' },
+-    { from: '../manifest.json', to: 'app/manifest.json' },
+-    { from: '../sw.js', to: 'app/sw.js' },
+-    { from: '../icons', to: 'app/icons' },
++    { from: 'index.html', to: 'app/index.html' },
++    { from: 'core.js', to: 'app/core.js' },
++    { from: 'manifest.json', to: 'app/manifest.json' },
++    { from: 'sw.js', to: 'app/sw.js' },
++    { from: 'icons', to: 'app/icons' },
+   ],
+ 
+   win: {
+diff --git a/server/package.json b/server/package.json
+new file mode 100644
+index 0000000..bc05296
+--- /dev/null
++++ b/server/package.json
+@@ -0,0 +1,15 @@
++{
++  "name": "music-stuff-community-api",
++  "version": "1.0.0",
++  "description": "Optional community board API for Music Stuff",
++  "main": "server.js",
++  "license": "Apache-2.0",
++  "private": true,
++  "scripts": {
++    "start": "node server.js"
++  },
++  "dependencies": {
++    "cors": "^2.8.5",
++    "express": "^4.19.2"
++  }
++}
+diff --git a/server.js b/server/server.js
+similarity index 100%
+rename from server.js
+rename to server/server.js
+diff --git a/sw.js b/sw.js
+index a29fce8..8806968 100644
+--- a/sw.js
++++ b/sw.js
+@@ -1,7 +1,9 @@
+-const CACHE_NAME = 'flp-flm-converter-v1';
++// Bump on every release so installed copies pick up the new files.
++const CACHE_NAME = 'flp-flm-converter-v4';
+ const CORE_ASSETS = [
+   './',
+   './index.html',
++  './core.js',
+   './manifest.json',
+   './icons/icon-192.png',
+   './icons/icon-512.png',
+diff --git a/tests/core.test.js b/tests/core.test.js
+new file mode 100644
+index 0000000..fd0e1ac
+--- /dev/null
++++ b/tests/core.test.js
+@@ -0,0 +1,249 @@
++// Run with: node --test tests/
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('fs');
++const { loadCore } = require('./load-core');
++
++const core = loadCore();
++const { FLPParser, FLMParser, RealFlmWriter, MidiWriter, buildTimeline } = core;
++
++// --- a tiny FLP builder, following the event order FL Studio 20 writes -----
++
++class FlpBuilder {
++  constructor() { this.ev = []; }
++  byte(id, v) { this.ev.push(id, v & 0xFF); return this; }
++  word(id, v) { this.ev.push(id, v & 0xFF, (v >> 8) & 0xFF); return this; }
++  dword(id, v) { v >>>= 0; this.ev.push(id, v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, (v >>> 24) & 0xFF); return this; }
++  data(id, bytes) {
++    this.ev.push(id);
++    let n = bytes.length;
++    do { let b = n & 0x7F; n >>>= 7; if (n) b |= 0x80; this.ev.push(b); } while (n);
++    this.ev.push(...bytes);
++    return this;
++  }
++  text(id, s) {
++    const out = [];
++    for (const ch of s) { const c = ch.codePointAt(0); out.push(c & 0xFF, c >> 8); }
++    out.push(0, 0);
++    return this.data(id, out);
++  }
++  ascii(id, s) { return this.data(id, [...Buffer.from(s + '\0', 'latin1')]); }
++  notes(list) {
++    const b = Buffer.alloc(list.length * 24);
++    list.forEach((n, i) => {
++      const o = i * 24;
++      b.writeUInt32LE(n.position, o);
++      b.writeUInt16LE(n.slide ? 0x08 : 0, o + 4);
++      b.writeUInt16LE(n.channel, o + 6);
++      b.writeUInt32LE(n.length, o + 8);
++      b.writeUInt16LE(n.key, o + 12);
++      b[o + 16] = 120; b[o + 18] = 64; b[o + 20] = 64; b[o + 21] = n.velocity ?? 100;
++      b[o + 22] = 128; b[o + 23] = 128;
++    });
++    return this.data(224, [...b]);
++  }
++  playlist(items) {
++    const b = Buffer.alloc(items.length * 32);
++    items.forEach((it, i) => {
++      const o = i * 32;
++      b.writeUInt32LE(it.position, o);
++      b.writeUInt16LE(20480, o + 4);
++      b.writeUInt16LE(20480 + it.pattern, o + 6);
++      b.writeUInt32LE(it.length, o + 8);
++      b.writeUInt16LE(499 - it.track, o + 12);
++      b.writeFloatLE(-1, o + 24);
++      b.writeFloatLE(-1, o + 28);
++    });
++    return this.data(233, [...b]);
++  }
++  track(name) {
++    const data = Buffer.alloc(66);
++    data[12] = 1; // enabled
++    this.data(238, [...data]);
++    if (name) this.text(239, name);
++    return this;
++  }
++  build(ppq = 96) {
++    const head = Buffer.alloc(22);
++    head.write('FLhd', 0, 'latin1'); head.writeUInt32LE(6, 4);
++    head.writeUInt16LE(0, 8); head.writeUInt16LE(2, 10); head.writeUInt16LE(ppq, 12);
++    head.write('FLdt', 14, 'latin1'); head.writeUInt32LE(this.ev.length, 18);
++    const buf = Buffer.concat([head, Buffer.from(this.ev)]);
++    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length);
++  }
++}
++
++function sampleProject() {
++  const f = new FlpBuilder();
++  f.ascii(199, '20.8.4.2576');
++  f.dword(156, 128500);                 // 128.5 BPM
++  f.byte(17, 4).byte(18, 4);
++  f.text(194, 'Test Song');
++  // Patterns come before the channels in FL 20 files.
++  f.word(65, 1).text(193, 'Verse');
++  f.notes([
++    { position: 0, length: 96, key: 60, channel: 0, velocity: 100 },
++    { position: 96, length: 48, key: 64, channel: 0, velocity: 80, slide: true },
++    { position: 0, length: 192, key: 36, channel: 1, velocity: 128 },
++  ]);
++  f.word(65, 2).text(193, 'Hook');
++  f.notes([{ position: 0, length: 96, key: 67, channel: 0 }]);
++  // Channels: internal plugin name (201) and display name (203) follow CHAN_NEW.
++  f.word(64, 0).byte(21, 2).text(201, 'Sytrus').text(203, 'Lead');
++  f.word(64, 1).byte(21, 0).text(201, '').text(203, 'Kick');
++  // Arrangement: track data comes first, its name after it.
++  f.word(99, 0).text(241, 'Arrangement');
++  f.playlist([
++    { position: 384, pattern: 1, length: 384, track: 0 },
++    { position: 768, pattern: 2, length: 384, track: 1 },
++  ]);
++  f.track('Drums & Lead').track('Hooks').track(null);
++  // Mixer: name, flags, then per slot the plugin events *before* SLOT_INDEX,
++  // and OUTPUT last.
++  f.text(204, 'Master').data(236, [...Buffer.alloc(12)]).word(98, 0).dword(147, 0);
++  f.text(204, 'Bus').data(236, [...Buffer.alloc(12)])
++    .text(201, 'Fruity Limiter').text(203, 'My Limiter').word(98, 0)
++    .word(98, 1)
++    .dword(147, 0xFFFFFFFF);
++  return f.build();
++}
++
++test('FLP parser: names, patterns, playlist rows and mixer slots', () => {
++  const p = new FLPParser(sampleProject()).parse();
++  assert.equal(p.title, 'Test Song');
++  assert.equal(p.tempo, 128.5);
++  assert.deepEqual(p.channels.map(c => c.name), ['Lead', 'Kick']);
++  assert.equal(p.channels[0].pluginName, 'Sytrus');
++  assert.equal(p.channels[1].pluginName, null);
++  // No phantom "pattern 0".
++  assert.deepEqual(p.patterns.map(x => [x.iid, x.name, x.notes.length]), [[1, 'Verse', 3], [2, 'Hook', 1]]);
++  assert.equal(p.patterns[0].notes[1].slide, true);
++  const arr = p.arrangements[0];
++  assert.deepEqual(arr.tracks.map(t => t.name), ['Drums & Lead', 'Hooks', 'Track 3']);
++  assert.equal(arr.tracks[0].items[0].label, 'Verse');
++  assert.equal(arr.tracks[1].items[0].label, 'Hook');
++  assert.deepEqual(p.inserts.map(i => i.name), ['Master', 'Bus']);
++  assert.deepEqual(p.inserts[1].slots.map(s => s.pluginName), ['My Limiter', null]);
++  assert.equal(p.channels.some(c => c.pluginName === 'Fruity Limiter'), false, 'mixer plugins must not leak onto channels');
++});
++
++test('timeline follows the playlist', () => {
++  const p = new FLPParser(sampleProject()).parse();
++  const tl = buildTimeline(p);
++  assert.equal(tl.fromArrangement, true);
++  const starts = tl.clips.map(c => [c.patternName, c.channelIdx, c.start]);
++  assert.deepEqual(starts, [['Verse', 0, 384], ['Verse', 1, 384], ['Hook', 0, 768]]);
++});
++
++test('timeline without an arrangement lays patterns out bar by bar', () => {
++  const p = new FLPParser(sampleProject()).parse();
++  p.arrangements = [];
++  const tl = buildTimeline(p);
++  assert.equal(tl.fromArrangement, false);
++  assert.deepEqual(tl.clips.map(c => c.start), [0, 0, 384]);
++});
++
++function chunkTilingErrors(bytes) {
++  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
++  const errors = [];
++  const containers = { RACK: 8, CHNL: 8, CLIP: 8, TRKH: 0 };
++  const walk = (start, end, path) => {
++    let off = start;
++    while (off < end) {
++      if (off + 8 > end) { errors.push(`${path}: ${end - off} stray bytes`); return; }
++      const tag = Buffer.from(bytes.subarray(off, off + 4)).toString('latin1');
++      const len = dv.getUint32(off + 4, true);
++      if (off + 8 + len > end) { errors.push(`${path}/${tag}: overruns its parent`); return; }
++      if (tag in containers) walk(off + 8 + containers[tag], off + 8 + len, `${path}/${tag}`);
++      off += 8 + len;
++    }
++  };
++  walk(4, bytes.length, '');
++  return errors;
++}
++
++test('FLM writer: every chunk length is exact', () => {
++  const p = new FLPParser(sampleProject()).parse();
++  const bytes = new RealFlmWriter(p).build();
++  assert.equal(Buffer.from(bytes.subarray(0, 8)).toString('latin1'), '10LFHEAD');
++  const dv = new DataView(bytes.buffer);
++  assert.equal(dv.getUint32(8, true), 369, 'HEAD payload is 369 bytes with version 4.10.15');
++  assert.equal(dv.getFloat64(12 + 264, true), 128.5, 'tempo at HEAD+264');
++  assert.deepEqual(chunkTilingErrors(bytes), []);
++});
++
++test('FLP -> FLM -> FLM parser keeps notes, names and placement', () => {
++  const src = new FLPParser(sampleProject()).parse();
++  const back = new FLMParser(new RealFlmWriter(src).build().buffer).parse();
++  assert.equal(back.title, 'Test Song');
++  assert.equal(back.tempo, 128.5);
++  assert.equal(back.ppq, 128);
++  assert.deepEqual(back.channels.map(c => c.name), ['MASTER', 'Lead', 'Kick']);
++
++  const tl = buildTimeline(back);
++  const notes = tl.clips.flatMap(c => c.notes.map(n => ({ ch: back.channels[c.channelIdx].name, at: c.start + n.position, len: n.length, key: n.key, vel: n.velocity, slide: !!n.slide })));
++  notes.sort((a, b) => a.at - b.at || a.key - b.key);
++  // 96 PPQ -> 128 PPQ: tick 384 becomes 512, and so on.
++  assert.deepEqual(notes, [
++    { ch: 'Kick', at: 512, len: 256, key: 36, vel: 128, slide: false },
++    { ch: 'Lead', at: 512, len: 128, key: 60, vel: 100, slide: false },
++    { ch: 'Lead', at: 640, len: 64, key: 64, vel: 80, slide: true },
++    { ch: 'Lead', at: 1024, len: 128, key: 67, vel: 100, slide: false },
++  ]);
++});
++
++test('FLM round trip is stable (write -> read -> write gives the same bytes)', () => {
++  const src = new FLPParser(sampleProject()).parse();
++  const first = new RealFlmWriter(src).build();
++  const second = new RealFlmWriter(new FLMParser(first.buffer).parse()).build();
++  assert.deepEqual(Buffer.from(second), Buffer.from(first));
++});
++
++test('FLM parser falls back to the legacy scanner for misaligned files', () => {
++  // HEAD declares 369 bytes but 370 follow: what earlier versions wrote.
++  const b = Buffer.alloc(8 + 4 + 370 + 10);
++  b.write('10LFHEAD', 0, 'latin1');
++  b.writeUInt32LE(369, 8);
++  b.write('Old', 20, 'latin1');
++  b.writeDoubleLE(120, 276);
++  b.write('TDIV', 382, 'latin1'); b.writeUInt32LE(2, 386); b[390] = 4; b[391] = 4;
++  const p = new FLMParser(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)).parse();
++  assert.equal(p.title, 'Old');
++  assert.equal(p.tempo, 120);
++  assert.match(p.warnings[0], /legacy scanner/);
++});
++
++test('MIDI export places notes where the playlist does', () => {
++  const p = new FLPParser(sampleProject()).parse();
++  const bytes = new MidiWriter(p).build();
++  // Walk the single track and collect note-on ticks.
++  const dv = new DataView(bytes.buffer);
++  let off = 14 + 8, tick = 0, status = 0;
++  const ons = [];
++  const vlq = () => { let v = 0, b; do { b = bytes[off++]; v = (v << 7) | (b & 0x7F); } while (b & 0x80); return v; };
++  const end = 14 + 8 + dv.getUint32(18, false);
++  while (off < end) {
++    tick += vlq();
++    let b = bytes[off];
++    if (b === 0xFF) { off += 2; const n = vlq(); off += n; continue; }
++    if (b & 0x80) { status = b; off++; }
++    const hi = status & 0xF0;
++    const d1 = bytes[off++], d2 = bytes[off++];
++    if (hi === 0x90 && d2 > 0) ons.push([tick, d1]);
++  }
++  ons.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
++  assert.deepEqual(ons, [[384, 36], [384, 60], [480, 64], [768, 67]]);
++});
++
++// Optional: check against a real project, e.g. PyFLP's tests/assets/FL 20.8.4.flp
++//   FLP_SAMPLE=/path/to/file.flp node --test tests/
++test('real FLP file (FLP_SAMPLE)', { skip: !process.env.FLP_SAMPLE }, () => {
++  const buf = fs.readFileSync(process.env.FLP_SAMPLE);
++  const p = new FLPParser(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length)).parse();
++  assert.ok(p.channels.length > 0);
++  const flm = new RealFlmWriter(p).build();
++  assert.deepEqual(chunkTilingErrors(flm), []);
++  const back = new FLMParser(flm.buffer).parse();
++  const count = proj => buildTimeline(proj).clips.reduce((s, c) => s + c.notes.length, 0);
++  assert.equal(count(back), count(p));
++});
+diff --git a/tests/load-core.js b/tests/load-core.js
+new file mode 100644
+index 0000000..a2b4156
+--- /dev/null
++++ b/tests/load-core.js
+@@ -0,0 +1,14 @@
++// Loads core.js (a plain browser script) into Node for the tests.
++const fs = require('fs');
++const path = require('path');
++const vm = require('vm');
++
++function loadCore() {
++  const file = path.join(__dirname, '..', 'core.js');
++  const src = fs.readFileSync(file, 'utf8');
++  const mod = { exports: {} };
++  vm.runInThisContext(`(function (module) {\n${src}\n})`, { filename: file })(mod);
++  return mod.exports;
++}
++
++module.exports = { loadCore };
+-- 
+2.43.0
+

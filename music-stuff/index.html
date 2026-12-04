@@ -1,0 +1,3214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#07040F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Music Stuff — FLP/FLM Converter & Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800;900&family=Syne:wght@600;700;800&family=JetBrains+Mono:wght@400;600&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAAESUlEQVRYhcWXXWhcRRTHfzObhGAaG5LYD5qKadMPbVqjgiVtsJH64IMP0j6oFKGoDzVQ8cUSkIiKD6IvgtiCoi9aWygURAXrZ/UhsahU0wgWrE1LalO3aZqku3tz9845Ptx7926ym7axaRxYZjh37vzm/M9/5rKGqc22tnTsTIl9XIzebdQ2qGpKATT6ATp9HD2fMo56ozhBLyDai5V9Jy/0flsMNPFg7YqO1VXWHEbNunIL/Rd4mbGqysHGi+7pPvpyhQ2sXdGxuipl+hBTfxPhySS0109XbB3kqGcBW2XN4fmDA2o2VTYEewFMa0vHU1bt+/MHL3QSaNBeYcU8oZRf6CbCAWzK2N1WDRv+BzgAxtjOiuio3TB8z+4e7ly4hcHfRtn3TTfDV05dFQ5glKX2Rs95PG5v68RNQjULWVW/8ZrwKJaycyW7TBoCDwJPUTXXhMfxirmqeQx3k6CqPPPkLhpvaeKzrz7hxKmfysJRsHNluHAD4ETDd1yKDS3tPL/tdR69bxcmuXSTdwE7W/ierh4+ePFrXn7kEEtqVhbkDTwlmFQkmvve/nd47rUd/PHXAB13bGf94gdL4AB2tpnfv76TIAtVwUJW1m8sTIoVEA03AZC+PMzez3sYH5tg8/LHSuChArOU3WUNfkbJZxUVU1gx8JTAU0RCD8Qt441zcvg49dXLqbTVTG9JCa4DjhLCM3GtE5sHk4kC012fd3lEbUn2SlyC64SjkM+Em3BCKHX0TuApooorXgcAw7IFdzHmpcmLNwVeUGA2bvezGm0gUSA+BSIg8SmI4hsWbaW2ahG///N9CRyie6Ac/IVdPayp3cKZ/lHe/aGb81dOhXJmIsNJ4vhYARcZUAjL0FS7modbupjIX+bY34dK4JSUoCjbtuYt5EYUm7mV5rrE7X5UfyeJ24kV0MgDCqtuu5edbW9gqODTk2+SC8bK3ogVM8nujRgyacF3ghS53c+EmboIlmxAEQm9UVdTz7ZVr5KZ8Dkw8BJnxvrLfws0LsE0OArZi0JuVPEDxYkUVMpHBnQy1e2xKUWV1uXrEb+S/Se6OTs+MCM8LEEZOAqZtOI7Ie/CjAtuz5cvgcQxgRpbx2gufU04xBdRGRWylxx+ECngitzuHEEktUoSdyIFBUbGLrOgspGm2nVXhQNYE5ZzqgrAz+eP4AeOickxhq78UogfH/6SwAlZf5xzcVzDuBNHLj/Bd6cP4DufbWtfob66aUY44MyaxQ8MoSwrhicfhyldaTYzPFSgue4eNi7dwZHTbzHqDZWBKxi9YNYs2vwRmtoxl/CSWDk4IOgXVpx5W0GKH8wHXAGMO5i6lDt7rqHm9magbT7hivYPXurrsgB+OvUsaO/8wWUkCGQ7IBZgkKNeQ9o9pMjHOgN/LjMPAtc+NN73JxT9O45bS2NHJ9BlDJuMmiUKqRuD4zByUVR/xciBwZEfP6TgOfgXZiEMbcSKdZMAAAAASUVORK5CYII=">
+<link rel="icon" type="image/png" sizes="48x48" href="data:image/png;base64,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">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+CjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0iZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgo8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjRTlENUZGIi8+PHN0b3Agb2Zmc2V0PSI0NSUiIHN0b3AtY29sb3I9IiNBODU1RjciLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM3QzNBRUQiLz4KPC9saW5lYXJHcmFkaWVudD48L2RlZnM+CjxyZWN0IHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgcng9IjE1IiBmaWxsPSIjMTIwQjFGIi8+CjxyZWN0IHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgcng9IjE1IiBmaWxsPSJ1cmwoI2cpIiBvcGFjaXR5PSIwLjE0Ii8+CjxyZWN0IHg9IjEyIiB5PSIzNiIgd2lkdGg9IjciIGhlaWdodD0iMTQiIHJ4PSIyLjUiIGZpbGw9InVybCgjZykiLz4KPHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iNyIgaGVpZ2h0PSIyNiIgcng9IjIuNSIgZmlsbD0idXJsKCNnKSIvPgo8cmVjdCB4PSIzNiIgeT0iMTQiIHdpZHRoPSI3IiBoZWlnaHQ9IjM2IiByeD0iMi41IiBmaWxsPSJ1cmwoI2cpIi8+CjxwYXRoIGQ9Ik00NiAyMiBDNTQgMjQgNTUgMzQgNDcgNDAgQzQzIDQzIDQzIDQ3IDQ3IDUwIiBzdHJva2U9InVybCgjZykiIHN0cm9rZS13aWR0aD0iMy40IiBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPC9zdmc+Cg==">
+<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAABmJLR0QA/wD/AP+gvaeTAAAgAElEQVR4nO2deZzd1JXnf1fvvVpd5Vpsl1e8VHnDC17A2NimHRIMNEk6MKQ/EBIgZGPSmSGTSUhmkjBpmiyQziTdn2SaTucDARp6egsJyRiIm9gs3mIMId6N971ci9cq1/KezvzxnqQr6Uq60pNe6dk6n0/ZT9LVOee+971HR1f3XjHEQK4av2RcrgLzFabMUInNZFDawNRmgNUxQh2BVQOoEp5MznpJoky56SGJMlHoYaBeAp0HsXPE6BzL4Tgp+GNOVf+gKMrbe9rf3C/hTeTChsJoW9v8kdVqzUqAvR+MLWdgbdqxOMETNz1DBbOUHtApInpFJfXF4R39q7ZgS6+E5tClZEBPmrSiqk7J3k4M96TAbiCwjLVMnOCJm55Yw2wpwxj1EqmrieV+vKd9439IWAlNIgd65uTrJqYU9rUUUncRMNypXJzgiZuecoLZVpap26Hm/q65A09uwIaLElaLksiAnjV+RZtSmXuIMXYPCJVuZeMET9z0lDPMpjKMToJy393dsf4nAHISZwaS0IGeM2dZI3rZYymm3K+CUp4t2PZBpvDloWfIIYxADzF1O4ge2tOxbpWEBt8SKtBXTl720VRa+RtGbAxA3pcj2weZwpeHnjhBGIUeIvXXlO751N6T73RIaJOWUIBeOHH5mME0ew6MvS+/J4E5TvDEUg8AMDoOUj8TZrROFavgqrblN+VS7GUwNju/J4E5dvDETY8urA5QPtZYe8WI7t7Dv5W04CrFRGg2u3X5oymW+iqBCg0jgTl28MRNj5Mw+l1fFd1x+PCbp2WKO6oJeF5qbuvyp8CUTxi7EphjB0/c9HiKeiClqB/e2b5+m6/TOPEN9JLxS6ovVGb+nTF2i7E3gTl28MRNj6QSxtTurMpW7ut8c4uv0wviC+gl45dU91RmVoOxpSZHEpgD64k1hCWGWRMGOj2g5m4+0LXh977UAFB8lE31VKT/JYE5PD2xhnCIYM7vYY0VSmr1tJHLlvlSBXmg2Zwpy5+GonzQ5EgCc2A9sYZwCGE2jrB6Brw4dczimX40SgE9u3X5o0xR7jY5ksAcWE+sIYwBzHoJYo1sMP3/2kbPHymr1TOHnt12/coUlFVJ11wCs7SeoEqcihBtGuhKrziItX1ep7lG6IUTl49RgGcSmBOYpfUEVeJWhLFrK0YOPiGj3RXowTR7DmAtupUE5sB6Yg1hnGHW9yv3Tm1cdpfX6Y5Az25bdn8yNiOBWVpPUCU+iigpPNE2/LpW1zKinfMmrWhQwL6rW0lgDqwn1hCWEcz5IqyepdmzcLn3EwKdS+UeB5RRCczF6Yk1hGUGsyaMKUumjlj6Wcfj1h0zpiybVqWkdiSD84vTE2sIyxRmvThTuy5WqtOOHt3QbT1ui9AZsG8mMBenJ9YQljvMAEBKc1Vf6nFRGVOEnjFp8aTKdGY3EauQU+zHi8tDT6whvBRg1oXl1FR23j7LyDxThE6nUl9NYA6uJ9YQXlIwAwClWI6+ad2rR+i2tlsqa+nCCQJr9FQcA3jipifWEF5yMGvCcsgMzHnvxMad2h49Qler5+5IYA6mJ9YQXrIwAwClaDD1DX6PDjQx9gn7CRbFMYAnbnpiDeElDXNeGFNuHz9+SZO2rQD5teZSYDe4Ko4BPHHTE2sILwOYC4WrqnqVe7VNBQCqMOymZK05f3piDeHlArMmKWYGmqlki85xgiduemIN4eUGMwBG7KrWlutmA1oOzdj1QsUxgCduemIN4WUIsyZMZR8CAOWq8UvGMTB9BFOc4ImbnlhDeBnDDACM2E0AoOQqMN+mOAbwxE1PrCG8zGEGADC2eC7m1ioKU2aaFMcAnrjpiTWECcyassqe0XWLFJXY9DjBEzc9sYYwgdkkbADzFAZlqrSFMoEwLD2xhjCB2SaMsTkKMRoRB3jipifWECYwC4UBM9MMqCvGizhBGJaeuEFYW1uPa+YuxoSWVlQq1VCzQC4LqIMEtfB/b18fjnUewNajb6JvoMePen/OBFcYKcwAoDI0sblTlnURlCbHUmUCYVh64gRzSlHw5x/5OG678S6kqArZfkKuH8j2E7L9QK4v/7++v4/Q09OLV7Y9g/UHXwBxSi91mAGAMTqZGtU46REAab9exAnCsPTECuZUCt/4yl/h5hUfBqM01CyBsihEZBifswANGp8VNYPWxoWoT7dgd9dGwIS1jJQnzAAAhSkK4PCGqjKBMCw9cYIZAO77+KexeMFSkAoQFf5UgFQytrV91m0VmDf6Rlw/8a7LB2YAUFEjXpejTCAMS0/cYB41qgW3f/AOE6TgwAUVwFYLnwVlCMCy8XeiqXqshCOSDscZ5oLYgS4TCMPSEzeYCcD7lt+AdCpjgMpFYKhGVM7vJ2EZEJBSMrh6zAfFhmSc8Vun4MVDEzPQZQJhWHriCDMAtLVN1dMLpwgMLr0wga3BXtA3qXFBMGf81il48VDFALpMIAxLT1xhBoDhdQ0WaDmwRVHaCjYZ+uoyzf6d8Vun4MVDF8XLizhBGJaeOMMMAhhTDFD11KIAtihKm8poCvNUM8flCy89mAmAUi4QhqUn7jAD8IjA+SjsWgbQo7S40+7ShBlwWX00ThCGpacsYNY23SKwHqVJB5nvunP36dKFGXAAOk4QhqWn3GDWuuWs/cvWPmc+b9aitlWXL4fLGGZAAHScIAxLTznBDFjSC6e82aMPWks7fDlc5jADFqDjBGFYesoNZv0QwV/erJWhguLLEGaAX2jGq6SMtpjpKVuYXSMwGTCToAz4KC05juMSgRkoAB0nCMPSU64w68eFERhclCZhGZtuGVs+JM4wA4ASJwjD0lPWMBfKuPduuJTxY+sSgxmQeLAioy2BOVw9BqjkEaXNZaw3hKKA7cuX4MVDF9nUKR0HCMPScynADBjRlri8Wdh1Zymj25CIzDU1tbjt1o9i8YLrMKymHifb2/H2u29hy9ZNOHDkvbw+H65HKX7uA8QD+yW1JTBHo8eURojyZi29sJZBAX5AvyEkq20CRjSPxPcf/RHGjBgPNZufxtVcPxozJl+FO2+9H8dOHsNrG1dj7aZV6DzbIeF8dOIHZsDrXd8JzEOjxytvdugBEd8QkmUb+NqXvo6xLePNUV4FUJg8MLppHD668j786KHn8MAdX8O4kRMlKhG++IUZcIvQCcxDp8cpAnvl1m56C9tTJrVi7qz5+albKgmgNhqKwtJYNnclFs/4ANa8tQovvP4UzvWelqhU8RIEZsApQicwD60eDVq3KC0qAy3t4D5b7LROmWo0Dj4Ht+0zGg2DghXzbsWj9z2JRdOFy4iHKkFhBsp4xkrsIAxTjyi1sEVpvgwZEdojUg8ODBR0kSPANuALfzVV9fj0yq/j/g98HRXpKolK+pdiYAbKdMZKLCEMUY8pGltmojj1QWsn8pGZ7/jQZNvOrchmVYeo7LRt7hq8uvV9+O8f+hs0DRslUVl5KRZmoAxnrMQVwjD1OHXLeXbd8dqsuUZBOrs6sOqVXxnRXwCsPiDKIR0BAWMbWvFfV/4Io+onSFQ68Nfiu1BZzViJM4Sh6QHyk1wdezcccmsfvvz0mZ/g9Q1rXPJnTr/txtGYlNtQPQqff99fo6lmtETlnSUsmIEymrESawjDhFnbr4FqzZs12DSwtTIFXdYbQpH+wewgHvvxX+J/fPdBvLTmlzjV1W4D1jMdKeyrq2jCp5d+D7UV9RJfgnz9/RfKi2O3XQJzvsyEsZMxfdKVqKmszz+EyAFqDqBcfqWi7MAgOs+dxM7jWzCY6wvuD7/fLW+29UGTPUJL1nPbnnexbc+7AIBpk67Enyy8GUuvuhFpVFqitAawGXbN9oiacfhPc76EZ7Z8y8URX675LGSIEOgEZmBG2yx86s6/QOu4mfm15PqAXL99LblsP5DrB3p6evAfO/4v3jjwb1DVrD9/rMd0aEkcpS1g6xrJ0M1Haxn7ew7uwJ6DO/DPLz+JDy27Czcs+AgUSktH6pmjluLqcbfgrWMvudRMrv7+Cpkl1jNWhgrmG5bfiO9944eYOmkmTFOhHLqzSCVUKDVYOfV+3D3rW8goVfL+OFXFlCeT6wg7c6rBUe2k28XuuZ4zeO6Vv8M3/+Ez2H9sl7lBWW4czRGc8KdTH0CzxEpNUcEMxHjGylDBfOX0WfhvDzyEFMvYoHUG2ijT1nQNPjz9i8XBbE0tdKhIGKVtSom3RPZDEnK88zC+8/yD+N07v3Lot+Z8KGxnWDU+NO1B97rJGA8IMxDTGStDmTN/7pN/gZSScYnI1i4uyx+AWSNWYGrztbJuCv0Qd91xPvBlwP0Jtn3bL0gul8Xza/4WL6z/mbCnw9pPDQCTG+fjiuGznaolVfdiJHYzVoYS5olXTMb0tiulo7Fov2bruvF/LuOmgyvk0rvBR20DJKGRImDm5eW3/wkvv/O86cog7OIrGLl+4scEdZKQImEGYjZjZShhBoBZM2e5QyuM2mT+v6Bu3LCZqEzXSLtgckaUN9t6N/joSzZ4+RvCEDjBr9/6OXYfe0fwHRjRGsj73dq4EGPrppn88ZQwnESMZqwMNcwA0Di8yVc0FkfnPEmMKajLjPQPM/gIDHPeLIjS5jSDzOlziEKk4h/XPYbei2fFj8h5swQsGvthrkZeysPz0/XBiozBSwVmAFCY4hGRBWCL8lzk4VKUlIQTdmd0mDWwybBtjdLuN4SS34OknOntxKqtTwu/G82uBnZb4+L8Gn1eEnLj87Z4mcAMaD+Sn/zZ8qDBokteyLbpPMLOAja4P9u239dReMum/S/hXG+XMM3SfASA6kwdxtfNclcWwZVkSGesxAlmwBp1fDwCFv2w0iJqWUYEdh5hJ39DGKZk1UG8vvcXpokA/FXBaFiEqc2LnRVF5J8z0JcbzPCA1St/BsCvzSz3e4lLmeYOilIa0xWBhDDzkTpseffYWqiqatQbxtWB92FywzyxgohgBoZoxkocYdY+OEdkcZrBg2bS6OmPcwEDXO/3qFhvCEVghS1nLp7CibP7LT0t4BpS3pemqnFgYJbKhe8PLyWfsRJbmOEUoZ3+LGCD+/OM0h4OO6UXXNQu9Q2hVfZ0bDF11en11fYBSCtVqKscURJ/NPUlnbESZ5h5Il2jsS2P5nJZK8VCu94OO4+ws79HRTdrSTNMkEUgHT1HzPp1kI1uRgBoqhprOh6VaOpLNmMl9jDDHqH5gTdO8+z06KwD5LAehqzDGgy23g0L2PxVQBipfdgMIJ29R3Xj/JXJVA0CGqrGlgxmoEQzVsoBZu2ze0S2jjCD3KVf1mEy/nfu3TDAhpa0OphxbljFy7n+TkM/b9PkEiHNMtE4oFswS+QzVsoGZmiwBBjHAQMecf7sA2ZdD7lHafC2yLLt0KZCFD6hMWzreQfnR3ROiDRH+o6VcoJZ22dEZA+wtTKekdIfzIAR+XWwBVHa86oQKcyF/63V5huz7WA0PlglsneslB3MAJdauERjYf4sjpRSIihoivZ6AzJPVrX5De6PuyEMmylNX0pLJSx154J0ZCmPm8pIZqyUI8zaMeeI7D5cVNdN3I8b0F9bekHWqO0CjO8vTV54bQ3Vo4WpjdWn/mxPZD6IJPQZK2ULM5yhFUds++NuU0T08tntuMNNIJ+C6KHRTWeIV32rnuZqo/dC66ojrvKam6f7T4TkgVxdQp2xUs4wAzB108k8ZMnrJe6y6wC3pL/GYXKP0iYb4hvCMFNYkZ7m6vG2aGyzS8DpvmOR+SCS0GaslD3MHDSO0Vh0Y6irJ9h+YR/+moRLc0RgiyOzhayQxEnV5OHzjTKmxmM08L5cLy4OnovMB5GEMmPlUoBZ+9+9Z0PucXd+W2BY8pfx7IMW6OTtWv0KKk6n1leOwMjaiS5ddfl/ui8eDm7cwwcnKXrGypBDGKIe+bEcLo+7nez6+GUIcF8PWjNrTW2slY8AZgBoa7raZiYPsWGTABw6825wBzx8cJKiZqzEAcJQ9ZABq2ceDT4acnmsFTJZX/jifG8G8dvyy+b6yyPdVVllXstKU73tV4n89oEzb/m2LeuDkwSesRIbCEPU46cfWjqP9Qtz4R9RV53be1SsaYbp8u/XvouMHtaKCfWzbFW1pjb92R4cv7DLp3U5H9wk0IyVOEEYph7AJSJb16IAB481DaBgk1X1NqDBLABbuiFJ1NXJvpssGqNNfnXuqiMAh87+ASplHbQU54Ob+J6xEjcIw9Qjl0PLPO72L/ypet5sBdvDnuiGUNYlmXINlS2Y03KDZ1cdQNjZtVbSsj8fvMTXjJU4QhiqHh1o79WRZPqBZcVWlLNpAtvhQY7dng+SRfYdCt3U+jmklYr8pskE6SYJwIX+Luzt3ijvgKwPEiI9YyW2EIaox7kf2vxnPknbJl2J54MVD7ds3XYc2MKTHLe9PZCFeUrDPMwYsdSzqw4A3mn/ja90IyyYAckZK3GGMDQ9hR3uN4bOj7vtl3jvKOl4mIdZ+6zDLE4r3P5827cUyiiVuGXq5037DIiNehKArDqAP7a/IqNZ3gcf4jljJdYQhgkznGAWRWc7rH5TDlfQOJjNI+5EDcbqiJwhWZgB4Ja2z2NkzURTisVDzNd3e8fv0Js9I6M9dJgBbcHzmEGYSWWwaP4yzJ22EPXVI6DkUsgNAtlBQB2g/OeBHLrPdmLH0c3YfmwDcjQYzB/LAb+rI+kDhnjlRcCs+1GwKf8eFTJFTvsVw4d9rtCcUSuwYOzNth4WUaPtz/Zi3ZFnZbRHAjPg8vL6oYJ5wZyr8flPfBmNw1qMFfP7Civm92sr5udX1M82AAtG34STU47iX9/9axw5u8OfP9ZjpggttzqSGSDvcchSX6UGM3FdY9ZH7dY/HV4udAa0rxVqGTbZtNa1V1fdhqPPo2ewW1Z9JOI+wF/Wekgw/8mS9+PhLz2G5oYWqLn8S9X595rktwt/OehlmirH4b65j2Fq0zXy/jgUcOzZ8FodyVpZQTog+0Paxm5Y36PiFa1FqYis/UKh5uqxuGfut5FJVdvqa4v+BJzpP463T74oqz4ycR7gL2s9JJjHj7kCX/zcQ2Cqkn8PddaAmDiwSQfdXCbFKnD79K+hsUr8SgQ/kdExfwZgnXEtfrDizZy7I3yUNkdEUe4qitT8VUPafqFQQ9Uo3DvvcQyraDad6NZV9+r+J8Rpn119pCIe4C9rPcR05e477kWaVZgir0x0VrNa5CRUpGrx/smflnVT4EeQ1ZEsoUtcPX/CD0TSGhl4WB3SCodtPzDXV47AffMeR0PVSH23V1fd2yd/jf1nNsuoj1zsA/xlrYcIc2VFJa5dcJ0w8spEZz4qTm24FnUVzb5c0MuSFWR/w0U12PhLdJAfUgPF1LPimla4R245g/lxGp9d+CM0VY+1X2V4fVzLPtGzB2sP/oOM+pKIeYC/rPUQYQaA0S1jkVGqiorOegRlCsbXz5Z2weQMn3KY0g+P1ZGE28En8OdtG3XyTis8Irersfx/s1qW4oGrf4jhlaNMx/hGamo0BFwc7MGLu7/nmmqUEmYASA81zABQP2x4KNFZy29rMsP9w1z4T4+Kwsfd0Y1yM4lphB3XmDhX3bfJ+bilLAPDitY78YEp94JyimlwlUiVceUhvLzvhzjrMmew1DCD+BdvDhHM+W0KJTobMEmsHC9wRo+M1ptB6+Nu/TTvS34QIXCNiri9FoUyN4SOPhCQVipw+9wvYv7oD+SDA19NDlxRV92agz/Dnu51rnUoqRQMuj5YEZ3gujugHqLworNw6pOsM4I0w5Y/WxuPaZs7UIxYRthZ0wo+UjpVxSsy11U14VOLv43RNW16cOBTJasN3ofXDj2Fzcd/4aa+tMIZdHyw4nSC4+4i9YQVnVUS/NiSzti67bSIrUVjB2jsEbLIBbDI8CXIsrmuqQ8B9VWN+NyyxzGieiL3XXIQk12XdvL6I/+Ejcf+xc310orFoOPL651OEO4uEmai8KKz3Bfq7IywDxoQRkjRJdrLhJR3ZERM2bRCKnITUF/VhC+s+CEaK8fmv0frGBWTHaPFEoBNx3+B1w8/4+x38CoHE/sF1gPoEsCsfQgzOru75HzU6cGKFQoQD5Dzg5agYjwpDPGGkIBMqhKfXPotNNWMhToIU+8N31j4cwhAjlSsPfjzWEdmbdMZ6FLBDABqeNHZPYf2cFgH2nu4qF2dRoNzKiAtXMMy67ab84rcvB93LfoyrmicaXyHthtPXm/+/P5sL17Y9R3sO+084TUuMANOQJcS5gKcYUZnsVlvh0UR2jjgBZAdqKBi63+2QCaKpM5VzW9cM2Ul5k1YwaUZ5t4LUVfdmb6T+Oft/wsdvYecfQ1cy4DiAjMgArrEMGv/q7lworP1pkbaYe0yL3rkrWvgCLOc57gdRDTQAtwQatt8Q6uvbsJt8x8Qp1S8Cv1cwqGzW/FvOx5F7+BZNzdLKx4wA1aghwJmaBE6zOhsJUzOX71x+H7cLT4eVDSYnbrNZOzz9bpl7j2oTteZUg3rzSCv4+2Tq/DS3v8DVXWeRhVHmAGJBytRw6xthxWdrd1Mvvw1/dguj7tFFRJEzsA/OnH1gV21rH0AqKxQMH/iSstVx7mrbsPRf8fq/T/1cq+0Igkz4LEUWElgRiFChxSdTcvN+vTXdkkGHwW5/NVkT7RdXD+0fsOm1cMFZq/I3dJSA0XJ2B/pW1oKAdhy4qWyhhlwWQqsVDBr+8OMzlI4iYoIL8fWc+xR0HQ+xAHdj+jddjDXSQSvG+yMERqHV1oGW3F93Jy+w2e3Y9XeH7v7VUSdAolPmIGYzFghhBedpToXnPzVLsXajw/uR3eIwtI9D36E+Ahq1eneoHiprU0hrTDbCEJrfp7NDeDF3T8oy5zZKvGYsUIILzoT3KH2OMZ3aelhzO183bb9QUtgMfVBc3ZgabymbetxoLZWsY/v5r4fTcfm479B10XnhcnLBWYgJjNW9F6OEKKza7rh4Ysphwav3324aOCKu7hpuyK42XFodDXVimdXHRFh0/FfufpSUikCZiAmM1ZA4UZnoVlJX9wed+s7LT0QTrAHFeIrIXOFgOUKUShWkWbG2GqHrrqTF/bjzMWTYj+CVyGYFAkzEJMZK6Z+6CKjM2kK/foC7Yd3ftxtj5bcQd5WsST4nFBgss1tKAoHskNX3Ynz7wldKEeYAf6VFLJaQoY5/znE6OwV0Tx8cusuc47K9ugY9AexXgxMB/idHvVkABgxz666i4LXrpUrzIDky+u9yhTdKCi86CwalCMrKhk/vAnWQkMy+e8ale2NQUb0UwQ3hLwZmRtClfLfp1tXHQBUpKvFPpRKQoQZiMk7VrSUI4zoHBRmPShbYLLD4g0Tv8+XfW5DpN+xoIOiwRwcu+q0U1tqJol9KIWEDDMQl3esUIjRmSw/nA+39JsnXb+b/xpMJDxuPSRj37btat9cUNS4+vvJc1TdmLrpGFbReEnADMTkHStE4UVnI0+UE1E9/KyOZGxb8ueAMBvficSVwGaPDA0EXLyoeo6qY1Awf/Stcs6GJRHBDMToHSuhRWdJl0Ru2aOyexS2blv98mtffMCfD7z09uVcR9Vpsmjs7RhW0eTpbygSIcxATN6xkk85wonOsgPrhaU8oqBXN1rgK4OPgp6Rm9t3/qKKXFY1Q8y3i0K5ynQN/rTtQTAw+QoEkYhhBuLwjhUAlFNDjc5ke24s5RZUlZ9gZzlBuO01Ak/sh9dXp5K4wYivHs7KiQinewdMrc3QSyY1rY2LsHTC3R6eFSElgBkY6nesFORcX3d+LEcI0ZkIuOiygryb6+f7uzyjsEzuqkl/zu6HzFd3fqBL0OqdShsHRL4eO9sBlVRzDxDnKmknAlg64WNYOObPJDz0KSWCGRjKd6xw0tV7HF0XToQUnYHuvv2+7Guy9/QWmHJfB1id4Da2CRcGO3Axa56+JPVDErC/+23XRiS2LabmyNmt2N7xpqkKxhNVrj4EgBjeP+kBLB53Z3jpRwlhBmiI3rEikI3HfhVKdD7VuwvnB477tg8AZ/s6sLtzg0evBh/aOOWW7YNnXzPtlIUZALadegPn+zthjfiOykSht7DzwNm1eHX/UxhQ+83tk6ub6WwiLJtwD25p+wrSrELGa2cpMczAUMxYcZDNx3+Do+d2FxWdVTWHLe1PBrKvycv7/h59g+dtJ4uisO6D5XhPtgs7un9hVeEuXKFBtQ+r9v6Eu1qYrxLukdr4fPTCFpzo+QO6Lh7Dq/t/XtBg7asX9A4RMLN5BT4y/REozHstIq/6CDZDFkN7akTtxK8CyLj6EzHMAECkYu/pzWhtuAbV6eEgyt9SyUbnnKpi08kncPT8pkD2NenLXsCx87swbcRSKMhIw6OB0pe7gDVHHsGFgXZ5+4JCnb1HMJDrw6SGBS6Nydmf7r6DWHPkO8jRAAjAsfO7cUX9bDRUjdZNmvLqQvjmddVXjkJf7gJO+n1n9xDBDIa+1Ii6Cf8FYMMcHSgBzFrpgVwvtnetRW1FE5qrJ4OISUXncwPH8cbRH+DQuTeLsG/I2f527O3eiFG1rRhWMVKYp4u2j194F2uOfBtn+g/L23cpdPTcTrRf2IcJ9bNRodQI4CXLNpCjHHaf/i1eO/J9DKq9nHrCnu5NmNG8FFWZesO4pR6mlISAmkwDtna8JFMTYX1KBjMAgnqWzWhZ/h7A2oRFSgizVRqqxqCtcQnqKkaDIZWP2BxIKhF6B7vR3rMTJ3q2gihXhH1nGTdsJq4YPh81mWZol2fej1wui/ODnTh6/m3TzWixMPOSUjKY0nANRg+bjorUMO7eAgV/CNncIE73H8GRc5vRM9jpqL65ejzunfsDVGWGC65+/HdcuOJke/HEOx+Vc3QIYc7voYNsZsuyjQTlWluRIYS5SIURf5Eh2Y/YSTf1I2sm4q7Z30VtppFroPZGQgDO9J3A01vt763xMlhqmARQFoYAAAVkSURBVAv7tytEbKetSAJzYIk7zADQ0XsIz219CGf62s29HFyOrm0fOLNJpMLV4NDADDDCKUVVaFsCczhSDjBr0nXxKJ5+90EcPb/N1FPDsYzzAx3YfMJ5xVGRwaGCGQBUxt5LNdeOrWVI3SPtTQJzcPsxgVmTQbUfOzrXIsMqMbp2KhhT9LTj5PldePG9R9Az2CVtcChhBgBVUZ9n00csrWNppZNUiV70BObg9mMGs1VqMw0YVzcHaaUCnb2H0NG7z0g9JAwONcwEgBHdygBgxsjrXyOG64PoTGAOq1DEPkRoMA4wA6AqhY1TACCnqKuD6ExgDqtQxD5EaDAmMAOgPTs73zihAIBCzPmt4wnMwe0nMIdnzKOECrwBFMZy7D71xh9VqNtkdSYwh1UoYh8iNBgnmAEgTfQqwA0fZVCfktGZwBxWoYh9iNBg3GBWQAP9tfTb/OeC9FUpTwG46KYzgTmsQhH7EKHBuMEMACrR6qNHN3QDHNCHD795GlBfSGAuwn4Cc3jGfJRQGHtW/8wfGEjTIwzIWU9IYA6rUMQ+RGgwrjAz4My+7vpfatsmoA8cX7dbhWp6iXMCc1iFIvYhQoNxhRkAiNFzwEv92rZtkmxKUR8BWE7OlD/HEpgj8iFCg3GGGQz9Cg08xu+yAb2zff02gvpsAnNYhSL2IUKDsYYZgErqc/u6Nx/h9wnX5VAq+r8MRi6jUvw5lsAckQ8RGow7zAooq+bwHft+gew69vsuIPdwGI4lMEfkQ4QG4w4zAKgMTxw5u36fdb/b4gts6sjl6xjYksBmE5ij8SFCg+UAMxidTFF2+t7uTeesh9wWa6TU4ODHGOh0ILMJzNH4EKHBsoA5X/IrIpgBj9VHd53ZeFBV6Au+zSYwR+NDhAbLBWYGWn2ga/0/Oh1PeSno7jm8tbn2iskAm5fAPIQ+RGiwXGAGoxO9mfMre3ra7S+GKYj3gucA9nSM/iygrgvPs0DFQ5cE5vKBmQE5FfTx9vY/nnIrJwU08K8DaqrnNoAOFO1ZsOKhSwJz+cAMADnk/vJQ1/rfeZXztcTklBHLpqUVWg9SmgN75r946JLAXF4wA/T0ge5198mU9L1m6uTmJYsqlNTLBNYYwLME5ujVexosJ5gJ9PLB7nUfhGDQnEgkUw5DDnRt+P2AmruZgU4nMEfkQ4QGywlmgF4/2J25DZIwAwGABvJQZwk3Mqjd0q4FMRSiJDCXGcxEvz7QnbkJWNvn57SilmmfPHbp9MwAexFg01x9K8ZICJLAXF4wq1CfPNS9/jOwv1PXUwJFaE0OHF+3e2BY+lpAdbz7TGBOYPbXNZd7+FD3+k8hAMwFHaFIaurIZf+bEfsCuEaSwJzA7Oehicpw96HOdWuK8SjUF9NNH7nsZgJ+BmLjEpgTmP08zu7JnPd8aCKnK2SZNGlFQ/rCwN8ypD4Rtm5ZSWAuE5gZtSuUfXhf96afFu2SpjIsRVaZMWr5TVmi7zNic6KyIZIE5vjDrICyKsPfpyj7P51GzQWViN+FC9Y26rqPM0p9G4QJEdtKYI7cfnEwK6DBHPDLCqY+vKdrg883EclJ1EADAJZgSXVHM/skFPafGSmzo7CRwBxfmBlwmhg9r9DAY9Y5gGFLSYDmpbXluhuULPsCGLsJYDVh6Exgjh/MCmhAJVqtMPZsft0MY6mBKKXkQGuyBEuqTzWnblYU+jOA3QxiLUH0JDDHCWbaowKvp4le7a+l32rLc5VShgxoq0xqWDxJUZSFTGFXKaRcBahjiLHhCkM9MVYPFbZonsBcQpgZ+kBqL5hygYjOKYROlbH3VEXdlcqxXZUp5Z2dnW+ciNQdCfn/scGgJ8LQHk8AAAAASUVORK5CYII=">
+<link rel="manifest" href="manifest.json">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+:root {
+  --bg:       #07040F;
+  --surface:  #120B1F;
+  --surface2: #1A1129;
+  --surface3: #241734;
+  --border:   #2A1D3F;
+  --border2:  #3A2A54;
+  --accent:   #A855F7;
+  --accent2:  #7C3AED;
+  --accent3:  #E879F9;
+  --glow:     rgba(168,85,247,0.18);
+  --success:  #00D97E;
+  --error:    #FF3B5C;
+  --info:     #C084FC;
+  --text:     #EDE7F6;
+  --muted:    #6D5B8A;
+  --dim:      #362A4C;
+}
+
+html {
+  touch-action: manipulation;
+}
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 36px 20px 60px;
+  position: relative;
+  overflow-x: hidden;
+  touch-action: manipulation;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  top: -200px; left: 50%;
+  transform: translateX(-50%);
+  width: 700px; height: 400px;
+  background: radial-gradient(ellipse, rgba(168,85,247,0.10) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+  pointer-events: none; z-index: 0; opacity: 0.6;
+}
+
+.container { width: 100%; max-width: 640px; position: relative; z-index: 1; }
+@media (min-width: 900px) {
+  .container { max-width: 880px; }
+  .channel-list, .community-feed { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .track-list, #genChannelList.channel-list, #genNoteList.community-feed { display: flex; }
+  body { padding-top: 48px; }
+}
+@media (min-width: 1200px) {
+  .container { max-width: 1080px; }
+}
+
+.header { text-align: center; margin-bottom: 36px; animation: fadeDown 0.6s ease both; }
+.logo-badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: 999px; padding: 6px 16px 6px 10px;
+  font-family: 'JetBrains Mono', monospace; font-size: 0.72rem;
+  color: var(--accent); letter-spacing: 0.5px;
+  margin-bottom: 18px;
+}
+.logo-dot { width: 7px; height: 7px; background: var(--accent); border-radius: 50%; animation: pulse 2s infinite; }
+h1 {
+  font-family: 'Unbounded', 'Syne', sans-serif;
+  font-size: clamp(2rem, 6vw, 2.8rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  margin-bottom: 10px;
+  background: linear-gradient(140deg, #E9D5FF 0%, var(--accent) 40%, var(--accent2) 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.header-sub { color: var(--muted); font-size: 0.92rem; font-weight: 300; letter-spacing: 0.2px; }
+.eq-strip {
+  display: flex; align-items: flex-end; justify-content: center;
+  gap: 3px; height: 22px; margin-top: 16px; opacity: 0.75;
+}
+.eq-strip span {
+  width: 3px; border-radius: 2px;
+  background: linear-gradient(180deg, var(--accent) 0%, var(--accent2) 100%);
+  animation: eqBounce 1.1s ease-in-out infinite;
+}
+.eq-strip span:nth-child(1)  { height: 30%; animation-delay: -0.9s; }
+.eq-strip span:nth-child(2)  { height: 70%; animation-delay: -0.5s; }
+.eq-strip span:nth-child(3)  { height: 45%; animation-delay: -1.1s; }
+.eq-strip span:nth-child(4)  { height: 90%; animation-delay: -0.2s; }
+.eq-strip span:nth-child(5)  { height: 55%; animation-delay: -0.7s; }
+.eq-strip span:nth-child(6)  { height: 100%; animation-delay: 0s; }
+.eq-strip span:nth-child(7)  { height: 60%; animation-delay: -0.4s; }
+.eq-strip span:nth-child(8)  { height: 85%; animation-delay: -0.85s; }
+.eq-strip span:nth-child(9)  { height: 40%; animation-delay: -0.15s; }
+.eq-strip span:nth-child(10) { height: 75%; animation-delay: -0.6s; }
+.eq-strip span:nth-child(11) { height: 35%; animation-delay: -1s; }
+.eq-strip span:nth-child(12) { height: 65%; animation-delay: -0.3s; }
+@keyframes eqBounce {
+  0%, 100% { transform: scaleY(0.35); opacity: 0.6; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
+.drop-zone {
+  border: 1.5px dashed var(--border2);
+  border-radius: 20px;
+  padding: 52px 28px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.25s, background 0.25s, box-shadow 0.25s;
+  background: var(--surface);
+  position: relative;
+  animation: fadeUp 0.5s ease 0.1s both;
+}
+.drop-zone:hover, .drop-zone.over {
+  border-color: var(--accent);
+  background: #120C00;
+  box-shadow: 0 0 40px var(--glow), inset 0 0 40px rgba(168,85,247,0.05);
+}
+.drop-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.drop-icon { font-size: 2.8rem; margin-bottom: 14px; filter: drop-shadow(0 0 12px rgba(168,85,247,0.45)); display: block; }
+.drop-title { font-family: 'Unbounded', 'Syne', sans-serif; font-size: 1.1rem; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+.drop-sub { font-size: 0.82rem; color: var(--muted); line-height: 1.5; }
+.drop-formats { display: inline-flex; gap: 6px; margin-top: 14px; flex-wrap: wrap; justify-content: center; }
+.fmt-tag {
+  background: var(--surface3); border: 1px solid var(--border);
+  border-radius: 6px; padding: 3px 10px;
+  font-family: 'JetBrains Mono', monospace; font-size: 0.72rem;
+  color: var(--accent);
+}
+
+.panel {
+  margin-top: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  overflow: hidden;
+  animation: fadeUp 0.4s ease both;
+  box-shadow: 0 12px 32px -16px rgba(0,0,0,0.45);
+  backdrop-filter: blur(6px);
+}
+.panel-header {
+  padding: 13px 20px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem; color: var(--muted);
+  letter-spacing: 0.5px;
+}
+.panel-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.panel-body { padding: 20px; }
+.kind-badge {
+  font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; font-weight: 600;
+  padding: 2px 7px; border-radius: 999px; letter-spacing: 0.3px;
+  border: 1px solid transparent;
+}
+.kind-sampler     { background: rgba(168,85,247,0.16); color: #D4B0FF; border-color: rgba(168,85,247,0.4); }
+.kind-native      { background: rgba(79,163,255,0.14); color: #7FBBFF; border-color: rgba(79,163,255,0.35); }
+.kind-layer       { background: rgba(0,217,126,0.14); color: #4DE0A6; border-color: rgba(0,217,126,0.35); }
+.kind-instrument  { background: rgba(176,106,255,0.16); color: #C79BFF; border-color: rgba(176,106,255,0.4); }
+.kind-automation  { background: rgba(255,208,0,0.16); color: #FFDE4D; border-color: rgba(255,208,0,0.4); }
+.kind-flm         { background: rgba(255,106,194,0.16); color: #FF9BD6; border-color: rgba(255,106,194,0.4); }
+.kind-master      { background: rgba(226,226,240,0.14); color: #E2E2F0; border-color: rgba(226,226,240,0.35); }
+.kind-audio       { background: rgba(0,194,217,0.14); color: #4DDCEF; border-color: rgba(0,194,217,0.4); }
+
+.info-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+@media (max-width: 460px) { .info-grid { grid-template-columns: repeat(2, 1fr); } }
+.info-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; transition: border-color 0.2s; }
+.info-card:hover { border-color: var(--border2); }
+.info-label { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+.info-value { font-family: 'Unbounded', 'Syne', sans-serif; font-size: 1.25rem; font-weight: 700; color: var(--accent); line-height: 1.1; word-break: break-word; }
+.editable-value {
+  width: 100%; font-family: 'Unbounded', 'Syne', sans-serif; font-size: 1.05rem; font-weight: 700;
+  color: var(--accent); background: transparent; border: none; border-bottom: 1px dashed var(--border2);
+  padding: 0 0 2px 0; outline: none;
+}
+.editable-value:focus { border-bottom-color: var(--accent); }
+.chan-name-input {
+  font-family: 'DM Sans', sans-serif; font-size: 0.82rem; font-weight: 500; color: var(--text);
+  background: transparent; border: none; border-bottom: 1px dashed transparent; width: 100%;
+  padding: 0; outline: none;
+}
+.chan-name-input:hover, .chan-name-input:focus { border-bottom-color: var(--border2); }
+.chan-num-input {
+  width: 38px; font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; color: var(--muted);
+  background: var(--surface3); border: 1px solid var(--border); border-radius: 4px;
+  padding: 1px 2px; outline: none; text-align: center;
+}
+.chan-num-input:focus { border-color: var(--accent); color: var(--text); }
+.pat-name-input {
+  font-family: 'DM Sans', sans-serif; font-size: 0.8rem; color: #9090C0;
+  background: transparent; border: none; border-bottom: 1px dashed transparent;
+  padding: 0; outline: none; min-width: 20px;
+}
+.pat-name-input:hover, .pat-name-input:focus { border-bottom-color: var(--border2); color: var(--text); }
+.info-unit { font-size: 0.6em; color: var(--muted); font-family: 'DM Sans', sans-serif; font-weight: 300; }
+
+.section-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 1px;
+  margin: 18px 0 8px;
+  display: flex; align-items: center; gap: 8px;
+}
+.section-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+.tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 5px 11px;
+  font-size: 0.8rem; color: #9090C0;
+  display: flex; align-items: center; gap: 6px;
+  transition: border-color 0.15s, background 0.15s;
+}
+.tag:hover { border-color: var(--border2); color: var(--text); }
+.tag.muted { opacity: 0.45; }
+.tag.active { border-color: var(--accent); color: var(--text); background: #160E00; }
+.tag-count { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--accent); font-weight: 600; }
+.tag-swatch { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+.channel-list { display: flex; flex-direction: column; gap: 6px; }
+.channel-item {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 10px; padding: 8px 12px;
+  font-size: 0.82rem;
+}
+.channel-swatch { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.channel-name { flex: 1; color: var(--text); font-weight: 500; overflow: hidden; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.channel-name > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plugin-tag { font-family: 'JetBrains Mono', monospace; font-size: 0.64rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-meta { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; color: var(--muted); display: flex; gap: 8px; flex-shrink: 0; }
+.channel-meta span.off { color: var(--error); }
+.channel-midi-btn {
+  font-family: 'JetBrains Mono', monospace; font-size: 0.65rem;
+  color: var(--accent); background: var(--surface3); border: 1px solid var(--border);
+  border-radius: 6px; padding: 4px 8px; cursor: pointer; flex-shrink: 0;
+  transition: border-color 0.15s;
+}
+.channel-midi-btn:hover { border-color: var(--accent); }
+.chan-delete-btn { flex-shrink: 0; color: var(--muted); }
+.chan-delete-btn:hover { border-color: var(--error); color: var(--error); }
+.lab-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.lab-btn {
+  flex: 1; min-width: 150px;
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: 10px; padding: 10px 12px; cursor: pointer; text-align: left;
+  transition: border-color 0.15s;
+}
+.lab-btn:hover { border-color: var(--accent); }
+.lab-btn .lab-title { font-family: 'Syne', sans-serif; font-size: 0.82rem; font-weight: 700; color: var(--text); }
+.lab-btn .lab-sub { font-size: 0.7rem; color: var(--muted); margin-top: 2px; line-height: 1.3; }
+
+.piano-roll {
+  height: 130px; border-radius: 10px; overflow: hidden;
+  background: var(--surface2); border: 1px solid var(--border);
+  position: relative; margin-top: 6px;
+}
+.piano-roll canvas { width: 100%; height: 100%; display: block; }
+.piano-roll .empty-hint {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--dim);
+}
+
+.stat-row { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; }
+.stat { font-size: 0.8rem; color: var(--muted); }
+.stat strong { color: var(--text); font-weight: 500; }
+
+.warning-box {
+  background: #140A00; border: 1px solid #3A2000;
+  border-radius: 10px; padding: 10px 14px;
+  font-size: 0.8rem; color: #CC7700;
+  margin-top: 10px; line-height: 1.45;
+}
+.warning-box ul { padding-left: 18px; }
+.warning-box li { margin-top: 2px; }
+
+.note-box {
+  background: #00081A; border: 1px solid #002A4A;
+  border-radius: 10px; padding: 10px 14px;
+  font-size: 0.78rem; color: var(--info);
+  margin-top: 10px; line-height: 1.5;
+}
+
+.progress-wrap { margin-top: 14px; animation: fadeUp 0.3s ease both; }
+.progress-header { display: flex; justify-content: space-between; margin-bottom: 7px; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--muted); }
+.progress-bar { height: 3px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent2), var(--accent), var(--accent3));
+  border-radius: 3px;
+  transition: width 0.4s cubic-bezier(0.4,0,0.2,1);
+  width: 0%;
+  position: relative;
+}
+.progress-fill::after {
+  content: ''; position: absolute; right: 0; top: -3px;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 8px var(--accent);
+}
+
+.status { margin-top: 12px; padding: 12px 16px; border-radius: 12px; font-size: 0.85rem; line-height: 1.4; display: none; }
+.status.success { background:#001A0E; border:1px solid #004A28; color:var(--success); display:block; }
+.status.error   { background:#1A0008; border:1px solid #4A001A; color:var(--error);   display:block; }
+.status.info    { background:#00081A; border:1px solid #002A4A; color:var(--info);    display:block; }
+
+.btn-row { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.btn {
+  flex: 1; min-width: 130px; padding: 15px 12px;
+  border: none; border-radius: 14px;
+  font-family: 'Syne', sans-serif;
+  font-size: 0.88rem; font-weight: 700;
+  cursor: pointer; letter-spacing: 0.2px;
+  transition: opacity 0.2s, transform 0.1s, box-shadow 0.2s;
+  animation: fadeUp 0.4s ease both;
+}
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent2) 0%, var(--accent) 60%, var(--accent3) 100%);
+  color: #fff;
+  box-shadow: 0 4px 20px rgba(168,85,247,0.3);
+}
+.btn-primary:hover { box-shadow: 0 6px 28px rgba(168,85,247,0.45); opacity: 0.95; }
+.btn-secondary {
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  color: var(--text);
+}
+.btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+.btn:active { transform: scale(0.98); }
+.btn:disabled { opacity: 0.35; cursor: not-allowed; box-shadow: none; }
+
+.arr-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.arr-tab {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 5px 12px; font-size: 0.78rem;
+  color: #9090C0; cursor: pointer; transition: border-color 0.15s, color 0.15s;
+}
+.arr-tab.active { border-color: var(--accent); color: var(--text); background: #160E00; }
+
+.track-list { display: flex; flex-direction: column; gap: 5px; }
+.track-row { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; }
+.track-color { width: 8px; height: 18px; border-radius: 3px; flex-shrink: 0; }
+.track-name { width: 108px; flex-shrink: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-name.off { color: var(--muted); text-decoration: line-through; }
+.track-lane { flex: 1; height: 18px; background: var(--surface2); border-radius: 4px; position: relative; overflow: hidden; }
+.track-item {
+  position: absolute; top: 2px; height: 14px; border-radius: 3px;
+  opacity: 0.85;
+}
+.track-empty-hint { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--dim); padding: 10px 0; }
+
+.mixer-strip {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 10px; padding: 8px 12px; font-size: 0.8rem;
+}
+.mixer-swatch { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.mixer-name { flex: 1; color: var(--text); font-weight: 500; overflow: hidden; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mixer-name > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mixer-meta { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; color: var(--muted); display: flex; gap: 8px; flex-shrink: 0; }
+.mixer-bar-wrap { width: 60px; height: 5px; background: var(--surface3); border-radius: 3px; overflow: hidden; flex-shrink: 0; }
+.mixer-bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); }
+
+.marker-chip {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 5px 11px; font-size: 0.78rem; color: #9090C0;
+  display: flex; align-items: center; gap: 6px;
+}
+
+footer {
+  margin-top: 48px; text-align: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem; color: var(--dim);
+  line-height: 2; position: relative; z-index: 1;
+}
+
+@keyframes fadeDown { from { opacity:0; transform:translateY(-16px); } to { opacity:1; transform:none; } }
+@keyframes fadeUp   { from { opacity:0; transform:translateY(14px);  } to { opacity:1; transform:none; } }
+@keyframes pulse    { 0%,100%{ opacity:1; } 50%{ opacity:0.3; } }
+
+.hero-icon { display: flex; justify-content: center; margin-bottom: 14px; }
+.hero-icon svg { filter: drop-shadow(0 4px 20px rgba(168,85,247,0.4)); }
+.hero-bar { transform-origin: bottom; animation: barBounce 2.4s ease-in-out infinite; }
+.hero-bar-1 { animation-delay: 0s; }
+.hero-bar-2 { animation-delay: 0.15s; }
+.hero-bar-3 { animation-delay: 0.3s; }
+.hero-curve { stroke-dasharray: 40; animation: curveFlow 2.4s ease-in-out infinite; }
+@keyframes barBounce { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.82); } }
+@keyframes curveFlow { 0%, 100% { stroke-dashoffset: 0; } 50% { stroke-dashoffset: 14; } }
+
+.mode-tabs {
+  display: flex; gap: 8px; justify-content: center;
+  margin-bottom: 10px; animation: fadeUp 0.5s ease 0.05s both;
+}
+.mode-tab {
+  font-family: 'Syne', sans-serif; font-size: 0.82rem; font-weight: 700;
+  background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--muted); border-radius: 999px; padding: 9px 20px;
+  cursor: pointer; transition: border-color 0.2s, color 0.2s, background 0.2s;
+}
+.mode-tab:hover { color: var(--text); }
+.mode-tab.active {
+  color: #fff; border-color: var(--accent);
+  background: linear-gradient(135deg, var(--accent2) 0%, var(--accent) 100%);
+  box-shadow: 0 4px 16px rgba(168,85,247,0.3);
+}
+.mode-hint {
+  text-align: center; font-size: 0.78rem; color: var(--muted);
+  margin-bottom: 18px; min-height: 1.2em;
+}
+
+.showcase-panel { margin-top: 16px; animation: fadeUp 0.35s ease both; }
+.hex-dump {
+  font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; line-height: 1.6;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px 14px; overflow-x: auto;
+  color: #7070A0; white-space: pre;
+}
+.hex-dump .hex-ascii { color: var(--accent); }
+.hist-list { display: flex; flex-direction: column; gap: 6px; }
+.hist-row { display: flex; align-items: center; gap: 10px; font-size: 0.78rem; }
+.hist-label { width: 130px; flex-shrink: 0; color: var(--text); font-family: 'JetBrains Mono', monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-bar-wrap { flex: 1; height: 10px; background: var(--surface2); border-radius: 5px; overflow: hidden; }
+.hist-bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); }
+.hist-count { width: 42px; text-align: right; flex-shrink: 0; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--muted); }
+
+.fixed-toolbar {
+  position: fixed; top: 16px; left: 16px;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  left: calc(16px + env(safe-area-inset-left, 0px));
+  z-index: 60;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.fab-btn {
+  position: relative;
+  width: 42px; height: 42px; border-radius: 50%;
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--text); font-size: 1.1rem;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; box-shadow: 0 6px 18px -6px rgba(0,0,0,0.5);
+  transition: border-color 0.15s, transform 0.15s;
+}
+.fab-btn:hover { border-color: var(--accent); }
+.fab-btn.active { border-color: var(--accent); background: #160E00; }
+.fab-count {
+  position: absolute; top: -3px; right: -3px;
+  background: var(--accent); color: #fff; border-radius: 999px;
+  min-width: 16px; height: 16px; padding: 0 4px;
+  font-size: 0.6rem; font-weight: 700; line-height: 16px;
+  font-family: 'JetBrains Mono', monospace;
+}
+.account-badge {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 12px; padding: 10px 12px; margin-top: 8px;
+}
+.account-avatar { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; background: var(--surface3); }
+.account-info { flex: 1; min-width: 0; }
+.account-name { font-size: 0.84rem; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-email { font-size: 0.7rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.seg-row { display: flex; gap: 6px; margin-bottom: 4px; }
+.seg-btn {
+  flex: 1; font-family: 'Syne', sans-serif; font-size: 0.78rem; font-weight: 700;
+  background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--muted); border-radius: 8px; padding: 8px 10px; cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.seg-btn.active { color: #fff; border-color: var(--accent); background: linear-gradient(135deg, var(--accent2) 0%, var(--accent) 100%); }
+
+.field-row { display: flex; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
+.field-label {
+  flex: 1; min-width: 130px; font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px;
+  display: flex; flex-direction: column; gap: 5px;
+}
+.field-label input, .field-label select {
+  font-family: 'DM Sans', sans-serif; font-size: 0.88rem; color: var(--text);
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 8px 10px; outline: none;
+}
+.field-label input:focus, .field-label select:focus { border-color: var(--accent); }
+.field-hint { font-size: 0.72rem; color: var(--muted); line-height: 1.4; margin-top: 4px; }
+
+.select-row { display: flex; gap: 8px; margin: 6px 0 10px; }
+.select-link {
+  font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; color: var(--accent);
+  cursor: pointer; background: none; border: none; padding: 0;
+}
+.select-link:hover { text-decoration: underline; }
+.item-check { width: 15px; height: 15px; flex-shrink: 0; accent-color: var(--accent); cursor: pointer; }
+
+.batch-list { display: flex; flex-direction: column; gap: 6px; }
+.batch-item {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 12px; padding: 10px 14px;
+}
+.batch-item-head { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.batch-item-title { flex: 1; font-family: 'Unbounded', 'Syne', sans-serif; font-weight: 700; font-size: 0.86rem; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.batch-item-meta { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; color: var(--muted); flex-shrink: 0; }
+.batch-item-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.batch-mini-btn {
+  font-family: 'JetBrains Mono', monospace; font-size: 0.65rem;
+  color: var(--accent); background: var(--surface3); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 9px; cursor: pointer;
+}
+.batch-mini-btn:hover { border-color: var(--accent); }
+.batch-error { color: var(--error); font-size: 0.78rem; }
+
+.history-list { display: flex; flex-direction: column; gap: 6px; }
+.history-item {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 10px; padding: 9px 13px; cursor: pointer;
+  transition: border-color 0.15s;
+}
+.history-item:hover { border-color: var(--border2); }
+.history-item-title { flex: 1; font-size: 0.84rem; color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-item-meta { font-family: 'JetBrains Mono', monospace; font-size: 0.66rem; color: var(--muted); flex-shrink: 0; }
+.history-empty { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--dim); padding: 8px 0; }
+.history-clear { margin-top: 10px; }
+
+body.theme-light {
+  --bg:       #F5F4FB;
+  --surface:  #FFFFFF;
+  --surface2: #F2F0FA;
+  --surface3: #EAE7F6;
+  --border:   #E1DEF0;
+  --border2:  #D1CDE8;
+  --text:     #16162A;
+  --muted:    #75758F;
+  --dim:      #B4B1CE;
+}
+body.theme-light::after { opacity: 0.25; }
+body.theme-light .drop-zone:hover, body.theme-light .drop-zone.over { background: #FFF4E8; }
+body.theme-light .status.success { background: #E9FBF3; }
+body.theme-light .status.error   { background: #FDECEF; }
+body.theme-light .status.info    { background: #EAF4FF; }
+body.theme-light .warning-box    { background: #FFF6E6; }
+body.theme-light .note-box       { background: #EAF4FF; }
+
+.search-input {
+  width: 100%; margin-bottom: 8px;
+  font-family: 'DM Sans', sans-serif; font-size: 0.82rem; color: var(--text);
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 8px 12px; outline: none;
+}
+.search-input:focus { border-color: var(--accent); }
+.search-input::placeholder { color: var(--muted); }
+
+.play-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.play-btn {
+  font-family: 'Syne', sans-serif; font-size: 0.8rem; font-weight: 700;
+  background: linear-gradient(135deg, var(--accent2) 0%, var(--accent) 100%);
+  color: #fff; border: none; border-radius: 8px; padding: 8px 16px; cursor: pointer;
+}
+.play-btn:hover { opacity: 0.92; }
+.play-status { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--muted); }
+
+@media (hover: none) {
+  .fab-btn:hover, .mode-tab:hover, .seg-btn:hover, .lab-btn:hover,
+  .channel-midi-btn:hover, .batch-mini-btn:hover, .history-item:hover,
+  .tag:hover, .btn-secondary:hover, .info-card:hover { border-color: inherit; color: inherit; }
+}
+.fab-btn:active, .mode-tab:active, .seg-btn:active, .lab-btn:active,
+.channel-midi-btn:active, .batch-mini-btn:active, .history-item:active,
+.tag:active, .arr-tab:active, .select-link:active, .track-row:active,
+.drop-zone:active { transform: scale(0.97); opacity: 0.88; }
+
+.fab-btn, .mode-tab, .seg-btn, .lab-btn, .channel-midi-btn, .batch-mini-btn,
+.history-item, .tag, .arr-tab, .select-link, .btn, .item-check, .drop-zone,
+.play-btn, input, select, button {
+  touch-action: manipulation;
+}
+.mode-tab, .seg-btn, .arr-tab, .channel-midi-btn, .batch-mini-btn {
+  min-height: 40px; display: inline-flex; align-items: center; justify-content: center;
+}
+.item-check { width: 22px; height: 22px; margin: 2px; }
+.select-link { padding: 8px 6px; min-height: 32px; }
+.field-label input, .field-label select, .search-input { font-size: 1rem; padding: 10px 12px; }
+.channel-item, .mixer-strip, .history-item, .tag { min-height: 44px; }
+.tag { align-items: center; }
+
+@media (max-width: 400px) {
+  body { padding: 24px 12px 48px; }
+  .track-name { width: 72px; }
+  .channel-meta { flex-wrap: wrap; justify-content: flex-end; row-gap: 2px; }
+  .field-row { flex-direction: column; }
+  .toolbar { flex-wrap: wrap; }
+}
+
+.eq-strip-progress { height: 26px; margin-top: 12px; opacity: 0.85; }
+.eq-strip-progress span { width: 4px; }
+
+.test-banner {
+  display: flex; align-items: center; gap: 12px;
+  background: linear-gradient(135deg, #0F1420 0%, var(--surface) 100%);
+  border: 1px solid var(--accent); border-radius: 16px;
+  padding: 14px 16px; margin-top: 12px;
+  animation: fadeUp 0.4s ease both;
+}
+.test-banner-icon { font-size: 1.8rem; flex-shrink: 0; }
+.test-banner-icon.testing { animation: testPulse 0.6s ease-in-out infinite; }
+.test-banner-body { flex: 1; min-width: 0; }
+.test-banner-title { font-family: 'Unbounded', 'Syne', sans-serif; font-size: 0.86rem; font-weight: 700; color: var(--text); }
+.test-banner-sub { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+@keyframes testPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+
+.community-feed { display: flex; flex-direction: column; gap: 8px; }
+.community-post {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 12px; padding: 12px 14px;
+}
+.community-post-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.community-post-author { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; color: var(--accent); font-weight: 600; }
+.community-post-time { font-family: 'JetBrains Mono', monospace; font-size: 0.64rem; color: var(--dim); margin-left: auto; flex-shrink: 0; }
+.community-post-title { font-family: 'Unbounded', 'Syne', sans-serif; font-size: 0.86rem; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+.community-post-message { font-size: 0.82rem; color: #C0C0DC; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.community-post-actions { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.like-btn {
+  font-family: 'JetBrains Mono', monospace; font-size: 0.72rem;
+  background: var(--surface3); border: 1px solid var(--border); color: var(--muted);
+  border-radius: 999px; padding: 4px 10px; cursor: pointer; transition: border-color 0.15s, color 0.15s;
+}
+.like-btn:hover, .like-btn.liked { border-color: var(--accent); color: var(--accent); }
+.community-empty { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--dim); padding: 12px 0; text-align: center; }
+
+.upload-intro {
+  position: fixed; left: 50%; top: 45%; z-index: 150; pointer-events: none;
+  font-size: 3.2rem; filter: drop-shadow(0 0 18px var(--glow));
+  animation: uploadFly 1s cubic-bezier(0.5,0,0.3,1) forwards;
+}
+@keyframes uploadFly {
+  0%   { transform: translate(-50%,-50%) scale(1.5) rotate(-10deg); opacity: 0; }
+  25%  { opacity: 1; transform: translate(-50%,-50%) scale(1.1) rotate(4deg); }
+  60%  { transform: translate(-50%,-60%) scale(0.75) rotate(-4deg); opacity: 1; }
+  100% { transform: translate(-50%,-140%) scale(0.15) rotate(10deg); opacity: 0; }
+}
+
+.celebrate-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 200; overflow: hidden; }
+.confetti-piece {
+  position: absolute; top: -10vh; will-change: transform, opacity;
+  animation: confettiFall linear forwards;
+}
+@keyframes confettiFall {
+  0%   { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(115vh) rotate(540deg); opacity: 0; }
+}
+.crowd-banner {
+  position: fixed; left: 50%; top: 18%; transform: translate(-50%,-20px);
+  z-index: 201; pointer-events: none; text-align: center;
+  opacity: 0; animation: crowdPop 2.2s ease forwards;
+}
+.crowd-emojis { font-size: 2.6rem; letter-spacing: 4px; }
+.crowd-text {
+  font-family: 'Unbounded', 'Syne', sans-serif; font-weight: 800; font-size: 1.1rem;
+  margin-top: 6px; color: #fff;
+  background: linear-gradient(135deg, var(--accent2) 0%, var(--accent) 60%, var(--accent3) 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  filter: drop-shadow(0 2px 12px rgba(0,0,0,0.5));
+}
+@keyframes crowdPop {
+  0%   { opacity: 0; transform: translate(-50%,10px) scale(0.7); }
+  15%  { opacity: 1; transform: translate(-50%,-10px) scale(1.05); }
+  25%  { transform: translate(-50%,-20px) scale(1); }
+  80%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%,-40px) scale(0.95); }
+}
+
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <div class="hero-icon">
+      <svg viewBox="0 0 64 64" width="56" height="56">
+        <defs><linearGradient id="heroGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#E9D5FF"/><stop offset="45%" stop-color="#A855F7"/><stop offset="100%" stop-color="#7C3AED"/>
+        </linearGradient></defs>
+        <rect width="64" height="64" rx="15" fill="#0B0B16"/>
+        <rect width="64" height="64" rx="15" fill="url(#heroGrad)" opacity="0.12"/>
+        <rect x="12" y="36" width="7" height="14" rx="2.5" fill="url(#heroGrad)" class="hero-bar hero-bar-1"/>
+        <rect x="24" y="24" width="7" height="26" rx="2.5" fill="url(#heroGrad)" class="hero-bar hero-bar-2"/>
+        <rect x="36" y="14" width="7" height="36" rx="2.5" fill="url(#heroGrad)" class="hero-bar hero-bar-3"/>
+        <path d="M46 22 C54 24 55 34 47 40 C43 43 43 47 47 50" stroke="url(#heroGrad)" stroke-width="3.4" fill="none" stroke-linecap="round" class="hero-curve"/>
+      </svg>
+    </div>
+    <div class="logo-badge"><div class="logo-dot"></div> <span data-i18n="badge">BEST-EFFORT CONVERTER</span></div>
+    <h1>Music Stuff</h1>
+    <p class="header-sub" data-i18n="headerSub">FLP/FLM converter &amp; generator · FL Studio Desktop ↔ FL Studio Mobile</p>
+    <div class="eq-strip" aria-hidden="true">
+      <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+    </div>
+  </div>
+
+  <div class="mode-tabs" id="modeTabs">
+    <button class="mode-tab active" data-mode="convert" id="modeConvertBtn">⚙ <span data-i18n="modeConvert">Converter</span></button>
+    <button class="mode-tab" data-mode="generator" id="modeGeneratorBtn">🎼 <span data-i18n="modeGenerator">Generator</span></button>
+    <button class="mode-tab" data-mode="showcase" id="modeShowcaseBtn">🔍 <span data-i18n="modeShowcase">Showcase</span></button>
+    <button class="mode-tab" data-mode="community" id="modeCommunityBtn">🌐 <span data-i18n="modeCommunity">Community</span></button>
+  </div>
+  <p class="mode-hint" id="modeHint" data-i18n="modeHintConvert">Drop a file to parse it straight into channels, patterns and downloads.</p>
+
+  <div class="fixed-toolbar">
+    <button class="fab-btn" id="settingsToggleBtn" title="Settings" aria-label="Settings" data-i18n-title="settings">⚙</button>
+    <button class="fab-btn" id="historyToggleBtn" title="History" aria-label="History" data-i18n-title="history">🕘<span class="fab-count hidden" id="historyCount">0</span></button>
+    <button class="fab-btn hidden" id="installBtn" title="Install app" aria-label="Install app" data-i18n-title="installApp">📲</button>
+  </div>
+
+  <div class="panel hidden" id="settingsPanel">
+    <div class="panel-header"><div class="panel-dot"></div> <span data-i18n="settingsTitle">SETTINGS</span></div>
+    <div class="panel-body">
+      <div class="section-label" style="margin-top:0" data-i18n="account">Account</div>
+      <div id="googleSignInContainer"></div>
+      <div class="account-badge hidden" id="accountBadge">
+        <img id="accountAvatar" class="account-avatar" alt="">
+        <div class="account-info">
+          <div class="account-name" id="accountName"></div>
+          <div class="account-email" id="accountEmail"></div>
+        </div>
+        <button class="select-link" id="signOutBtn" data-i18n="signOut">Sign out</button>
+      </div>
+      <div class="field-hint" id="googleSignInHint" data-i18n="googleSignInHint">Sign-in is local to this browser and only personalizes the app — nothing is uploaded.</div>
+      <div class="section-label" style="margin-top:0" data-i18n="language">Language</div>
+      <div class="seg-row">
+        <button class="seg-btn" data-lang="en" id="langEnBtn">🇬🇧 English</button>
+        <button class="seg-btn" data-lang="pt" id="langPtBtn">🇧🇷 Português</button>
+      </div>
+
+      <div class="section-label" data-i18n="theme">Theme</div>
+      <div class="seg-row">
+        <button class="seg-btn active" data-theme="dark" id="themeDarkBtn">🌙 <span data-i18n="dark">Dark</span></button>
+        <button class="seg-btn" data-theme="light" id="themeLightBtn">☀ <span data-i18n="light">Light</span></button>
+      </div>
+
+      <div class="section-label" data-i18n="exportOverrides">Export overrides</div>
+      <div class="field-row">
+        <label class="field-label"><span data-i18n="tempoBpm">Tempo (BPM)</span><input type="number" id="tempoOverrideInput" placeholder="detected" data-i18n-placeholder="detected" min="1" max="999"></label>
+        <label class="field-label">PPQ<input type="number" id="ppqOverrideInput" placeholder="detected" data-i18n-placeholder="detected" min="24" max="1920"></label>
+      </div>
+      <div class="field-hint" data-i18n="overrideHint">Leave blank to use the values detected from the file. PPQ changes rescale note positions/lengths accordingly.</div>
+
+      <div class="section-label" data-i18n="timeUnits">Time units</div>
+      <div class="seg-row">
+        <button class="seg-btn active" data-units="beats" id="unitsBeatsBtn" data-i18n="beats">Beats</button>
+        <button class="seg-btn" data-units="seconds" id="unitsSecondsBtn" data-i18n="seconds">Seconds</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel hidden" id="historyPanel">
+    <div class="panel-header"><div class="panel-dot"></div> <span data-i18n="recentConversions">RECENT CONVERSIONS</span></div>
+    <div class="panel-body" id="historyBody"></div>
+  </div>
+
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept=".flp,.flm,.zip,application/octet-stream" multiple>
+    <span class="drop-icon">🎹</span>
+    <div class="drop-title" data-i18n="dropTitle">Drop your .flp, .flm or .zip file(s) here</div>
+    <div class="drop-sub" data-i18n="dropSub">or click to browse files · .zip files auto-extract · multiple files run in batch mode</div>
+    <div class="drop-formats">
+      <span class="fmt-tag">FL Studio 10+</span>
+      <span class="fmt-tag">FL Studio 12.9+</span>
+      <span class="fmt-tag">FL Studio 20-21</span>
+      <span class="fmt-tag">FL Studio 25 / 2026</span>
+      <span class="fmt-tag">FL Studio Mobile</span>
+      <span class="fmt-tag">.zip</span>
+    </div>
+  </div>
+
+  <div class="panel hidden" id="generatorPanel">
+    <div class="panel-header"><div class="panel-dot"></div> <span data-i18n="generatorTitle">GENERATOR</span></div>
+    <div class="panel-body">
+      <div class="field-hint" data-i18n="generatorHint">Build a small project from scratch, then export it as .mid, .flm or .json using the same converter engine.</div>
+
+      <div class="section-label" style="margin-top:0" data-i18n="projectInfo">Project info</div>
+      <div class="field-row">
+        <label class="field-label" style="flex:1 1 100%"><span data-i18n="postTitle">Title</span><input type="text" id="genTitle" value="New Project" maxlength="100"></label>
+      </div>
+      <div class="field-row">
+        <label class="field-label"><span data-i18n="tempoBpm">Tempo (BPM)</span><input type="number" id="genTempo" value="140" min="20" max="999"></label>
+        <label class="field-label">PPQ<input type="number" id="genPpq" value="96" min="24" max="960"></label>
+      </div>
+      <div class="field-row">
+        <label class="field-label"><span data-i18n="timeSig">Time Sig</span><input type="number" id="genTsNum" value="4" min="1" max="32"></label>
+        <label class="field-label">/<input type="number" id="genTsDen" value="4" min="1" max="32"></label>
+      </div>
+
+      <div class="section-label" data-i18n="channels">Channels</div>
+      <div id="genChannelList" class="channel-list"></div>
+      <div class="field-row">
+        <label class="field-label" style="flex:1 1 100%"><span data-i18n="channelName">Channel name</span><input type="text" id="genNewChannelName" maxlength="40" placeholder="Lead Synth"></label>
+      </div>
+      <div class="btn-row" style="margin-top:0">
+        <button class="btn btn-secondary" id="genAddChannelBtn" data-i18n="addChannel">+ Add channel</button>
+      </div>
+
+      <div class="section-label" data-i18n="notesLabel">Notes</div>
+      <div class="field-row">
+        <label class="field-label"><span data-i18n="channels">Channels</span>
+          <select id="genNoteChannel" style="font-family:'DM Sans',sans-serif;font-size:1rem;color:var(--text);background:var(--surface2);border:1px solid var(--border2);border-radius:8px;padding:8px 10px;"></select>
+        </label>
+        <label class="field-label"><span data-i18n="noteKey">Key (60=C5)</span><input type="number" id="genNoteKey" value="60" min="0" max="131"></label>
+      </div>
+      <div class="field-row">
+        <label class="field-label"><span data-i18n="notePosition">Position (beats)</span><input type="number" id="genNotePos" value="0" min="0" step="0.25"></label>
+        <label class="field-label"><span data-i18n="noteLength">Length (beats)</span><input type="number" id="genNoteLen" value="1" min="0.1" step="0.25"></label>
+        <label class="field-label"><span data-i18n="noteVelocity">Velocity</span><input type="number" id="genNoteVel" value="100" min="1" max="127"></label>
+      </div>
+      <div class="btn-row" style="margin-top:0">
+        <button class="btn btn-secondary" id="genAddNoteBtn" data-i18n="addNote">+ Add note</button>
+      </div>
+      <div id="genNoteList" class="community-feed"></div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" id="genBuildBtn" data-i18n="generateProject">🎼 Generate project</button>
+        <button class="btn btn-secondary" id="genResetBtn" data-i18n="resetGenerator">↺ Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel hidden" id="communityPanel">
+    <div class="panel-header"><div class="panel-dot"></div> <span data-i18n="communityTitle">COMMUNITY</span></div>
+    <div class="panel-body">
+      <div class="field-hint" id="communityApiHint" data-i18n="communityApiHint">Community posts are stored on a separate API server you run yourself — see the README for setup.</div>
+
+      <input type="text" class="search-input" id="communitySearch" data-i18n-placeholder="communitySearchPlaceholder" placeholder="🔎 Search posts…">
+
+      <div class="section-label" style="margin-top:0" data-i18n="communityNewPost">Share something</div>
+      <div class="field-row">
+        <label class="field-label"><span data-i18n="yourName">Your name</span><input type="text" id="communityAuthor" maxlength="40" placeholder="Anonymous"></label>
+      </div>
+      <div class="field-row">
+        <label class="field-label" style="flex:1 1 100%"><span data-i18n="postTitle">Title</span><input type="text" id="communityPostTitle" maxlength="100"></label>
+      </div>
+      <div class="field-row">
+        <label class="field-label" style="flex:1 1 100%"><span data-i18n="postMessage">Message</span><textarea id="communityPostMessage" maxlength="1000" rows="3" style="font-family:'DM Sans',sans-serif;font-size:1rem;color:var(--text);background:var(--surface2);border:1px solid var(--border2);border-radius:8px;padding:10px 12px;resize:vertical;"></textarea></label>
+      </div>
+      <div class="btn-row" style="margin-top:0">
+        <button class="btn btn-primary" id="communitySubmitBtn" data-i18n="communityPostBtn">📤 Post</button>
+      </div>
+
+      <div class="section-label" data-i18n="communityFeed">Feed</div>
+      <div id="communityFeed" class="community-feed"></div>
+      <div class="btn-row hidden" id="communityLoadMoreRow">
+        <button class="btn btn-secondary" id="communityLoadMoreBtn" data-i18n="loadMore">Load more</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="progress-wrap hidden" id="progressWrap">
+    <div class="progress-header">
+      <span id="progressLabel" data-i18n="reading">Reading…</span>
+      <span id="progressPct">0%</span>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="eq-strip eq-strip-progress" aria-hidden="true">
+      <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+    </div>
+  </div>
+
+  <div class="test-banner hidden" id="testBanner">
+    <div class="test-banner-icon" id="testBannerIcon">🎧</div>
+    <div class="test-banner-body">
+      <div class="test-banner-title" id="testBannerTitle" data-i18n="testBannerReady">Conversion looks good — want to hear it?</div>
+      <div class="test-banner-sub" id="testBannerSub" data-i18n="testBannerSub">Plays a quick preview of the busiest pattern to sanity-check the notes.</div>
+    </div>
+    <button class="btn btn-secondary" id="testBannerBtn" data-i18n="testBannerBtn">▶ Test it</button>
+  </div>
+
+  <div class="status" id="status"></div>
+
+  <div class="panel hidden" id="batchPanel">
+    <div class="panel-header"><div class="panel-dot"></div> <span data-i18n="batchResults">BATCH RESULTS</span></div>
+    <div class="panel-body" id="batchBody"></div>
+  </div>
+
+  <div class="panel hidden" id="showcasePanel">
+    <div class="panel-header"><div class="panel-dot"></div> <span data-i18n="rawPreview">RAW FLP PREVIEW</span></div>
+    <div class="panel-body" id="showcaseBody"></div>
+  </div>
+
+  <div class="panel hidden" id="detPanel">
+    <div class="panel-header"><div class="panel-dot"></div> <span data-i18n="detectedData">DETECTED PROJECT DATA</span></div>
+    <div class="panel-body" id="detBody"></div>
+  </div>
+
+  <div class="hidden" id="formatRow">
+    <div class="section-label" style="margin-top:0" data-i18n="downloadFormat">Download format</div>
+    <div class="seg-row">
+      <button class="seg-btn active" data-format="mid" id="formatMidBtn">.mid</button>
+      <button class="seg-btn" data-format="flm" id="formatFlmBtn">.flm</button>
+    </div>
+  </div>
+  <div class="btn-row hidden" id="btnRow">
+    <button class="btn btn-primary" id="primaryDownloadBtn">⬇ <span id="primaryDownloadLabel" data-i18n="downloadMidAll">Download .mid (all)</span></button>
+    <button class="btn btn-secondary" id="jsonBtn">⬇ .json</button>
+    <button class="btn btn-secondary hidden" id="shareBtn">📤 <span id="shareLabel" data-i18n="shareMid">Share .mid</span></button>
+  </div>
+
+  <footer>
+    FLP → FLM Converter · Apache 2.0 · github.com/Brenninho123/FLP-to-FLM-Converter<br>
+    <span data-i18n="footerNote">Best-effort binary parser/writer · plugin samples not included · the .flm output is experimental</span>
+  </footer>
+</div>
+
+<script src="core.js"></script>
+<script>
+
+
+const dropZone     = document.getElementById('dropZone');
+const fileInput    = document.getElementById('fileInput');
+const progressWrap = document.getElementById('progressWrap');
+const progressLabel= document.getElementById('progressLabel');
+const progressPct  = document.getElementById('progressPct');
+const progressFill = document.getElementById('progressFill');
+const statusEl     = document.getElementById('status');
+const detPanel      = document.getElementById('detPanel');
+const detBody       = document.getElementById('detBody');
+const btnRow        = document.getElementById('btnRow');
+const primaryDownloadBtn   = document.getElementById('primaryDownloadBtn');
+const primaryDownloadLabel = document.getElementById('primaryDownloadLabel');
+const formatRow      = document.getElementById('formatRow');
+const formatMidBtn   = document.getElementById('formatMidBtn');
+const formatFlmBtn   = document.getElementById('formatFlmBtn');
+const jsonBtn       = document.getElementById('jsonBtn');
+const showcasePanel = document.getElementById('showcasePanel');
+const showcaseBody  = document.getElementById('showcaseBody');
+const batchPanel    = document.getElementById('batchPanel');
+const batchBody     = document.getElementById('batchBody');
+const modeHint      = document.getElementById('modeHint');
+const modeConvertBtn  = document.getElementById('modeConvertBtn');
+const modeShowcaseBtn = document.getElementById('modeShowcaseBtn');
+const modeCommunityBtn = document.getElementById('modeCommunityBtn');
+const modeGeneratorBtn = document.getElementById('modeGeneratorBtn');
+const generatorPanel = document.getElementById('generatorPanel');
+const communityPanel = document.getElementById('communityPanel');
+const settingsToggleBtn = document.getElementById('settingsToggleBtn');
+const historyToggleBtn  = document.getElementById('historyToggleBtn');
+const settingsPanel = document.getElementById('settingsPanel');
+const historyPanel  = document.getElementById('historyPanel');
+const historyBody   = document.getElementById('historyBody');
+const historyCount  = document.getElementById('historyCount');
+const langEnBtn = document.getElementById('langEnBtn');
+const langPtBtn = document.getElementById('langPtBtn');
+const themeDarkBtn   = document.getElementById('themeDarkBtn');
+const themeLightBtn  = document.getElementById('themeLightBtn');
+const unitsBeatsBtn   = document.getElementById('unitsBeatsBtn');
+const unitsSecondsBtn = document.getElementById('unitsSecondsBtn');
+const tempoOverrideInput = document.getElementById('tempoOverrideInput');
+const ppqOverrideInput   = document.getElementById('ppqOverrideInput');
+
+const I18N = {
+  en: {
+    badge: 'BEST-EFFORT CONVERTER',
+    headerSub: 'FLP/FLM converter &amp; generator · FL Studio Desktop ↔ FL Studio Mobile',
+    modeConvert: 'Converter',
+    modeGenerator: 'Generator',
+    modeHintGenerator: 'Build a small project from scratch and export it.',
+    generatorTitle: 'GENERATOR',
+    generatorHint: 'Build a small project from scratch, then export it as .mid, .flm or .json using the same converter engine.',
+    projectInfo: 'Project info',
+    channelName: 'Channel name',
+    addChannel: '+ Add channel',
+    noteKey: 'Key (60=C5)',
+    notePosition: 'Position (beats)',
+    noteLength: 'Length (beats)',
+    noteVelocity: 'Velocity',
+    addNote: '+ Add note',
+    generateProject: '🎼 Generate project',
+    resetGenerator: '↺ Reset',
+    noChannelsYet: 'No channels yet — add one above.',
+    noNotesYetGen: 'No notes yet — add one above.',
+    generatedFromScratch: 'This project was built from scratch in the Generator — there is no original .flp/.flm to compare it against.',
+    generatorBuilt: 'Built "{title}" — review it below, then export.',
+    editedApplied: 'Edit applied — exports will use the updated value.',
+    channelRemoved: 'Removed "{name}" — exports will no longer include it.',
+    modeShowcase: 'Showcase',
+    modeCommunity: 'Community',
+    modeHintCommunity: 'See what others converted, or share your own result.',
+    communityTitle: 'COMMUNITY',
+    communityApiHint: 'Community posts are stored on a separate API server you run yourself — see the README for setup.',
+    communitySearchPlaceholder: '🔎 Search posts…',
+    communityNewPost: 'Share something',
+    yourName: 'Your name',
+    postTitle: 'Title',
+    postMessage: 'Message',
+    communityPostBtn: '📤 Post',
+    communityFeed: 'Feed',
+    loadMore: 'Load more',
+    deletePost: 'Delete',
+    loadingPosts: 'Loading posts…',
+    noPostsYet: 'No posts yet — be the first to share something!',
+    communityUnreachable: 'Could not reach the Community server. Check COMMUNITY_API_URL and that server.js is running.',
+    communityFillFields: 'Please fill in both a title and a message.',
+    communityPosted: 'Posted! Thanks for sharing.',
+    communityPostFailed: 'Could not post: {err}',
+    modeHintConvert: 'Drop a file to parse it straight into channels, patterns and downloads.',
+    modeHintShowcase: 'Drop a file to preview its raw event structure first, then convert on demand.',
+    settings: 'Settings',
+    history: 'History',
+    installApp: 'Install app',
+    addToHomeScreen: 'Add to Home Screen',
+    settingsTitle: 'SETTINGS',
+    account: 'Account',
+    signOut: 'Sign out',
+    googleSignInHint: 'Sign-in is local to this browser and only personalizes the app — nothing is uploaded.',
+    signedInAs: 'Signed in as {name}.',
+    signedOut: 'Signed out.',
+    language: 'Language',
+    theme: 'Theme',
+    dark: 'Dark',
+    light: 'Light',
+    exportOverrides: 'Export overrides',
+    tempoBpm: 'Tempo (BPM)',
+    detected: 'detected',
+    overrideHint: 'Leave blank to use the values detected from the file. PPQ changes rescale note positions/lengths accordingly.',
+    timeUnits: 'Time units',
+    beats: 'Beats',
+    seconds: 'Seconds',
+    recentConversions: 'RECENT CONVERSIONS',
+    dropTitle: 'Drop your .flp or .flm file(s) here',
+    dropSub: 'or click to browse files · multiple files run in batch mode',
+    reading: 'Reading…',
+    testBannerReady: 'Conversion looks good — want to hear it?',
+    testBannerSub: 'Plays a quick preview of the busiest pattern to sanity-check the notes.',
+    testBannerBtn: '▶ Test it',
+    testBannerTesting: 'Testing the conversion…',
+    testBannerTestingSub: 'Playing "{name}" to check the notes came through right.',
+    testBannerDone: 'Sounds right — all good!',
+    testBannerDoneSub: 'That\'s the pattern with the most notes in this project.',
+    crowdCheer: 'Nailed it!',
+    batchResults: 'BATCH RESULTS',
+    rawPreview: 'RAW FLP PREVIEW',
+    detectedData: 'DETECTED PROJECT DATA',
+    downloadMidAll: 'Download .mid (all)',
+    downloadFlmAll: 'Download .flm (all)',
+    downloadFormat: 'Download format',
+    shareMid: 'Share .mid',
+    shareFlm: 'Share .flm',
+    footerNote: 'Best-effort binary parser/writer · plugin samples not included · the .flm output is experimental',
+    noRecentConversions: 'no recent conversions yet',
+    clearHistory: 'Clear history',
+    selectAll: 'select all',
+    selectNone: 'select none',
+    hideEmpty: 'hide empty',
+    showEmpty: 'show empty',
+    filterChannels: '🔎 filter channels by name…',
+    filterPatterns: '🔎 filter patterns by name…',
+    channels: 'Channels',
+    patterns: 'Patterns',
+    withNotes: 'w/ notes',
+    timeMarkers: 'Time markers',
+    arrangementPlaylist: 'Arrangement / playlist',
+    mixer: 'Mixer',
+    inserts: 'inserts',
+    instrumentsEffects: 'Instruments & effects detected',
+    warnings: 'Warnings',
+    flmLab: '.flm lab (experimental, unverified)',
+    variantA: 'Variant A — FLP container',
+    variantASub: "Older guess: reuses FL Studio Desktop's own FLhd/FLdt event-chunk format with a .flm extension. Superseded by the \"⬇ Download .flm\" button above, which now uses the real reverse-engineered format — try that first.",
+    variantB: 'Variant B — JSON envelope',
+    variantBSub: 'Older guess: 4-byte tag + length-prefixed JSON, not based on any real sample. Kept for reference only.',
+    playPattern: '▶ Play pattern',
+    stopPattern: '■ Stop',
+    playingPattern: 'playing "{name}"…',
+    noNotesInPattern: 'no notes in this pattern',
+    noPatternsDetected: 'no patterns detected',
+    noTracksDetected: 'no tracks/playlist items detected in this arrangement',
+    convertNow: '▶ Convert now',
+    fileSize: 'File size',
+    title: 'Title',
+    format: 'Format',
+    headerChannels: 'Header channels',
+    totalEvents: 'Total events',
+    byteEvents: 'Byte events',
+    wordEvents: 'Word events',
+    dwordEvents: 'Dword events',
+    varLengthEvents: 'Var-length events',
+    uniqueEventIds: 'Unique event IDs',
+    mostFrequentIds: 'Most frequent event IDs',
+    first128Bytes: 'First 128 bytes',
+    chunkTree: 'Chunk tree',
+    author: 'Author',
+    genre: 'Genre',
+    flVersion: 'FL version',
+    created: 'Created',
+    timeSpent: 'Time spent',
+    tempo: 'Tempo',
+    timeSig: 'Time Sig',
+    notesLabel: 'Notes',
+    slides: 'Slides',
+    arrangements: 'Arrangements',
+    markers: 'Markers',
+    estLength: 'Est. length',
+    clips: 'Clips',
+    reloadedFromHistory: 'Reloaded "{title}" from history — no re-upload needed.',
+    couldNotReload: 'Could not reload from history: {err}',
+    previewingHitConvert: 'Previewing "{title}" — hit Convert now when ready.',
+    parsedWithWarnings: 'Parsed with {n} warning(s) — see below.',
+    parsedSuccessfully: 'Parsed "{title}" successfully.',
+    failedToParse: 'Failed to parse: {err}',
+    batchDone: 'Batch done — {ok}/{total} file(s) parsed successfully.',
+    noChunksFound: 'no chunks found',
+    flmShowcaseNote: 'This is a reverse-engineered reading of the real FL Studio Mobile container format (magic <strong>"10LF"</strong>, chunk-based <strong>TAG+length+payload</strong> framing). The tree below is every chunk this scanner could walk into — useful for spotting chunk types this tool doesn\'t decode yet (effect racks, samplers, mixer params).',
+    batchFailed: 'Failed: {err}',
+    openFullView: '↗ Open full view',
+    chAbbr: 'ch', patAbbr: 'pat', notesAbbr: 'notes',
+    readingFile: 'Reading file…',
+    extractingZip: 'Extracting .zip…',
+    zipExtracted: 'Found {n} project file(s) inside {name}.',
+    zipNoFlpFound: 'No .flp or .flm files found inside {name}.',
+    zipExtractFailed: 'Could not read {name}: {err}',
+    parsingFlmChunks: 'Parsing FLM chunks…',
+    parsingFlpEvents: 'Parsing FLP events…',
+    done: 'Done',
+    parsingNFiles: 'Parsing {n} files…',
+    parsingProgress: 'Parsing {done}/{total}…',
+    generatedSingleChannelMid: 'Generated a single-channel .mid for "{name}". Select that channel/track in FL Studio Mobile, then Channel Menu → Import MIDI Tracks.',
+    generatedCombinedMid: 'Generated {name}.mid ({kb} KB) from the selected channels/patterns, combined on separate MIDI channels. For the documented Channel Menu → Import MIDI Tracks flow, prefer the per-channel ↓ .mid buttons below instead.',
+    couldNotBuildMid: 'Could not build the .mid file: {err}',
+    noteBoxHtml: 'FL Studio Mobile has a documented <strong>"Import MIDI Tracks"</strong> feature on the <strong>Channel Menu</strong> — it imports notes into whichever channel/track is currently selected, one at a time. That\'s why each channel below has its own ↓ .mid button: select the matching channel in the app first, then import.<br><br>Notes outlined in white on the piano roll above are <strong>slide notes</strong> (portamento) — their slide flag is now read from and written back to the note data, so they no longer collapse into normal notes on export.<br><br><strong>Reading real .flm files now works</strong> — this tool can open actual FL Studio Mobile projects (not just .flp), based on reverse-engineering a real sample file: the "10LF" header, its chunk-based container, and the note records inside each clip. <strong>Writing</strong> a .flm uses the same format (the "⬇ Download .flm" button above): channels, notes, slides and the playlist layout are written, but instruments and effects are not — each channel opens with an empty rack, so pick a sound for it in the app.',
+  },
+  pt: {
+    badge: 'CONVERSOR BEST-EFFORT',
+    headerSub: 'Conversor &amp; gerador de FLP/FLM · FL Studio Desktop ↔ FL Studio Mobile',
+    modeConvert: 'Converter',
+    modeGenerator: 'Generator',
+    modeHintGenerator: 'Monte um projeto do zero e exporte.',
+    generatorTitle: 'GERADOR',
+    generatorHint: 'Monte um projetinho do zero, depois exporte como .mid, .flm ou .json usando o mesmo motor do conversor.',
+    projectInfo: 'Informações do projeto',
+    channelName: 'Nome do canal',
+    addChannel: '+ Adicionar canal',
+    noteKey: 'Tecla (60=C5)',
+    notePosition: 'Posição (beats)',
+    noteLength: 'Duração (beats)',
+    noteVelocity: 'Velocity',
+    addNote: '+ Adicionar nota',
+    generateProject: '🎼 Gerar projeto',
+    resetGenerator: '↺ Resetar',
+    noChannelsYet: 'Nenhum canal ainda — adicione um acima.',
+    noNotesYetGen: 'Nenhuma nota ainda — adicione uma acima.',
+    generatedFromScratch: 'Esse projeto foi montado do zero no Generator — não tem um .flp/.flm original pra comparar.',
+    generatorBuilt: '"{title}" montado — revise abaixo e exporte.',
+    editedApplied: 'Edição aplicada — os exports vão usar o valor atualizado.',
+    channelRemoved: '"{name}" removido — os exports não vão mais incluir ele.',
+    modeShowcase: 'Showcase',
+    modeCommunity: 'Community',
+    modeHintCommunity: 'Veja o que outras pessoas converteram, ou compartilhe o seu resultado.',
+    communityTitle: 'COMMUNITY',
+    communityApiHint: 'Os posts da Community ficam guardados num servidor de API separado, que você mesmo roda — veja o README pra configurar.',
+    communitySearchPlaceholder: '🔎 Buscar posts…',
+    communityNewPost: 'Compartilhe algo',
+    yourName: 'Seu nome',
+    postTitle: 'Título',
+    postMessage: 'Mensagem',
+    communityPostBtn: '📤 Postar',
+    communityFeed: 'Feed',
+    loadMore: 'Carregar mais',
+    deletePost: 'Apagar',
+    loadingPosts: 'Carregando posts…',
+    noPostsYet: 'Nenhum post ainda — seja o primeiro a compartilhar algo!',
+    communityUnreachable: 'Não consegui acessar o servidor da Community. Confira o COMMUNITY_API_URL e se o server.js está rodando.',
+    communityFillFields: 'Preenche o título e a mensagem.',
+    communityPosted: 'Postado! Valeu por compartilhar.',
+    communityPostFailed: 'Não deu pra postar: {err}',
+    modeHintConvert: 'Solte um arquivo para converter direto em canais, patterns e downloads.',
+    modeHintShowcase: 'Solte um arquivo para ver a estrutura bruta primeiro, e converta quando quiser.',
+    settings: 'Configurações',
+    history: 'Histórico',
+    installApp: 'Instalar app',
+    addToHomeScreen: 'Adicionar à tela inicial',
+    settingsTitle: 'CONFIGURAÇÕES',
+    account: 'Conta',
+    signOut: 'Sair',
+    googleSignInHint: 'O login é local nesse navegador e só personaliza o app — nada é enviado pra lugar nenhum.',
+    signedInAs: 'Logado como {name}.',
+    signedOut: 'Sessão encerrada.',
+    language: 'Idioma',
+    theme: 'Tema',
+    dark: 'Escuro',
+    light: 'Claro',
+    exportOverrides: 'Substituições de exportação',
+    tempoBpm: 'Tempo (BPM)',
+    detected: 'detectado',
+    overrideHint: 'Deixe em branco pra usar os valores detectados do arquivo. Mudar o PPQ reescala posições/durações das notas.',
+    timeUnits: 'Unidade de tempo',
+    beats: 'Beats',
+    seconds: 'Segundos',
+    recentConversions: 'CONVERSÕES RECENTES',
+    dropTitle: 'Solte seu arquivo .flp ou .flm aqui',
+    dropSub: 'ou clique para procurar arquivos · vários arquivos rodam em modo lote',
+    reading: 'Lendo…',
+    testBannerReady: 'A conversão parece boa — quer ouvir?',
+    testBannerSub: 'Toca uma prévia rápida do pattern com mais notas pra conferir se tá tudo certo.',
+    testBannerBtn: '▶ Testar',
+    testBannerTesting: 'Testando a conversão…',
+    testBannerTestingSub: 'Tocando "{name}" pra conferir se as notas vieram certinhas.',
+    testBannerDone: 'Som certinho — tudo certo!',
+    testBannerDoneSub: 'Esse é o pattern com mais notas do projeto.',
+    crowdCheer: 'Mandou bem!',
+    batchResults: 'RESULTADOS DO LOTE',
+    rawPreview: 'PRÉVIA BRUTA DO FLP',
+    detectedData: 'DADOS DETECTADOS DO PROJETO',
+    downloadMidAll: 'Baixar .mid (tudo)',
+    downloadFlmAll: 'Baixar .flm (tudo)',
+    downloadFormat: 'Formato do download',
+    shareMid: 'Compartilhar .mid',
+    shareFlm: 'Compartilhar .flm',
+    footerNote: 'Parser/writer binário best-effort · samples de plugin não incluídos · a saída .flm é experimental',
+    noRecentConversions: 'nenhuma conversão recente ainda',
+    clearHistory: 'Limpar histórico',
+    selectAll: 'selecionar tudo',
+    selectNone: 'desmarcar tudo',
+    hideEmpty: 'ocultar vazios',
+    showEmpty: 'mostrar vazios',
+    filterChannels: '🔎 filtrar canais por nome…',
+    filterPatterns: '🔎 filtrar patterns por nome…',
+    channels: 'Canais',
+    patterns: 'Patterns',
+    withNotes: 'c/ notas',
+    timeMarkers: 'Marcadores de tempo',
+    arrangementPlaylist: 'Arranjo / playlist',
+    mixer: 'Mixer',
+    inserts: 'inserts',
+    instrumentsEffects: 'Instrumentos e efeitos detectados',
+    warnings: 'Avisos',
+    flmLab: 'laboratório .flm (experimental, não verificado)',
+    variantA: 'Variante A — container FLP',
+    variantASub: 'Chute antigo: reaproveita o formato de eventos FLhd/FLdt do FL Studio Desktop com extensão .flm. Foi superado pelo botão "⬇ Baixar .flm" acima, que agora usa o formato real reverso-engenheirado — tenta esse primeiro.',
+    variantB: 'Variante B — envelope JSON',
+    variantBSub: 'Chute antigo: tag de 4 bytes + JSON prefixado por tamanho, sem base em nenhum arquivo real. Mantido só de referência.',
+    playPattern: '▶ Tocar pattern',
+    stopPattern: '■ Parar',
+    playingPattern: 'tocando "{name}"…',
+    noNotesInPattern: 'sem notas nesse pattern',
+    noPatternsDetected: 'nenhum pattern detectado',
+    noTracksDetected: 'nenhuma track/item de playlist detectado nesse arrangement',
+    convertNow: '▶ Converter agora',
+    fileSize: 'Tamanho do arquivo',
+    title: 'Título',
+    format: 'Formato',
+    headerChannels: 'Canais no header',
+    totalEvents: 'Total de eventos',
+    byteEvents: 'Eventos byte',
+    wordEvents: 'Eventos word',
+    dwordEvents: 'Eventos dword',
+    varLengthEvents: 'Eventos de tamanho variável',
+    uniqueEventIds: 'IDs de evento únicos',
+    mostFrequentIds: 'IDs de evento mais frequentes',
+    first128Bytes: 'Primeiros 128 bytes',
+    chunkTree: 'Árvore de chunks',
+    author: 'Autor',
+    genre: 'Gênero',
+    flVersion: 'Versão do FL',
+    created: 'Criado',
+    timeSpent: 'Tempo gasto',
+    tempo: 'Tempo',
+    timeSig: 'Fórmula de compasso',
+    notesLabel: 'Notas',
+    slides: 'Slides',
+    arrangements: 'Arranjos',
+    markers: 'Marcadores',
+    estLength: 'Duração est.',
+    clips: 'Clipes',
+    reloadedFromHistory: '"{title}" recarregado do histórico — sem precisar reenviar.',
+    couldNotReload: 'Não deu pra recarregar do histórico: {err}',
+    previewingHitConvert: 'Vendo prévia de "{title}" — aperte Converter agora quando quiser.',
+    parsedWithWarnings: 'Convertido com {n} aviso(s) — veja abaixo.',
+    parsedSuccessfully: '"{title}" convertido com sucesso.',
+    failedToParse: 'Falha ao converter: {err}',
+    batchDone: 'Lote concluído — {ok}/{total} arquivo(s) convertido(s) com sucesso.',
+    noChunksFound: 'nenhum chunk encontrado',
+    flmShowcaseNote: 'Essa é uma leitura reverso-engenheirada do formato de container real do FL Studio Mobile (magic <strong>"10LF"</strong>, framing baseado em chunks <strong>TAG+tamanho+payload</strong>). A árvore abaixo é todo chunk que esse scanner conseguiu percorrer — útil pra identificar tipos de chunk que essa ferramenta ainda não decodifica (racks de efeito, samplers, parâmetros do mixer).',
+    batchFailed: 'Falhou: {err}',
+    openFullView: '↗ Abrir visão completa',
+    chAbbr: 'ca', patAbbr: 'pat', notesAbbr: 'notas',
+    readingFile: 'Lendo arquivo…',
+    extractingZip: 'Extraindo .zip…',
+    zipExtracted: '{n} arquivo(s) de projeto encontrado(s) dentro de {name}.',
+    zipNoFlpFound: 'Nenhum arquivo .flp ou .flm encontrado dentro de {name}.',
+    zipExtractFailed: 'Não deu pra ler {name}: {err}',
+    parsingFlmChunks: 'Convertendo chunks do FLM…',
+    parsingFlpEvents: 'Convertendo eventos do FLP…',
+    done: 'Pronto',
+    parsingNFiles: 'Convertendo {n} arquivos…',
+    parsingProgress: 'Convertendo {done}/{total}…',
+    generatedSingleChannelMid: '.mid de canal único gerado para "{name}". Selecione esse canal/track no FL Studio Mobile, depois Channel Menu → Import MIDI Tracks.',
+    generatedCombinedMid: '{name}.mid gerado ({kb} KB) a partir dos canais/patterns selecionados, combinados em canais MIDI separados. Pro fluxo documentado Channel Menu → Import MIDI Tracks, prefira os botões ↓ .mid por canal abaixo.',
+    couldNotBuildMid: 'Não deu pra gerar o arquivo .mid: {err}',
+    noteBoxHtml: 'O FL Studio Mobile tem um recurso documentado de <strong>"Import MIDI Tracks"</strong> no <strong>Channel Menu</strong> — ele importa notas pro canal/track que estiver selecionado no momento, um de cada vez. Por isso cada canal abaixo tem seu próprio botão ↓ .mid: selecione o canal certo no app primeiro, depois importe.<br><br>Notas com contorno branco no piano roll acima são <strong>notas slide</strong> (portamento) — a flag de slide agora é lida e reescrita nos dados da nota, então elas não viram mais notas normais na exportação.<br><br><strong>Ler arquivos .flm reais agora funciona</strong> — essa ferramenta consegue abrir projetos reais do FL Studio Mobile (não só .flp), baseado em engenharia reversa de um arquivo real: o header "10LF", o container baseado em chunks e os registros de nota dentro de cada clipe. <strong>Escrever</strong> um .flm usa o mesmo formato (botão "⬇ Baixar .flm" acima): canais, notas, slides e a disposição da playlist são gravados, mas instrumentos e efeitos não — cada canal abre com o rack vazio, então escolha um som pra ele no app.',
+  },
+};
+
+function t(key, vars) {
+  let s = (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+  if (vars) for (const k in vars) s = s.split(`{${k}}`).join(vars[k]);
+  return s;
+}
+
+function applyStaticI18n() {
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    el.textContent = t(el.getAttribute('data-i18n'));
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    el.placeholder = t(el.getAttribute('data-i18n-placeholder'));
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => {
+    const label = t(el.getAttribute('data-i18n-title'));
+    el.title = label;
+    el.setAttribute('aria-label', label);
+  });
+  document.documentElement.lang = currentLang;
+  modeHint.textContent = currentMode === 'showcase' ? t('modeHintShowcase') : t('modeHintConvert');
+}
+
+const MODE_HINTS = {
+  get convert() { return t('modeHintConvert'); },
+  get showcase() { return t('modeHintShowcase'); },
+};
+
+const SETTINGS_KEY = 'flpflm_settings_v1';
+const HISTORY_KEY  = 'flpflm_history_v1';
+const HISTORY_MAX  = 6;
+const HISTORY_MAX_FILE_BYTES = 1500000;
+
+function loadSettings() {
+  const browserLang = (navigator.language || 'en').toLowerCase().startsWith('pt') ? 'pt' : 'en';
+  const defaults = { theme: 'dark', tempoOverride: '', ppqOverride: '', timeUnits: 'beats', language: browserLang };
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) return Object.assign(defaults, JSON.parse(raw));
+  } catch (e) {}
+  return defaults;
+}
+function saveSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
+}
+function loadHistory() {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return [];
+}
+function saveHistory() {
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(historyEntries)); } catch (e) {}
+}
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+function base64ToArrayBuffer(b64) {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
+}
+function pushHistory(file, buf, proj) {
+  if (file.size > HISTORY_MAX_FILE_BYTES) return;
+  const entry = {
+    name: file.name, base: file.name.replace(/\.flp$/i, '') || 'project',
+    title: proj.title, size: file.size, ts: Date.now(),
+    data: arrayBufferToBase64(buf),
+  };
+  historyEntries = historyEntries.filter(h => !(h.name === entry.name && h.size === entry.size));
+  historyEntries.unshift(entry);
+  historyEntries = historyEntries.slice(0, HISTORY_MAX);
+  saveHistory();
+  renderHistoryList();
+}
+
+let currentProj = null;
+let currentBuf = null;
+let currentFileBase = 'project';
+let activePatternIdx = 0;
+let activeArrIdx = 0;
+let currentMode = 'convert';
+let selectedChannels = new Set();
+let selectedPatterns = new Set();
+let settings = loadSettings();
+let historyEntries = loadHistory();
+let currentLang = settings.language || 'en';
+
+function applyTheme() {
+  document.body.classList.toggle('theme-light', settings.theme === 'light');
+  themeDarkBtn.classList.toggle('active', settings.theme !== 'light');
+  themeLightBtn.classList.toggle('active', settings.theme === 'light');
+}
+function applyUnitsButtons() {
+  unitsBeatsBtn.classList.toggle('active', settings.timeUnits !== 'seconds');
+  unitsSecondsBtn.classList.toggle('active', settings.timeUnits === 'seconds');
+}
+function applyLang() {
+  langEnBtn.classList.toggle('active', currentLang !== 'pt');
+  langPtBtn.classList.toggle('active', currentLang === 'pt');
+  applyStaticI18n();
+}
+
+applyTheme();
+applyUnitsButtons();
+applyLang();
+tempoOverrideInput.value = settings.tempoOverride || '';
+ppqOverrideInput.value = settings.ppqOverride || '';
+
+themeDarkBtn.addEventListener('click', () => { settings.theme = 'dark'; applyTheme(); saveSettings(); });
+themeLightBtn.addEventListener('click', () => { settings.theme = 'light'; applyTheme(); saveSettings(); });
+unitsBeatsBtn.addEventListener('click', () => { settings.timeUnits = 'beats'; applyUnitsButtons(); saveSettings(); if (currentProj) renderDetection(currentProj); });
+unitsSecondsBtn.addEventListener('click', () => { settings.timeUnits = 'seconds'; applyUnitsButtons(); saveSettings(); if (currentProj) renderDetection(currentProj); });
+tempoOverrideInput.addEventListener('change', () => { settings.tempoOverride = tempoOverrideInput.value; saveSettings(); });
+ppqOverrideInput.addEventListener('change', () => { settings.ppqOverride = ppqOverrideInput.value; saveSettings(); });
+langEnBtn.addEventListener('click', () => {
+  currentLang = 'en'; settings.language = 'en'; applyLang(); saveSettings();
+  if (currentProj && !detPanel.classList.contains('hidden')) renderDetection(currentProj);
+});
+langPtBtn.addEventListener('click', () => {
+  currentLang = 'pt'; settings.language = 'pt'; applyLang(); saveSettings();
+  if (currentProj && !detPanel.classList.contains('hidden')) renderDetection(currentProj);
+});
+
+const GOOGLE_CLIENT_ID = 'YOUR_GOOGLE_OAUTH_CLIENT_ID.apps.googleusercontent.com';
+const COMMUNITY_API_URL = 'http://localhost:3000';
+const GOOGLE_ACCOUNT_KEY = 'flpflm_google_account_v1';
+
+function decodeJwtPayload(token) {
+  try {
+    const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + (4 - base64.length % 4) % 4, '=');
+    const json = decodeURIComponent(atob(padded).split('').map(c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
+    return JSON.parse(json);
+  } catch (e) {
+    return null;
+  }
+}
+
+function renderAccountBadge(account) {
+  const badge = document.getElementById('accountBadge');
+  const avatar = document.getElementById('accountAvatar');
+  const nameEl = document.getElementById('accountName');
+  const emailEl = document.getElementById('accountEmail');
+  const container = document.getElementById('googleSignInContainer');
+  if (account) {
+    avatar.src = account.picture || '';
+    nameEl.textContent = account.name || account.email || '';
+    emailEl.textContent = account.email || '';
+    badge.classList.remove('hidden');
+    if (container) container.classList.add('hidden');
+  } else {
+    badge.classList.add('hidden');
+    if (container) container.classList.remove('hidden');
+  }
+}
+
+function handleGoogleSignIn(response) {
+  const payload = decodeJwtPayload(response.credential);
+  if (!payload) return;
+  const account = { name: payload.name, email: payload.email, picture: payload.picture };
+  try { localStorage.setItem(GOOGLE_ACCOUNT_KEY, JSON.stringify(account)); } catch (e) {}
+  renderAccountBadge(account);
+  setStatus('success', t('signedInAs', { name: account.name || account.email }));
+}
+window.handleGoogleSignIn = handleGoogleSignIn;
+
+function loadGoogleAccount() {
+  try {
+    const raw = localStorage.getItem(GOOGLE_ACCOUNT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function initGoogleSignIn() {
+  const existing = loadGoogleAccount();
+  if (existing) renderAccountBadge(existing);
+  if (!window.google || !window.google.accounts || !window.google.accounts.id) {
+    setTimeout(initGoogleSignIn, 300);
+    return;
+  }
+  if (GOOGLE_CLIENT_ID.startsWith('YOUR_')) {
+    const container = document.getElementById('googleSignInContainer');
+    if (container && !existing) {
+      container.innerHTML = '<div class="field-hint">Google Sign-In needs a Client ID from Google Cloud Console — see the README for setup steps.</div>';
+    }
+    return;
+  }
+  google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: handleGoogleSignIn, auto_select: false });
+  const container = document.getElementById('googleSignInContainer');
+  if (container && !existing) {
+    google.accounts.id.renderButton(container, { theme: 'filled_black', size: 'medium', shape: 'pill', width: 240 });
+  }
+}
+initGoogleSignIn();
+
+document.getElementById('signOutBtn').addEventListener('click', () => {
+  try { localStorage.removeItem(GOOGLE_ACCOUNT_KEY); } catch (e) {}
+  if (window.google && window.google.accounts && window.google.accounts.id) {
+    google.accounts.id.disableAutoSelect();
+  }
+  renderAccountBadge(null);
+  initGoogleSignIn();
+  setStatus('info', t('signedOut'));
+});
+
+settingsToggleBtn.addEventListener('click', () => {
+  historyPanel.classList.add('hidden');
+  historyToggleBtn.classList.remove('active');
+  settingsPanel.classList.toggle('hidden');
+  settingsToggleBtn.classList.toggle('active', !settingsPanel.classList.contains('hidden'));
+});
+historyToggleBtn.addEventListener('click', () => {
+  settingsPanel.classList.add('hidden');
+  settingsToggleBtn.classList.remove('active');
+  historyPanel.classList.toggle('hidden');
+  historyToggleBtn.classList.toggle('active', !historyPanel.classList.contains('hidden'));
+  if (!historyPanel.classList.contains('hidden')) renderHistoryList();
+});
+
+function renderHistoryList() {
+  historyCount.textContent = String(historyEntries.length);
+  historyCount.classList.toggle('hidden', historyEntries.length === 0);
+  historyBody.innerHTML = '';
+  if (!historyEntries.length) {
+    historyBody.innerHTML = `<div class="history-empty">${t('noRecentConversions')}</div>`;
+    return;
+  }
+  const list = document.createElement('div');
+  list.className = 'history-list';
+  historyEntries.forEach(entry => {
+    const row = document.createElement('div');
+    row.className = 'history-item';
+    const date = new Date(entry.ts);
+    row.innerHTML = `
+      <div class="history-item-title">${escapeHtml(entry.title || entry.name)}</div>
+      <div class="history-item-meta">${(entry.size / 1024).toFixed(0)} KB · ${date.toLocaleDateString()}</div>`;
+    row.addEventListener('click', () => {
+      try {
+        const buf = base64ToArrayBuffer(entry.data);
+        const ParserClass = pickParserClass(entry.name);
+        const parser = new ParserClass(buf);
+        const proj = parser.parse();
+        currentBuf = buf;
+        currentProj = proj;
+        currentFileBase = entry.base;
+        activePatternIdx = 0;
+        activeArrIdx = 0;
+        historyPanel.classList.add('hidden');
+        historyToggleBtn.classList.remove('active');
+        batchPanel.classList.add('hidden');
+        showcasePanel.classList.add('hidden');
+        renderDetection(proj);
+        btnRow.classList.remove('hidden'); formatRow.classList.remove('hidden');
+        setStatus('success', t('reloadedFromHistory', { title: proj.title }));
+      } catch (err) {
+        setStatus('error', t('couldNotReload', { err: err.message }));
+      }
+    });
+    list.appendChild(row);
+  });
+  historyBody.appendChild(list);
+  const clearBtn = document.createElement('button');
+  clearBtn.className = 'btn btn-secondary history-clear';
+  clearBtn.textContent = t('clearHistory');
+  clearBtn.addEventListener('click', () => {
+    historyEntries = [];
+    saveHistory();
+    renderHistoryList();
+  });
+  historyBody.appendChild(clearBtn);
+}
+renderHistoryList();
+
+function getExportProj() {
+  const tempoOv = parseFloat(settings.tempoOverride);
+  const ppqOv = parseInt(settings.ppqOverride, 10);
+  const hasTempo = !isNaN(tempoOv) && tempoOv > 0;
+  const hasPpq = !isNaN(ppqOv) && ppqOv > 0;
+  if (!hasTempo && !hasPpq) return currentProj;
+  const clone = { ...currentProj };
+  if (hasTempo) clone.tempo = tempoOv;
+  if (hasPpq) {
+    const scale = ppqOv / (currentProj.ppq || 96);
+    clone.ppq = ppqOv;
+    clone.patterns = currentProj.patterns.map(pat => ({
+      ...pat,
+      notes: pat.notes.map(n => ({ ...n, position: Math.round(n.position * scale), length: Math.max(1, Math.round(n.length * scale)) })),
+    }));
+  }
+  return clone;
+}
+
+[modeConvertBtn, modeGeneratorBtn, modeShowcaseBtn, modeCommunityBtn].forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentMode = btn.dataset.mode;
+    modeConvertBtn.classList.toggle('active', currentMode === 'convert');
+    modeGeneratorBtn.classList.toggle('active', currentMode === 'generator');
+    modeShowcaseBtn.classList.toggle('active', currentMode === 'showcase');
+    modeCommunityBtn.classList.toggle('active', currentMode === 'community');
+    modeHint.textContent = currentMode === 'community' ? t('modeHintCommunity')
+      : currentMode === 'generator' ? t('modeHintGenerator')
+      : MODE_HINTS[currentMode];
+
+    const isCommunity = currentMode === 'community';
+    const isGenerator = currentMode === 'generator';
+    dropZone.classList.toggle('hidden', isCommunity || isGenerator);
+    communityPanel.classList.toggle('hidden', !isCommunity);
+    generatorPanel.classList.toggle('hidden', !isGenerator);
+    if (isGenerator) renderGeneratorChannels();
+    if (isCommunity || isGenerator) {
+      detPanel.classList.add('hidden');
+      showcasePanel.classList.add('hidden');
+      batchPanel.classList.add('hidden');
+      btnRow.classList.add('hidden'); formatRow.classList.add('hidden');
+      const tb = document.getElementById('testBanner');
+      if (tb) tb.classList.add('hidden');
+      if (isCommunity && !communityLoadedOnce) { communityLoadedOnce = true; loadCommunityPosts(true); }
+    }
+  });
+});
+
+let communityLoadedOnce = false;
+let communityNextBefore = null;
+
+let genChannels = [];
+let genNotes = [];
+
+function renderGeneratorChannels() {
+  const list = document.getElementById('genChannelList');
+  const select = document.getElementById('genNoteChannel');
+  list.innerHTML = '';
+  select.innerHTML = '';
+  if (!genChannels.length) {
+    list.innerHTML = `<div class="community-empty">${t('noChannelsYet')}</div>`;
+  }
+  genChannels.forEach((ch, i) => {
+    const row = document.createElement('div');
+    row.className = 'channel-item';
+    const swatchColor = colorForIndex(i);
+    row.innerHTML = `
+      <div class="channel-swatch" style="background:${swatchColor}"></div>
+      <div class="channel-name"><span>${escapeHtml(ch.name)}</span></div>
+      <button class="select-link" data-remove-ch="${i}">${t('deletePost')}</button>`;
+    row.querySelector('[data-remove-ch]').addEventListener('click', () => {
+      genNotes = genNotes.filter(n => n.channel !== ch.iid);
+      genChannels.splice(i, 1);
+      renderGeneratorChannels();
+      renderGeneratorNotes();
+    });
+    list.appendChild(row);
+
+    const opt = document.createElement('option');
+    opt.value = ch.iid;
+    opt.textContent = ch.name;
+    select.appendChild(opt);
+  });
+}
+
+function renderGeneratorNotes() {
+  const list = document.getElementById('genNoteList');
+  list.innerHTML = '';
+  if (!genNotes.length) {
+    list.innerHTML = `<div class="community-empty">${t('noNotesYetGen')}</div>`;
+    return;
+  }
+  genNotes.forEach((n, i) => {
+    const ch = genChannels.find(c => c.iid === n.channel);
+    const row = document.createElement('div');
+    row.className = 'community-post';
+    row.innerHTML = `
+      <div class="community-post-message">${escapeHtml(ch ? ch.name : '?')} · key ${n.key} · @ ${(n.position).toFixed(2)}b · len ${(n.length).toFixed(2)}b · vel ${n.velocity}</div>
+      <div class="community-post-actions"><button class="select-link" data-remove-note="${i}">${t('deletePost')}</button></div>`;
+    row.querySelector('[data-remove-note]').addEventListener('click', () => {
+      genNotes.splice(i, 1);
+      renderGeneratorNotes();
+    });
+    list.appendChild(row);
+  });
+}
+
+document.getElementById('genAddChannelBtn').addEventListener('click', () => {
+  const input = document.getElementById('genNewChannelName');
+  const name = input.value.trim();
+  if (!name) return;
+  genChannels.push({ iid: genChannels.length, name, volume: 100, pan: 0, enabled: true, muted: false, type: 0, kind: 'Sampler', color: 0 });
+  input.value = '';
+  renderGeneratorChannels();
+});
+
+document.getElementById('genAddNoteBtn').addEventListener('click', () => {
+  if (!genChannels.length) { setStatus('error', t('noChannelsYet')); return; }
+  const chIid = parseInt(document.getElementById('genNoteChannel').value, 10);
+  const key = Math.max(0, Math.min(131, parseInt(document.getElementById('genNoteKey').value, 10) || 60));
+  const position = Math.max(0, parseFloat(document.getElementById('genNotePos').value) || 0);
+  const length = Math.max(0.05, parseFloat(document.getElementById('genNoteLen').value) || 1);
+  const velocity = Math.max(1, Math.min(127, parseInt(document.getElementById('genNoteVel').value, 10) || 100));
+  genNotes.push({ channel: chIid, key, position, length, velocity });
+  renderGeneratorNotes();
+});
+
+document.getElementById('genResetBtn').addEventListener('click', () => {
+  genChannels = [];
+  genNotes = [];
+  document.getElementById('genTitle').value = 'New Project';
+  document.getElementById('genTempo').value = '140';
+  document.getElementById('genPpq').value = '96';
+  document.getElementById('genTsNum').value = '4';
+  document.getElementById('genTsDen').value = '4';
+  renderGeneratorChannels();
+  renderGeneratorNotes();
+});
+
+document.getElementById('genBuildBtn').addEventListener('click', () => {
+  if (!genChannels.length) { setStatus('error', t('noChannelsYet')); return; }
+  const ppq = Math.max(24, parseInt(document.getElementById('genPpq').value, 10) || 96);
+  const tempo = Math.max(20, parseFloat(document.getElementById('genTempo').value) || 140);
+  const timeSigNum = Math.max(1, parseInt(document.getElementById('genTsNum').value, 10) || 4);
+  const timeSigDen = Math.max(1, parseInt(document.getElementById('genTsDen').value, 10) || 4);
+  const title = document.getElementById('genTitle').value.trim() || 'New Project';
+
+  const notesByChannel = new Map();
+  genNotes.forEach(n => {
+    if (!notesByChannel.has(n.channel)) notesByChannel.set(n.channel, []);
+    notesByChannel.get(n.channel).push({
+      position: Math.round(n.position * ppq),
+      length: Math.max(1, Math.round(n.length * ppq)),
+      key: n.key, velocity: n.velocity, pan: 64, release: 64, finePitch: 120,
+      group: 0, midiChannel: 0, channel: n.channel, slide: false, flags: 0,
+    });
+  });
+
+  const proj = {
+    version: '', versionInt: 0, title, author: '', genre: '', comment: '',
+    url: '', licensee: '', dataPath: '', createdOn: new Date(), timeSpentHours: 0,
+    loopActive: false, panLaw: 0, flBuild: 0,
+    ppq, tempo, timeSigNum, timeSigDen,
+    mainVolume: 100, mainPitch: 0, format: 0, numChannelsHeader: genChannels.length,
+    channels: genChannels.map(c => ({ ...c })),
+    patterns: [{ id: 0, iid: 1, name: 'Pattern 1', color: 0, notes: genChannels.flatMap(c => notesByChannel.get(c.iid) || []) }],
+    timeMarkers: [], arrangements: [], inserts: [], mixerParams: {}, effectsUsed: [],
+    warnings: [t('generatedFromScratch')],
+  };
+
+  currentProj = proj;
+  currentBuf = null;
+  currentFileBase = title.replace(/[^a-z0-9]+/gi, '_') || 'project';
+  activePatternIdx = 0;
+  activeArrIdx = 0;
+  renderDetection(proj);
+  btnRow.classList.remove('hidden'); formatRow.classList.remove('hidden');
+  setStatus('success', t('generatorBuilt', { title }));
+  showTestBanner(proj);
+  celebrateConversion();
+});
+let communityQuery = '';
+const COMMUNITY_OWNER_KEYS = 'flpflm_community_owner_keys_v1';
+
+function loadOwnerKeys() {
+  try { return JSON.parse(localStorage.getItem(COMMUNITY_OWNER_KEYS) || '{}'); } catch (e) { return {}; }
+}
+function saveOwnerKey(postId, ownerKey) {
+  const keys = loadOwnerKeys();
+  keys[postId] = ownerKey;
+  try { localStorage.setItem(COMMUNITY_OWNER_KEYS, JSON.stringify(keys)); } catch (e) {}
+}
+
+function formatRelativeTime(ts) {
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return currentLang === 'pt' ? 'agora' : 'just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay}d`;
+}
+
+function renderCommunityPost(post) {
+  const el = document.createElement('div');
+  el.className = 'community-post';
+  const ownerKeys = loadOwnerKeys();
+  const isOwner = !!ownerKeys[post.id];
+  el.innerHTML = `
+    <div class="community-post-head">
+      <span class="community-post-author">${escapeHtml(post.author)}</span>
+      <span class="community-post-time">${formatRelativeTime(post.createdAt)}</span>
+    </div>
+    <div class="community-post-title">${escapeHtml(post.title)}</div>
+    <div class="community-post-message">${escapeHtml(post.message)}</div>
+    <div class="community-post-actions">
+      <button class="like-btn" data-id="${post.id}">👍 <span class="like-count">${post.likes || 0}</span></button>
+      ${isOwner ? `<button class="select-link" data-delete="${post.id}">${t('deletePost')}</button>` : ''}
+    </div>`;
+  el.querySelector('.like-btn').addEventListener('click', async e => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const res = await fetch(`${COMMUNITY_API_URL}/api/community/posts/${post.id}/like`, { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json();
+        btn.querySelector('.like-count').textContent = data.post.likes;
+        btn.classList.add('liked');
+      }
+    } catch (e) {}
+    btn.disabled = false;
+  });
+  const delBtn = el.querySelector('[data-delete]');
+  if (delBtn) {
+    delBtn.addEventListener('click', async () => {
+      try {
+        const res = await fetch(`${COMMUNITY_API_URL}/api/community/posts/${post.id}`, {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ownerKey: ownerKeys[post.id] }),
+        });
+        if (res.ok) el.remove();
+      } catch (e) {}
+    });
+  }
+  return el;
+}
+
+async function loadCommunityPosts(reset) {
+  const feed = document.getElementById('communityFeed');
+  const loadMoreRow = document.getElementById('communityLoadMoreRow');
+  if (reset) {
+    communityNextBefore = null;
+    feed.innerHTML = `<div class="community-empty">${t('loadingPosts')}</div>`;
+  }
+  try {
+    const params = new URLSearchParams({ limit: '20' });
+    if (communityNextBefore) params.set('before', String(communityNextBefore));
+    if (communityQuery) params.set('q', communityQuery);
+    const res = await fetch(`${COMMUNITY_API_URL}/api/community/posts?${params.toString()}`);
+    if (!res.ok) throw new Error('bad response');
+    const data = await res.json();
+    if (reset) feed.innerHTML = '';
+    if (!data.posts.length && reset) {
+      feed.innerHTML = `<div class="community-empty">${t('noPostsYet')}</div>`;
+    } else {
+      data.posts.forEach(post => feed.appendChild(renderCommunityPost(post)));
+    }
+    communityNextBefore = data.nextBefore;
+    loadMoreRow.classList.toggle('hidden', !data.hasMore);
+  } catch (err) {
+    if (reset) {
+      feed.innerHTML = `<div class="community-empty">${t('communityUnreachable')}</div>`;
+    }
+    loadMoreRow.classList.add('hidden');
+  }
+}
+
+document.getElementById('communityLoadMoreBtn').addEventListener('click', () => loadCommunityPosts(false));
+document.getElementById('communitySearch').addEventListener('input', e => {
+  communityQuery = e.target.value.trim();
+  clearTimeout(window._communitySearchDebounce);
+  window._communitySearchDebounce = setTimeout(() => loadCommunityPosts(true), 350);
+});
+
+document.getElementById('communitySubmitBtn').addEventListener('click', async () => {
+  const authorInput = document.getElementById('communityAuthor');
+  const titleInput = document.getElementById('communityPostTitle');
+  const messageInput = document.getElementById('communityPostMessage');
+  const submitBtn = document.getElementById('communitySubmitBtn');
+
+  const title = titleInput.value.trim();
+  const message = messageInput.value.trim();
+  if (!title || !message) {
+    setStatus('error', t('communityFillFields'));
+    return;
+  }
+
+  submitBtn.disabled = true;
+  try {
+    const res = await fetch(`${COMMUNITY_API_URL}/api/community/posts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        author: authorInput.value.trim(),
+        title, message,
+        fileName: currentFileBase || null,
+      }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || 'request failed');
+    }
+    const data = await res.json();
+    saveOwnerKey(data.post.id, data.ownerKey);
+    titleInput.value = '';
+    messageInput.value = '';
+    setStatus('success', t('communityPosted'));
+    loadCommunityPosts(true);
+  } catch (err) {
+    setStatus('error', t('communityPostFailed', { err: err.message }));
+  }
+  submitBtn.disabled = false;
+});
+
+function setStatus(type, msg) {
+  statusEl.className = `status ${type}`;
+  statusEl.textContent = msg;
+}
+function clearStatus() {
+  statusEl.className = 'status';
+  statusEl.textContent = '';
+}
+function setProgress(pct, label) {
+  progressWrap.classList.remove('hidden');
+  progressFill.style.width = `${pct}%`;
+  progressPct.textContent = `${pct}%`;
+  if (label) progressLabel.textContent = label;
+}
+function hideProgress() { progressWrap.classList.add('hidden'); }
+
+['dragover','dragenter'].forEach(evt => dropZone.addEventListener(evt, e => { e.preventDefault(); dropZone.classList.add('over'); }));
+['dragleave','dragend','drop'].forEach(evt => dropZone.addEventListener(evt, e => { e.preventDefault(); dropZone.classList.remove('over'); }));
+dropZone.addEventListener('drop', e => {
+  const files = e.dataTransfer.files;
+  if (files && files.length) handleFiles(files);
+});
+fileInput.addEventListener('change', e => {
+  const files = e.target.files;
+  if (files && files.length) handleFiles(files);
+  fileInput.value = '';
+});
+
+function readFileAsArrayBuffer(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the file.'));
+    reader.onload = () => resolve(reader.result);
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+async function expandZipFile(zipFile) {
+  if (typeof JSZip === 'undefined') {
+    throw new Error('JSZip failed to load — check your network connection and try again.');
+  }
+  const zipBuf = await zipFile.arrayBuffer();
+  const zip = await JSZip.loadAsync(zipBuf);
+  const entries = Object.values(zip.files).filter(e => !e.dir && /\.(flp|flm)$/i.test(e.name));
+  const out = [];
+  for (const entry of entries) {
+    const buf = await entry.async('arraybuffer');
+    const baseName = entry.name.split('/').pop();
+    out.push(new File([buf], baseName, { type: 'application/octet-stream' }));
+  }
+  return out;
+}
+
+async function handleFiles(fileList) {
+  const rawFiles = Array.from(fileList).filter(f => /\.(flp|flm|zip)$/i.test(f.name) || f.name.indexOf('.') === -1);
+  if (!rawFiles.length) return;
+  clearStatus();
+  detPanel.classList.add('hidden');
+  showcasePanel.classList.add('hidden');
+  batchPanel.classList.add('hidden');
+  btnRow.classList.add('hidden'); formatRow.classList.add('hidden');
+  const tb = document.getElementById('testBanner');
+  if (tb) tb.classList.add('hidden');
+  if (typeof stopPlayback === 'function') stopPlayback();
+
+  const zipFiles = rawFiles.filter(f => /\.zip$/i.test(f.name));
+  const directFiles = rawFiles.filter(f => !/\.zip$/i.test(f.name));
+  let files = [...directFiles];
+
+  if (zipFiles.length) {
+    setProgress(8, t('extractingZip'));
+    for (const zf of zipFiles) {
+      try {
+        const found = await expandZipFile(zf);
+        if (!found.length) {
+          setStatus('info', t('zipNoFlpFound', { name: zf.name }));
+        } else {
+          setStatus('success', t('zipExtracted', { n: found.length, name: zf.name }));
+        }
+        files.push(...found);
+      } catch (err) {
+        setStatus('error', t('zipExtractFailed', { name: zf.name, err: err.message }));
+      }
+    }
+  }
+
+  if (!files.length) { hideProgress(); return; }
+
+  if (files.length === 1) {
+    handleSingleFile(files[0]);
+  } else {
+    handleBatchFiles(files);
+  }
+}
+
+function pickParserClass(filename) {
+  return /\.flm$/i.test(filename) ? FLMParser : FLPParser;
+}
+
+function handleSingleFile(file) {
+  currentFileBase = file.name.replace(/\.(flp|flm)$/i, '') || 'project';
+  const isFlm = /\.flm$/i.test(file.name);
+  playUploadIntro();
+  setProgress(10, t('readingFile'));
+  readFileAsArrayBuffer(file).then(buf => {
+    setProgress(55, isFlm ? t('parsingFlmChunks') : t('parsingFlpEvents'));
+    setTimeout(() => {
+      try {
+        currentBuf = buf;
+        const ParserClass = pickParserClass(file.name);
+        const parser = new ParserClass(currentBuf);
+        const proj = parser.parse();
+        currentProj = proj;
+        setProgress(100, t('done'));
+        setTimeout(hideProgress, 350);
+        activePatternIdx = 0;
+        activeArrIdx = 0;
+        pushHistory(file, buf, proj);
+
+        if (currentMode === 'showcase' && isFlm) {
+          renderFlmShowcase(proj, currentBuf, file);
+          setStatus('info', t('previewingHitConvert', { title: proj.title }));
+        } else if (currentMode === 'showcase') {
+          renderShowcase(proj, currentBuf, file);
+          setStatus('info', t('previewingHitConvert', { title: proj.title }));
+        } else {
+          renderDetection(proj);
+          if (proj.warnings.length) {
+            setStatus('info', t('parsedWithWarnings', { n: proj.warnings.length }));
+          } else {
+            setStatus('success', t('parsedSuccessfully', { title: proj.title }));
+          }
+          btnRow.classList.remove('hidden'); formatRow.classList.remove('hidden');
+          showTestBanner(proj);
+          celebrateConversion();
+        }
+      } catch (err) {
+        hideProgress();
+        setStatus('error', t('failedToParse', { err: err.message }));
+      }
+    }, 30);
+  }).catch(err => { hideProgress(); setStatus('error', err.message); });
+}
+
+function handleBatchFiles(files) {
+  setProgress(10, t('parsingNFiles', { n: files.length }));
+  const results = [];
+  let done = 0;
+  const processNext = () => {
+    if (done >= files.length) {
+      hideProgress();
+      renderBatch(results);
+      const okCount = results.filter(r => !r.error).length;
+      setStatus(okCount === results.length ? 'success' : 'info', t('batchDone', { ok: okCount, total: results.length }));
+      return;
+    }
+    const file = files[done];
+    readFileAsArrayBuffer(file).then(buf => {
+      try {
+        const ParserClass = pickParserClass(file.name);
+        const parser = new ParserClass(buf);
+        const proj = parser.parse();
+        pushHistory(file, buf, proj);
+        results.push({ file, buf, proj, base: file.name.replace(/\.(flp|flm)$/i, '') || 'project' });
+      } catch (err) {
+        results.push({ file, error: err.message });
+      }
+      done++;
+      setProgress(10 + Math.round((done / files.length) * 85), t('parsingProgress', { done, total: files.length }));
+      setTimeout(processNext, 10);
+    }).catch(err => {
+      results.push({ file, error: err.message });
+      done++;
+      setTimeout(processNext, 10);
+    });
+  };
+  processNext();
+}
+
+function renderBatch(results) {
+  batchBody.innerHTML = '';
+  const list = document.createElement('div');
+  list.className = 'batch-list';
+  results.forEach(r => {
+    const item = document.createElement('div');
+    item.className = 'batch-item';
+    if (r.error) {
+      item.innerHTML = `
+        <div class="batch-item-head">
+          <div class="batch-item-title">${escapeHtml(r.file.name)}</div>
+          <div class="batch-item-meta">${(r.file.size / 1024).toFixed(0)} KB</div>
+        </div>
+        <div class="batch-error">${t('batchFailed', { err: escapeHtml(r.error) })}</div>`;
+      list.appendChild(item);
+      return;
+    }
+    const totalNotes = r.proj.patterns.reduce((s, p) => s + p.notes.length, 0);
+    item.innerHTML = `
+      <div class="batch-item-head">
+        <div class="batch-item-title">${escapeHtml(r.proj.title)}</div>
+        <div class="batch-item-meta">${r.proj.channels.length} ${t('chAbbr')} · ${r.proj.patterns.length} ${t('patAbbr')} · ${totalNotes} ${t('notesAbbr')}</div>
+      </div>
+      <div class="batch-item-actions">
+        <button class="batch-mini-btn" data-act="open">${t('openFullView')}</button>
+        <button class="batch-mini-btn" data-act="mid">⬇ .mid</button>
+        <button class="batch-mini-btn" data-act="json">⬇ .json</button>
+        <button class="batch-mini-btn" data-act="flm">⬇ .flm (A)</button>
+      </div>`;
+    item.querySelector('[data-act="open"]').addEventListener('click', () => {
+      currentBuf = r.buf;
+      currentProj = r.proj;
+      currentFileBase = r.base;
+      activePatternIdx = 0;
+      activeArrIdx = 0;
+      batchPanel.classList.add('hidden');
+      renderDetection(r.proj);
+      btnRow.classList.remove('hidden'); formatRow.classList.remove('hidden');
+    });
+    item.querySelector('[data-act="mid"]').addEventListener('click', () => {
+      const bytes = new MidiWriter(r.proj).build();
+      downloadBlob(new Blob([bytes], { type: 'audio/midi' }), `${r.base}.mid`);
+    });
+    item.querySelector('[data-act="json"]').addEventListener('click', () => {
+      downloadBlob(new Blob([JSON.stringify(r.proj, null, 2)], { type: 'application/json' }), `${r.base}.analysis.json`);
+    });
+    item.querySelector('[data-act="flm"]').addEventListener('click', () => {
+      const bytes = new RealFlmWriter(r.proj).build();
+      downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), `${r.base}.flm`);
+    });
+    list.appendChild(item);
+  });
+  batchBody.appendChild(list);
+  batchPanel.classList.remove('hidden');
+}
+
+function scanRawEvents(buf) {
+  const dv = new DataView(buf);
+  const stats = { total: 0, byte: 0, word: 0, dword: 0, data: 0, byId: {} };
+  let pos = 14;
+  if (pos + 8 > buf.byteLength) return stats;
+  const dlen = dv.getUint32(pos + 4, true);
+  pos += 8;
+  const end = Math.min(pos + dlen, buf.byteLength);
+  let safety = 0;
+  while (pos < end - 1 && ++safety < 4000000) {
+    const id = dv.getUint8(pos);
+    pos += 1;
+    stats.byId[id] = (stats.byId[id] || 0) + 1;
+    stats.total++;
+    if (id < 64) { stats.byte++; pos += 1; }
+    else if (id < 128) { stats.word++; pos += 2; }
+    else if (id < 192) { stats.dword++; pos += 4; }
+    else {
+      stats.data++;
+      let n = 0, shift = 0, b;
+      do {
+        if (pos >= buf.byteLength) return stats;
+        b = dv.getUint8(pos); pos += 1;
+        n |= (b & 0x7F) << shift; shift += 7;
+      } while (b & 0x80);
+      pos += (n >>> 0);
+    }
+    if (pos > end) break;
+  }
+  return stats;
+}
+
+function hexDump(buf, maxBytes) {
+  const bytes = new Uint8Array(buf, 0, Math.min(maxBytes, buf.byteLength));
+  const lines = [];
+  for (let row = 0; row < bytes.length; row += 16) {
+    const chunk = bytes.slice(row, row + 16);
+    const hex = Array.from(chunk).map(b => b.toString(16).padStart(2, '0')).join(' ').padEnd(47, ' ');
+    const ascii = Array.from(chunk).map(b => (b >= 32 && b < 127) ? String.fromCharCode(b) : '.').join('');
+    lines.push(`${row.toString(16).padStart(6, '0')}  ${hex} <span class="hex-ascii">${escapeHtml(ascii)}</span>`);
+  }
+  return lines.join('\n');
+}
+
+// Exact chunk tree when the lengths tile the file; the tolerant scan otherwise.
+function flmChunkTree(buf, maxNodes) {
+  const bytes = new Uint8Array(buf);
+  const top = bytes.length > 4 ? readFlmChunks(bytes, new DataView(buf), 4, bytes.length) : null;
+  if (!top) return scanFlmChunkTree(buf, maxNodes);
+  const nodes = [];
+  const walk = (list, depth) => list.forEach(n => {
+    if (nodes.length >= maxNodes) return;
+    nodes.push({ tag: n.tag, length: n.length, depth, offset: n.offset });
+    if (n.children) walk(n.children, depth + 1);
+  });
+  walk(top, 0);
+  return nodes;
+}
+
+function scanFlmChunkTree(buf, maxNodes) {
+  const bytes = new Uint8Array(buf);
+  const dv = new DataView(buf);
+  const nodes = [];
+  function isUpperTag(off) {
+    if (off + 4 > bytes.length) return false;
+    for (let i = 0; i < 4; i++) {
+      const c = bytes[off + i];
+      if (!((c >= 65 && c <= 90) || (c >= 48 && c <= 57))) return false;
+    }
+    return true;
+  }
+  function walk(offset, end, depth) {
+    let safety = 0;
+    while (offset + 8 <= end && ++safety < 20000 && nodes.length < maxNodes) {
+      if (!isUpperTag(offset)) { offset++; continue; }
+      const tag = new TextDecoder('ascii').decode(bytes.subarray(offset, offset + 4));
+      let length;
+      try { length = dv.getUint32(offset + 4, true); } catch (e) { offset++; continue; }
+      const payloadStart = offset + 8, payloadEnd = payloadStart + length;
+      if (length < 0 || payloadEnd > end || payloadEnd > bytes.length || payloadEnd <= payloadStart) { offset++; continue; }
+      nodes.push({ tag, length, depth, offset });
+      if (['CHNL', 'CLIP', 'RACK', 'TRKH'].includes(tag)) walk(payloadStart, payloadEnd, depth + 1);
+      offset = payloadEnd;
+    }
+  }
+  let scanStart = 284;
+  let chunkStart = -1;
+  for (let i = scanStart; i < bytes.length - 4; i++) { if (isUpperTag(i)) { chunkStart = i; break; } }
+  if (chunkStart >= 0) walk(chunkStart, bytes.length, 0);
+  return nodes;
+}
+
+function renderFlmShowcase(proj, buf, file) {
+  showcaseBody.innerHTML = '';
+
+  const grid = document.createElement('div');
+  grid.className = 'info-grid';
+  const cards = [
+    [t('fileSize'), `${(file.size / 1024).toFixed(1)}<span class="info-unit"> KB</span>`],
+    [t('title'), escapeHtml(proj.title)],
+    [t('tempo'), `${proj.tempo.toFixed(1)}<span class="info-unit"> BPM</span>`],
+    [t('channels'), proj.channels.length],
+    [t('clips'), proj.patterns.length],
+    [t('notesLabel'), proj.patterns.reduce((s, p) => s + p.notes.length, 0)],
+  ];
+  cards.forEach(([label, value]) => {
+    const card = document.createElement('div');
+    card.className = 'info-card';
+    card.innerHTML = `<div class="info-label">${label}</div><div class="info-value">${value}</div>`;
+    grid.appendChild(card);
+  });
+  showcaseBody.appendChild(grid);
+
+  const note = document.createElement('div');
+  note.className = 'note-box';
+  note.innerHTML = t('flmShowcaseNote');
+  showcaseBody.appendChild(note);
+
+  const treeLabel = document.createElement('div');
+  treeLabel.className = 'section-label';
+  treeLabel.textContent = t('chunkTree');
+  showcaseBody.appendChild(treeLabel);
+
+  const nodes = flmChunkTree(buf, 400);
+  const treeBox = document.createElement('div');
+  treeBox.className = 'hex-dump';
+  treeBox.style.maxHeight = '260px';
+  treeBox.style.overflowY = 'auto';
+  treeBox.innerHTML = nodes.map(n => {
+    const indent = '  '.repeat(n.depth);
+    return `${indent}<span class="hex-ascii">${n.tag}</span>  len=${n.length}  @${n.offset}`;
+  }).join('\n') || t('noChunksFound');
+  showcaseBody.appendChild(treeBox);
+
+  const hexLabel = document.createElement('div');
+  hexLabel.className = 'section-label';
+  hexLabel.textContent = t('first128Bytes');
+  showcaseBody.appendChild(hexLabel);
+
+  const hexBox = document.createElement('div');
+  hexBox.className = 'hex-dump';
+  hexBox.innerHTML = hexDump(buf, 128);
+  showcaseBody.appendChild(hexBox);
+
+  const convertRow = document.createElement('div');
+  convertRow.className = 'btn-row';
+  convertRow.innerHTML = `<button class="btn btn-primary" id="convertNowBtnFlm">${t('convertNow')}</button>`;
+  showcaseBody.appendChild(convertRow);
+  convertRow.querySelector('#convertNowBtnFlm').addEventListener('click', () => {
+    showcasePanel.classList.add('hidden');
+    renderDetection(proj);
+    btnRow.classList.remove('hidden'); formatRow.classList.remove('hidden');
+    if (proj.warnings.length) {
+      setStatus('info', t('parsedWithWarnings', { n: proj.warnings.length }));
+    } else {
+      setStatus('success', t('parsedSuccessfully', { title: proj.title }));
+    }
+    showTestBanner(proj);
+    celebrateConversion();
+  });
+
+  showcasePanel.classList.remove('hidden');
+}
+
+function renderShowcase(proj, buf, file) {
+  showcaseBody.innerHTML = '';
+  const rawStats = scanRawEvents(buf);
+
+  const grid = document.createElement('div');
+  grid.className = 'info-grid';
+  const cards = [
+    [t('fileSize'), `${(file.size / 1024).toFixed(1)}<span class="info-unit"> KB</span>`],
+    [t('format'), proj.format],
+    ['PPQ', proj.ppq],
+    [t('headerChannels'), proj.numChannelsHeader],
+    [t('totalEvents'), rawStats.total],
+    [t('byteEvents'), rawStats.byte],
+    [t('wordEvents'), rawStats.word],
+    [t('dwordEvents'), rawStats.dword],
+    [t('varLengthEvents'), rawStats.data],
+    [t('uniqueEventIds'), Object.keys(rawStats.byId).length],
+  ];
+  cards.forEach(([label, value]) => {
+    const card = document.createElement('div');
+    card.className = 'info-card';
+    card.innerHTML = `<div class="info-label">${label}</div><div class="info-value">${value}</div>`;
+    grid.appendChild(card);
+  });
+  showcaseBody.appendChild(grid);
+
+  const histLabel = document.createElement('div');
+  histLabel.className = 'section-label';
+  histLabel.textContent = t('mostFrequentIds');
+  showcaseBody.appendChild(histLabel);
+
+  const histList = document.createElement('div');
+  histList.className = 'hist-list';
+  const topIds = Object.entries(rawStats.byId).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const maxCount = topIds.length ? topIds[0][1] : 1;
+  topIds.forEach(([id, count]) => {
+    const name = Object.keys(EV).find(k => EV[k] === Number(id));
+    const row = document.createElement('div');
+    row.className = 'hist-row';
+    row.innerHTML = `
+      <div class="hist-label">${name ? name : 'id ' + id}</div>
+      <div class="hist-bar-wrap"><div class="hist-bar-fill" style="width:${(count / maxCount) * 100}%"></div></div>
+      <div class="hist-count">${count}</div>`;
+    histList.appendChild(row);
+  });
+  showcaseBody.appendChild(histList);
+
+  const hexLabel = document.createElement('div');
+  hexLabel.className = 'section-label';
+  hexLabel.textContent = t('first128Bytes');
+  showcaseBody.appendChild(hexLabel);
+
+  const hexBox = document.createElement('div');
+  hexBox.className = 'hex-dump';
+  hexBox.innerHTML = hexDump(buf, 128);
+  showcaseBody.appendChild(hexBox);
+
+  const convertRow = document.createElement('div');
+  convertRow.className = 'btn-row';
+  convertRow.innerHTML = `<button class="btn btn-primary" id="convertNowBtn">${t('convertNow')}</button>`;
+  showcaseBody.appendChild(convertRow);
+  convertRow.querySelector('#convertNowBtn').addEventListener('click', () => {
+    showcasePanel.classList.add('hidden');
+    renderDetection(proj);
+    btnRow.classList.remove('hidden'); formatRow.classList.remove('hidden');
+    if (proj.warnings.length) {
+      setStatus('info', t('parsedWithWarnings', { n: proj.warnings.length }));
+    } else {
+      setStatus('success', t('parsedSuccessfully', { title: proj.title }));
+    }
+    showTestBanner(proj);
+    celebrateConversion();
+  });
+
+  showcasePanel.classList.remove('hidden');
+}
+
+function playUploadIntro() {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const el = document.createElement('div');
+  el.className = 'upload-intro';
+  el.textContent = '🎵';
+  el.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1100);
+}
+
+function haptic(pattern) {
+  try {
+    if (navigator.vibrate) navigator.vibrate(pattern);
+  } catch (e) {}
+}
+
+function celebrateConversion() {
+  haptic([30, 40, 30, 40, 60]);
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const overlay = document.createElement('div');
+  overlay.className = 'celebrate-overlay';
+  document.body.appendChild(overlay);
+  const emojis = ['🎉', '👏', '🙌', '✨', '💜', '🎊'];
+  const count = 26;
+  for (let i = 0; i < count; i++) {
+    const span = document.createElement('span');
+    span.className = 'confetti-piece';
+    span.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+    span.style.left = `${Math.random() * 100}vw`;
+    span.style.fontSize = `${1.1 + Math.random() * 1.4}rem`;
+    const duration = 1.4 + Math.random() * 1.1;
+    span.style.animationDuration = `${duration}s`;
+    span.style.animationDelay = `${Math.random() * 0.5}s`;
+    overlay.appendChild(span);
+  }
+
+  const banner = document.createElement('div');
+  banner.className = 'crowd-banner';
+  banner.innerHTML = `<div class="crowd-emojis">👏🙌👏</div><div class="crowd-text">${t('crowdCheer')}</div>`;
+  document.body.appendChild(banner);
+
+  setTimeout(() => { overlay.remove(); banner.remove(); }, 2600);
+}
+
+function showTestBanner(proj) {
+  const banner = document.getElementById('testBanner');
+  const icon = document.getElementById('testBannerIcon');
+  const title = document.getElementById('testBannerTitle');
+  const sub = document.getElementById('testBannerSub');
+  const btn = document.getElementById('testBannerBtn');
+  if (!banner) return;
+
+  const best = proj.patterns.reduce((a, b) => (b.notes.length > (a ? a.notes.length : 0) ? b : a), null);
+  if (!best || !best.notes.length) { banner.classList.add('hidden'); return; }
+
+  icon.textContent = '🎧';
+  icon.classList.remove('testing');
+  title.textContent = t('testBannerReady');
+  title.removeAttribute('data-i18n');
+  title.setAttribute('data-i18n', 'testBannerReady');
+  sub.textContent = t('testBannerSub');
+  sub.setAttribute('data-i18n', 'testBannerSub');
+  btn.textContent = t('testBannerBtn');
+  btn.setAttribute('data-i18n', 'testBannerBtn');
+  banner.classList.remove('hidden');
+
+  const newBtn = btn.cloneNode(true);
+  btn.parentNode.replaceChild(newBtn, btn);
+  newBtn.addEventListener('click', () => {
+    if (isPlaying()) { stopPlayback(); }
+    icon.textContent = '🎵';
+    icon.classList.add('testing');
+    title.textContent = t('testBannerTesting');
+    title.removeAttribute('data-i18n');
+    sub.textContent = t('testBannerTestingSub', { name: best.name });
+    sub.removeAttribute('data-i18n');
+    newBtn.disabled = true;
+    playPattern(best, proj, () => {
+      icon.textContent = '✅';
+      icon.classList.remove('testing');
+      title.textContent = t('testBannerDone');
+      sub.textContent = t('testBannerDoneSub');
+      newBtn.disabled = false;
+      newBtn.textContent = t('testBannerBtn');
+    });
+  });
+}
+
+function renderDetection(proj) {
+  const totalNotes = proj.patterns.reduce((s, p) => s + p.notes.length, 0);
+  const totalSlides = proj.patterns.reduce((s, p) => s + p.notes.filter(n => n.slide).length, 0);
+  const patternsWithNotes = proj.patterns.filter(p => p.notes.length > 0).length;
+  let lastTick = 0;
+  proj.patterns.forEach(p => p.notes.forEach(n => { lastTick = Math.max(lastTick, n.position + n.length); }));
+  const secondsPerTick = 60 / (proj.tempo || 140) / (proj.ppq || 96);
+  const durationSec = lastTick * secondsPerTick;
+
+  detBody.innerHTML = '';
+
+  const grid = document.createElement('div');
+  grid.className = 'info-grid';
+  const cards = [
+    ['title', t('title'), escapeHtml(proj.title) || 'Untitled'],
+    ['tempo', t('tempo'), `${proj.tempo.toFixed(2)}<span class="info-unit"> BPM</span>`],
+    [null, t('timeSig'), `${proj.timeSigNum}/${proj.timeSigDen}`],
+    [null, 'PPQ', proj.ppq],
+    [null, t('channels'), proj.channels.length],
+    [null, t('patterns'), patternsWithNotes < proj.patterns.length ? `${proj.patterns.length}<span class="info-unit"> (${patternsWithNotes} ${t('withNotes')})</span>` : proj.patterns.length],
+    [null, t('notesLabel'), totalNotes],
+    [null, t('slides'), totalSlides],
+    [null, t('arrangements'), proj.arrangements.length],
+    [null, t('inserts'), proj.inserts.length],
+    [null, t('markers'), proj.timeMarkers.length],
+    [null, t('estLength'), settings.timeUnits === 'seconds' ? formatDuration(durationSec) : `${(lastTick / (proj.ppq || 96)).toFixed(1)}<span class="info-unit"> beats</span>`],
+  ];
+  cards.forEach(([field, label, value]) => {
+    const card = document.createElement('div');
+    card.className = 'info-card';
+    if (field === 'title') {
+      card.innerHTML = `<div class="info-label">${label}</div><input class="editable-value" id="editTitle" value="${escapeHtml(proj.title || '')}" maxlength="150">`;
+      card.querySelector('#editTitle').addEventListener('change', e => {
+        proj.title = e.target.value.trim() || 'Untitled';
+        haptic(15); setStatus('info', t('editedApplied'));
+      });
+    } else if (field === 'tempo') {
+      card.innerHTML = `<div class="info-label">${label}</div><input class="editable-value" id="editTempo" type="number" min="1" max="999" step="0.01" value="${proj.tempo.toFixed(2)}">`;
+      card.querySelector('#editTempo').addEventListener('change', e => {
+        const v = parseFloat(e.target.value);
+        if (v > 0) { proj.tempo = v; haptic(15); setStatus('info', t('editedApplied')); }
+      });
+    } else {
+      card.innerHTML = `<div class="info-label">${label}</div><div class="info-value">${value}</div>`;
+    }
+    grid.appendChild(card);
+  });
+  detBody.appendChild(grid);
+
+  if (proj.author || proj.genre || proj.comment || proj.version) {
+    const meta = document.createElement('div');
+    meta.className = 'stat-row';
+    if (proj.author)  meta.innerHTML += `<div class="stat"><strong>${t('author')}:</strong> ${escapeHtml(proj.author)}</div>`;
+    if (proj.genre)   meta.innerHTML += `<div class="stat"><strong>${t('genre')}:</strong> ${escapeHtml(proj.genre)}</div>`;
+    if (proj.version) meta.innerHTML += `<div class="stat"><strong>${t('flVersion')}:</strong> ${escapeHtml(proj.version)}</div>`;
+    if (proj.createdOn) meta.innerHTML += `<div class="stat"><strong>${t('created')}:</strong> ${proj.createdOn.toISOString().slice(0,10)}</div>`;
+    if (proj.timeSpentHours) meta.innerHTML += `<div class="stat"><strong>${t('timeSpent')}:</strong> ${proj.timeSpentHours.toFixed(1)}h</div>`;
+    detBody.appendChild(meta);
+  }
+
+  selectedChannels = new Set(proj.channels.map((c, i) => i));
+
+  const chLabel = document.createElement('div');
+  chLabel.className = 'section-label';
+  chLabel.textContent = `${t('channels')} (${proj.channels.length})`;
+  detBody.appendChild(chLabel);
+
+  const chSelectRow = document.createElement('div');
+  chSelectRow.className = 'select-row';
+  chSelectRow.innerHTML = `<button class="select-link" id="chSelectAll">${t('selectAll')}</button><button class="select-link" id="chSelectNone">${t('selectNone')}</button>`;
+  detBody.appendChild(chSelectRow);
+
+  const chSearch = document.createElement('input');
+  chSearch.type = 'text';
+  chSearch.className = 'search-input';
+  chSearch.placeholder = t('filterChannels');
+  detBody.appendChild(chSearch);
+
+  const chList = document.createElement('div');
+  chList.className = 'channel-list';
+  const KIND_CLASS = { Sampler: 'kind-sampler', Native: 'kind-native', Layer: 'kind-layer', Instrument: 'kind-instrument', Automation: 'kind-automation', FLM: 'kind-flm', Master: 'kind-master', Audio: 'kind-audio' };
+  proj.channels.forEach((ch, i) => {
+    const row = document.createElement('div');
+    row.className = 'channel-item';
+    const swatchColor = rgbFromFlpColor(ch.color) || colorForIndex(i);
+    const kind = ch.kind || 'Sampler';
+    const kindClass = KIND_CLASS[kind] || 'kind-sampler';
+    row.innerHTML = `
+      <input type="checkbox" class="item-check" id="chCheck${i}" checked>
+      <div class="channel-swatch" style="background:${swatchColor}"></div>
+      <div class="channel-name"><input class="editable-value chan-name-input" value="${escapeHtml(ch.name)}" maxlength="60">${ch.pluginName ? `<span class="plugin-tag">${escapeHtml(ch.pluginName)}</span>` : ''}</div>
+      <div class="channel-meta">
+        <span class="kind-badge ${kindClass}">${escapeHtml(kind)}</span>
+        <span>vol <input class="chan-num-input" type="number" min="0" max="255" value="${ch.volume}" data-field="volume"></span>
+        <span>pan <input class="chan-num-input" type="number" min="-64" max="64" value="${ch.pan}" data-field="pan"></span>
+        ${ch.cutoff !== undefined && ch.cutoff !== 128 ? `<span>cutoff ${ch.cutoff}</span>` : ''}
+        ${ch.resonance !== undefined && ch.resonance !== 0 ? `<span>reso ${ch.resonance}</span>` : ''}
+        ${ch.muted ? '<span class="off">muted</span>' : ''}
+        ${ch.enabled === false ? '<span class="off">disabled</span>' : ''}
+      </div>
+      <button class="channel-midi-btn" data-channel-idx="${i}">↓ .mid</button>
+      <button class="channel-midi-btn chan-delete-btn" data-channel-idx="${i}" title="${t('deletePost')}">✕</button>`;
+    row.querySelector('.chan-name-input').addEventListener('change', e => {
+      ch.name = e.target.value.trim() || `Channel ${i + 1}`;
+      haptic(15); setStatus('info', t('editedApplied'));
+    });
+    row.querySelectorAll('.chan-num-input').forEach(inp => {
+      inp.addEventListener('change', e => {
+        const v = parseInt(e.target.value, 10);
+        if (!isNaN(v)) { ch[e.target.dataset.field] = v; haptic(15); setStatus('info', t('editedApplied')); }
+      });
+    });
+    row.querySelector('.chan-delete-btn').addEventListener('click', () => {
+      haptic(20);
+      proj.channels.splice(i, 1);
+      setStatus('info', t('channelRemoved', { name: ch.name }));
+      renderDetection(proj);
+    });
+    row.querySelector('.item-check').addEventListener('change', e => {
+      if (e.target.checked) selectedChannels.add(i); else selectedChannels.delete(i);
+    });
+    row.querySelector('.channel-midi-btn:not(.chan-delete-btn)').addEventListener('click', () => {
+      if (!currentProj) return;
+      const bytes = new MidiWriter(getExportProj()).build({ onlyChannelIndex: i, arrangementIndex: activeArrIdx });
+      const safeName = ch.name.replace(/[^a-z0-9]+/gi, '_').slice(0, 24) || `channel_${i+1}`;
+      downloadBlob(new Blob([bytes], { type: 'audio/midi' }), `${currentFileBase}_${safeName}.mid`);
+      setStatus('success', t('generatedSingleChannelMid', { name: ch.name }));
+    });
+    chList.appendChild(row);
+  });
+  detBody.appendChild(chList);
+  chSelectRow.querySelector('#chSelectAll').addEventListener('click', () => {
+    selectedChannels = new Set(proj.channels.map((c, i) => i));
+    chList.querySelectorAll('.item-check').forEach(cb => cb.checked = true);
+  });
+  chSelectRow.querySelector('#chSelectNone').addEventListener('click', () => {
+    selectedChannels = new Set();
+    chList.querySelectorAll('.item-check').forEach(cb => cb.checked = false);
+  });
+  chSearch.addEventListener('input', () => {
+    const q = chSearch.value.trim().toLowerCase();
+    Array.from(chList.children).forEach((row, i) => {
+      const match = !q || proj.channels[i].name.toLowerCase().includes(q);
+      row.classList.toggle('hidden', !match);
+    });
+  });
+
+  selectedPatterns = new Set(proj.patterns.map((p, i) => i));
+
+  const patLabel = document.createElement('div');
+  patLabel.className = 'section-label';
+  patLabel.textContent = `${t('patterns')} (${proj.patterns.length})`;
+  detBody.appendChild(patLabel);
+
+  const patSelectRow = document.createElement('div');
+  patSelectRow.className = 'select-row';
+  patSelectRow.innerHTML = `<button class="select-link" id="patSelectAll">${t('selectAll')}</button><button class="select-link" id="patSelectNone">${t('selectNone')}</button><button class="select-link" id="patHideEmpty">${t('hideEmpty')}</button>`;
+  detBody.appendChild(patSelectRow);
+
+  const patSearch = document.createElement('input');
+  patSearch.type = 'text';
+  patSearch.className = 'search-input';
+  patSearch.placeholder = t('filterPatterns');
+  detBody.appendChild(patSearch);
+
+  const tagList = document.createElement('div');
+  tagList.className = 'tag-list';
+  activePatternIdx = proj.patterns.findIndex(p => p.notes.length) ;
+  if (activePatternIdx < 0) activePatternIdx = 0;
+  proj.patterns.forEach((pat, i) => {
+    const tag = document.createElement('div');
+    tag.className = 'tag' + (i === activePatternIdx ? ' active' : '') + (pat.notes.length ? '' : ' muted');
+    const swatchColor = rgbFromFlpColor(pat.color) || colorForIndex(i);
+    tag.innerHTML = `<input type="checkbox" class="item-check" checked><span class="tag-swatch" style="background:${swatchColor}"></span><input class="pat-name-input" value="${escapeHtml(pat.name)}" size="${Math.max(4, pat.name.length)}"> <span class="tag-count">${pat.audioPath ? '🔊' : pat.notes.length}</span>`;
+    if (pat.audioPath) tag.title = pat.audioPath;
+    tag.style.cursor = 'pointer';
+    tag.querySelector('.item-check').addEventListener('click', e => e.stopPropagation());
+    tag.querySelector('.item-check').addEventListener('change', e => {
+      if (e.target.checked) selectedPatterns.add(i); else selectedPatterns.delete(i);
+    });
+    const nameInput = tag.querySelector('.pat-name-input');
+    nameInput.addEventListener('click', e => e.stopPropagation());
+    nameInput.addEventListener('change', e => {
+      pat.name = e.target.value.trim() || `Pattern ${i + 1}`;
+      e.target.value = pat.name;
+      haptic(15); setStatus('info', t('editedApplied'));
+    });
+    tag.addEventListener('click', () => {
+      activePatternIdx = i;
+      tagList.querySelectorAll('.tag').forEach(t => t.classList.remove('active'));
+      tag.classList.add('active');
+      drawPianoRoll(proj.patterns[i]);
+      stopPlayback();
+      const btn = document.getElementById('playPatternBtn');
+      const st = document.getElementById('playStatus');
+      if (btn) btn.textContent = t('playPattern');
+      if (st) st.textContent = '';
+    });
+    tagList.appendChild(tag);
+  });
+  detBody.appendChild(tagList);
+  patSelectRow.querySelector('#patSelectAll').addEventListener('click', () => {
+    selectedPatterns = new Set(proj.patterns.map((p, i) => i));
+    tagList.querySelectorAll('.item-check').forEach(cb => cb.checked = true);
+  });
+  patSelectRow.querySelector('#patSelectNone').addEventListener('click', () => {
+    selectedPatterns = new Set();
+    tagList.querySelectorAll('.item-check').forEach(cb => cb.checked = false);
+  });
+  let hideEmptyPatterns = false;
+  const hideEmptyBtn = patSelectRow.querySelector('#patHideEmpty');
+  function applyPatternFilters() {
+    const q = patSearch.value.trim().toLowerCase();
+    Array.from(tagList.children).forEach((tag, i) => {
+      const pat = proj.patterns[i];
+      const matchesSearch = !q || pat.name.toLowerCase().includes(q);
+      const matchesEmpty = !hideEmptyPatterns || pat.notes.length > 0;
+      tag.classList.toggle('hidden', !(matchesSearch && matchesEmpty));
+    });
+  }
+  hideEmptyBtn.addEventListener('click', () => {
+    hideEmptyPatterns = !hideEmptyPatterns;
+    hideEmptyBtn.textContent = hideEmptyPatterns ? t('showEmpty') : t('hideEmpty');
+    applyPatternFilters();
+  });
+  patSearch.addEventListener('input', applyPatternFilters);
+
+  const rollWrap = document.createElement('div');
+  rollWrap.className = 'piano-roll';
+  rollWrap.innerHTML = '<canvas id="rollCanvas"></canvas>';
+  detBody.appendChild(rollWrap);
+
+  const playRow = document.createElement('div');
+  playRow.className = 'play-row';
+  playRow.innerHTML = `<button class="play-btn" id="playPatternBtn">${t('playPattern')}</button><span class="play-status" id="playStatus"></span>`;
+  detBody.appendChild(playRow);
+  const playBtn = playRow.querySelector('#playPatternBtn');
+  const playStatus = playRow.querySelector('#playStatus');
+  playBtn.addEventListener('click', () => {
+    haptic(20);
+    if (isPlaying()) {
+      stopPlayback();
+      playBtn.textContent = t('playPattern');
+      playStatus.textContent = '';
+    } else {
+      const pat = proj.patterns[activePatternIdx];
+      if (!pat || !pat.notes.length) { playStatus.textContent = t('noNotesInPattern'); return; }
+      playPattern(pat, proj, () => { playBtn.textContent = t('playPattern'); playStatus.textContent = ''; });
+      playBtn.textContent = t('stopPattern');
+      playStatus.textContent = t('playingPattern', { name: pat.name });
+    }
+  });
+
+  if (proj.patterns.length) {
+    requestAnimationFrame(() => drawPianoRoll(proj.patterns[activePatternIdx]));
+  } else {
+    rollWrap.innerHTML = `<div class="empty-hint">${t('noPatternsDetected')}</div>`;
+  }
+
+  if (proj.timeMarkers.length) {
+    const tmLabel = document.createElement('div');
+    tmLabel.className = 'section-label';
+    tmLabel.textContent = `${t('timeMarkers')} (${proj.timeMarkers.length})`;
+    detBody.appendChild(tmLabel);
+    const tmList = document.createElement('div');
+    tmList.className = 'tag-list';
+    proj.timeMarkers.forEach(tm => {
+      const chip = document.createElement('div');
+      chip.className = 'marker-chip';
+      const sig = tm.numerator !== undefined ? ` ${tm.numerator}/${tm.denominator}` : '';
+      chip.textContent = `${tm.name || 'Marker'} @ ${tm.position}${sig}`;
+      tmList.appendChild(chip);
+    });
+    detBody.appendChild(tmList);
+  }
+
+  if (proj.arrangements.length) {
+    const arrLabel = document.createElement('div');
+    arrLabel.className = 'section-label';
+    arrLabel.textContent = t('arrangementPlaylist');
+    detBody.appendChild(arrLabel);
+
+    if (proj.arrangements.length > 1) {
+      const tabs = document.createElement('div');
+      tabs.className = 'arr-tabs';
+      proj.arrangements.forEach((arr, i) => {
+        const tab = document.createElement('div');
+        tab.className = 'arr-tab' + (i === activeArrIdx ? ' active' : '');
+        tab.textContent = arr.name;
+        tab.addEventListener('click', () => {
+          activeArrIdx = i;
+          tabs.querySelectorAll('.arr-tab').forEach(t => t.classList.remove('active'));
+          tab.classList.add('active');
+          drawTracks(proj.arrangements[i]);
+        });
+        tabs.appendChild(tab);
+      });
+      detBody.appendChild(tabs);
+    }
+
+    const trackWrap = document.createElement('div');
+    trackWrap.id = 'trackWrap';
+    detBody.appendChild(trackWrap);
+    drawTracks(proj.arrangements[activeArrIdx]);
+  }
+
+  if (proj.inserts.length) {
+    const mixLabel = document.createElement('div');
+    mixLabel.className = 'section-label';
+    mixLabel.textContent = `${t('mixer')} (${proj.inserts.length} ${t('inserts')})`;
+    detBody.appendChild(mixLabel);
+    const mixList = document.createElement('div');
+    mixList.className = 'channel-list';
+    proj.inserts.forEach((ins, i) => {
+      const params = proj.mixerParams[i] || {};
+      const volPct = params.volume !== undefined ? Math.round((params.volume / 12800) * 100) : null;
+      const row = document.createElement('div');
+      row.className = 'mixer-strip';
+      const swatchColor = rgbFromFlpColor(ins.color) || colorForIndex(i);
+      const fx = (ins.slots || []).filter(s => s.pluginName).map(s => s.pluginName);
+      row.innerHTML = `
+        <div class="mixer-swatch" style="background:${swatchColor}"></div>
+        <div class="mixer-name"><span>${escapeHtml(ins.name)}</span>${fx.length ? `<span class="plugin-tag">${escapeHtml(fx.join(' · '))}</span>` : ''}</div>
+        ${volPct !== null ? `<div class="mixer-bar-wrap"><div class="mixer-bar-fill" style="width:${Math.max(0,Math.min(100,volPct))}%"></div></div>` : ''}
+        <div class="mixer-meta">
+          ${volPct !== null ? `<span>${volPct}%</span>` : ''}
+          ${ins.enabled === false ? '<span class="off">off</span>' : ''}
+          ${ins.solo ? '<span>solo</span>' : ''}
+        </div>`;
+      mixList.appendChild(row);
+    });
+    detBody.appendChild(mixList);
+  }
+
+  if (proj.effectsUsed && proj.effectsUsed.length) {
+    const fxLabel = document.createElement('div');
+    fxLabel.className = 'section-label';
+    fxLabel.textContent = `${t('instrumentsEffects')} (${proj.effectsUsed.length})`;
+    detBody.appendChild(fxLabel);
+    const fxList = document.createElement('div');
+    fxList.className = 'tag-list';
+    proj.effectsUsed.forEach(name => {
+      const tag = document.createElement('div');
+      tag.className = 'tag';
+      tag.textContent = name;
+      fxList.appendChild(tag);
+    });
+    detBody.appendChild(fxList);
+  }
+
+  if (proj.warnings.length) {
+    const box = document.createElement('div');
+    box.className = 'warning-box';
+    box.innerHTML = `<strong>${t('warnings')}</strong><ul>${proj.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>`;
+    detBody.appendChild(box);
+  }
+
+  const note = document.createElement('div');
+  note.className = 'note-box';
+  note.innerHTML = t('noteBoxHtml');
+  detBody.appendChild(note);
+
+  const labLabel = document.createElement('div');
+  labLabel.className = 'section-label';
+  labLabel.textContent = t('flmLab');
+  detBody.appendChild(labLabel);
+
+  const labRow = document.createElement('div');
+  labRow.className = 'lab-row';
+  labRow.innerHTML = `
+    <div class="lab-btn" id="labA">
+      <div class="lab-title">${t('variantA')}</div>
+      <div class="lab-sub">${t('variantASub')}</div>
+    </div>
+    <div class="lab-btn" id="labB">
+      <div class="lab-title">${t('variantB')}</div>
+      <div class="lab-sub">${t('variantBSub')}</div>
+    </div>`;
+  detBody.appendChild(labRow);
+  labRow.querySelector('#labA').addEventListener('click', () => {
+    const bytes = new FLMWriter(getExportProj()).build({ channelFilter: selectedChannels, patternFilter: selectedPatterns, arrangementIndex: proj.arrangements.length ? activeArrIdx : null });
+    downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), `${currentFileBase}.variantA.flm`);
+    setStatus('info', currentLang === 'pt'
+      ? `Variante A gerada (${(bytes.length/1024).toFixed(1)} KB) a partir da seleção atual. Teste no FL Studio Mobile e me conta o que rolou.`
+      : `Generated Variant A (${(bytes.length/1024).toFixed(1)} KB) from the current selection. Test in FL Studio Mobile and tell me what happens.`);
+  });
+  labRow.querySelector('#labB').addEventListener('click', () => {
+    const bytes = new FLMWriterJSON(getExportProj()).build({ channelFilter: selectedChannels, patternFilter: selectedPatterns, arrangementIndex: proj.arrangements.length ? activeArrIdx : null });
+    downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), `${currentFileBase}.variantB.flm`);
+    setStatus('info', currentLang === 'pt'
+      ? `Variante B gerada (${(bytes.length/1024).toFixed(1)} KB) a partir da seleção atual. Teste no FL Studio Mobile e me conta o que rolou.`
+      : `Generated Variant B (${(bytes.length/1024).toFixed(1)} KB) from the current selection. Test in FL Studio Mobile and tell me what happens.`);
+  });
+
+  detPanel.classList.remove('hidden');
+}
+
+function drawTracks(arr) {
+  const wrap = document.getElementById('trackWrap');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  if (!arr || !arr.tracks.length) {
+    wrap.innerHTML = `<div class="track-empty-hint">${t('noTracksDetected')}</div>`;
+    return;
+  }
+
+  let maxEnd = 1;
+  arr.tracks.forEach(t => t.items.forEach(it => { maxEnd = Math.max(maxEnd, it.position + it.length); }));
+
+  const list = document.createElement('div');
+  list.className = 'track-list';
+  const sortedTracks = [...arr.tracks].sort((a, b) => (a._row ?? a.index) - (b._row ?? b.index));
+  sortedTracks.forEach((track, ti) => {
+    const row = document.createElement('div');
+    row.className = 'track-row';
+    const swatchColor = rgbFromFlpColor(track.color) || colorForIndex(ti);
+    row.innerHTML = `
+      <div class="track-color" style="background:${swatchColor}"></div>
+      <div class="track-name${track.enabled === false ? ' off' : ''}">${escapeHtml(track.name)}</div>
+      <div class="track-lane"></div>`;
+    const lane = row.querySelector('.track-lane');
+    track.items.forEach(it => {
+      const bar = document.createElement('div');
+      bar.className = 'track-item';
+      bar.title = it.label;
+      bar.style.left = `${(it.position / maxEnd) * 100}%`;
+      bar.style.width = `${Math.max(0.6, (it.length / maxEnd) * 100)}%`;
+      bar.style.background = it.kind === 'pattern' ? swatchColor : '#9090C0';
+      lane.appendChild(bar);
+    });
+    list.appendChild(row);
+  });
+  wrap.appendChild(list);
+}
+
+function drawPianoRoll(pattern, playheadFrac) {
+  const canvas = document.getElementById('rollCanvas');
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth || 600, h = canvas.clientHeight || 130;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  if (!pattern || !pattern.notes.length) {
+    if (pattern && pattern.audioPath) {
+      ctx.fillStyle = '#4FA3FF';
+      ctx.font = '12px monospace';
+      ctx.fillText(`🔊 ${pattern.audioPath.split(/[\\/]/).pop()}`, 10, h / 2 + 4);
+    }
+    return;
+  }
+
+  let minKey = 127, maxKey = 0, minPos = Infinity, maxPos = 0;
+  pattern.notes.forEach(n => {
+    minKey = Math.min(minKey, n.key);
+    maxKey = Math.max(maxKey, n.key);
+    minPos = Math.min(minPos, n.position);
+    maxPos = Math.max(maxPos, n.position + n.length);
+  });
+  const keyRange = Math.max(1, maxKey - minKey + 2);
+  const posRange = Math.max(1, maxPos - minPos);
+  const rowH = h / keyRange;
+
+  pattern.notes.forEach(n => {
+    const x = ((n.position - minPos) / posRange) * (w - 4) + 2;
+    const nw = Math.max(2, (n.length / posRange) * (w - 4));
+    const y = h - ((n.key - minKey + 1) / keyRange) * h;
+    ctx.fillStyle = colorForIndex(n.channel || 0);
+    ctx.globalAlpha = 0.55 + (n.velocity || 100) / 127 * 0.45;
+    ctx.fillRect(x, y, nw, Math.max(2, rowH - 1));
+    if (n.slide) {
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, Math.max(1, nw - 1), Math.max(1, rowH - 2));
+    }
+  });
+  ctx.globalAlpha = 1;
+
+  if (playheadFrac !== undefined && playheadFrac !== null && playheadFrac >= 0 && playheadFrac <= 1.02) {
+    const px = Math.min(w - 1, playheadFrac * (w - 4) + 2);
+    ctx.strokeStyle = '#E9D5FF';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px, 0);
+    ctx.lineTo(px, h);
+    ctx.stroke();
+  }
+}
+
+let playbackAudioCtx = null;
+let playbackVoices = [];
+let playbackRAF = null;
+
+function isPlaying() { return playbackRAF !== null; }
+
+function stopPlayback() {
+  playbackVoices.forEach(v => { try { v.osc.stop(); } catch (e) {} });
+  playbackVoices = [];
+  if (playbackRAF) { cancelAnimationFrame(playbackRAF); playbackRAF = null; }
+}
+
+function keyToFrequency(key) {
+  return 440 * Math.pow(2, (Math.max(0, Math.min(127, key)) - 69) / 12);
+}
+
+function playPattern(pattern, proj, onEnd) {
+  stopPlayback();
+  try {
+    playbackAudioCtx = playbackAudioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (playbackAudioCtx.state === 'suspended') playbackAudioCtx.resume();
+  } catch (e) {
+    if (onEnd) onEnd();
+    return;
+  }
+
+  const ppq = proj.ppq || 96;
+  const secPerTick = 60 / (proj.tempo || 140) / ppq;
+  const startTime = playbackAudioCtx.currentTime + 0.05;
+
+  let minPos = Infinity, maxPos = 0;
+  pattern.notes.forEach(n => {
+    minPos = Math.min(minPos, n.position);
+    maxPos = Math.max(maxPos, n.position + n.length);
+  });
+  const posRange = Math.max(1, maxPos - minPos);
+
+  pattern.notes.forEach(n => {
+    const freq = keyToFrequency(n.key);
+    const t0 = startTime + (n.position - minPos) * secPerTick;
+    const dur = Math.max(0.05, n.length * secPerTick);
+    const t1 = t0 + dur;
+
+    const osc = playbackAudioCtx.createOscillator();
+    osc.type = n.slide ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(freq, t0);
+    if (n.slide) osc.frequency.linearRampToValueAtTime(freq * 1.06, t1);
+
+    const gain = playbackAudioCtx.createGain();
+    const peak = Math.max(0.02, Math.min(0.28, (n.velocity || 100) / 127 * 0.28));
+    gain.gain.setValueAtTime(0, t0);
+    gain.gain.linearRampToValueAtTime(peak, t0 + 0.01);
+    gain.gain.setValueAtTime(peak, Math.max(t0 + 0.01, t1 - 0.03));
+    gain.gain.linearRampToValueAtTime(0, t1);
+
+    osc.connect(gain);
+    gain.connect(playbackAudioCtx.destination);
+    osc.start(t0);
+    osc.stop(t1 + 0.02);
+    playbackVoices.push({ osc, gain });
+  });
+
+  const totalSec = posRange * secPerTick + 0.15;
+  const tick = () => {
+    const elapsed = playbackAudioCtx.currentTime - startTime;
+    if (elapsed >= totalSec) {
+      playbackRAF = null;
+      playbackVoices = [];
+      drawPianoRoll(pattern);
+      if (onEnd) onEnd();
+      return;
+    }
+    drawPianoRoll(pattern, elapsed / (totalSec - 0.15));
+    playbackRAF = requestAnimationFrame(tick);
+  };
+  playbackRAF = requestAnimationFrame(tick);
+}
+
+let downloadFormat = 'mid';
+formatMidBtn.addEventListener('click', () => {
+  downloadFormat = 'mid';
+  formatMidBtn.classList.add('active');
+  formatFlmBtn.classList.remove('active');
+  primaryDownloadLabel.setAttribute('data-i18n', 'downloadMidAll');
+  primaryDownloadLabel.textContent = t('downloadMidAll');
+  const shareLabel = document.getElementById('shareLabel');
+  if (shareLabel) { shareLabel.setAttribute('data-i18n', 'shareMid'); shareLabel.textContent = t('shareMid'); }
+});
+formatFlmBtn.addEventListener('click', () => {
+  downloadFormat = 'flm';
+  formatFlmBtn.classList.add('active');
+  formatMidBtn.classList.remove('active');
+  primaryDownloadLabel.setAttribute('data-i18n', 'downloadFlmAll');
+  primaryDownloadLabel.textContent = t('downloadFlmAll');
+  const shareLabel = document.getElementById('shareLabel');
+  if (shareLabel) { shareLabel.setAttribute('data-i18n', 'shareFlm'); shareLabel.textContent = t('shareFlm'); }
+});
+
+primaryDownloadBtn.addEventListener('click', () => {
+  if (!currentProj) return;
+  haptic(25);
+  try {
+    if (downloadFormat === 'flm') {
+      const bytes = new RealFlmWriter(getExportProj()).build({ channelFilter: selectedChannels, patternFilter: selectedPatterns, arrangementIndex: activeArrIdx });
+      downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), `${currentFileBase}.flm`);
+      setStatus('success', currentLang === 'pt'
+        ? `${currentFileBase}.flm gerado (${(bytes.length / 1024).toFixed(1)} KB) no formato do FL Studio Mobile ("10LF" + chunks, engenharia reversa). Notas, canais e a posição dos clipes na playlist são gravados; os instrumentos ficam vazios — escolha um som para cada canal depois de abrir o projeto.`
+        : `Generated ${currentFileBase}.flm (${(bytes.length / 1024).toFixed(1)} KB) in the FL Studio Mobile format ("10LF" + chunks, reverse-engineered). Notes, channels and clip placement on the playlist are written; instruments are left empty — pick a sound for each channel after opening the project.`);
+    } else {
+      const writer = new MidiWriter(getExportProj());
+      const bytes = writer.build({ channelFilter: selectedChannels, patternFilter: selectedPatterns, arrangementIndex: activeArrIdx });
+      const blob = new Blob([bytes], { type: 'audio/midi' });
+      downloadBlob(blob, `${currentFileBase}.mid`);
+      setStatus('success', t('generatedCombinedMid', { name: currentFileBase, kb: (bytes.length / 1024).toFixed(1) }));
+    }
+  } catch (err) {
+    setStatus('error', t('couldNotBuildMid', { err: err.message }));
+  }
+});
+
+jsonBtn.addEventListener('click', () => {
+  if (!currentProj) return;
+  const exportProj = getExportProj();
+  const filtered = {
+    ...exportProj,
+    channels: exportProj.channels.filter((c, i) => selectedChannels.has(i)),
+    patterns: exportProj.patterns.filter((p, i) => selectedPatterns.has(i)),
+  };
+  const blob = new Blob([JSON.stringify(filtered, null, 2)], { type: 'application/json' });
+  downloadBlob(blob, `${currentFileBase}.analysis.json`);
+});
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+async function shareFile(blob, filename, mimeType) {
+  try {
+    if (navigator.canShare && navigator.share) {
+      const file = new File([blob], filename, { type: mimeType || blob.type || 'application/octet-stream' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: filename });
+        return;
+      }
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  downloadBlob(blob, filename);
+}
+
+if (navigator.share) {
+  const shareBtn = document.getElementById('shareBtn');
+  shareBtn.classList.remove('hidden');
+  shareBtn.addEventListener('click', () => {
+    if (!currentProj) return;
+    try {
+      if (downloadFormat === 'flm') {
+        const bytes = new RealFlmWriter(getExportProj()).build({ channelFilter: selectedChannels, patternFilter: selectedPatterns, arrangementIndex: activeArrIdx });
+        shareFile(new Blob([bytes], { type: 'application/octet-stream' }), `${currentFileBase}.flm`, 'application/octet-stream');
+      } else {
+        const bytes = new MidiWriter(getExportProj()).build({ channelFilter: selectedChannels, patternFilter: selectedPatterns, arrangementIndex: activeArrIdx });
+        shareFile(new Blob([bytes], { type: 'audio/midi' }), `${currentFileBase}.mid`, 'audio/midi');
+      }
+    } catch (err) {
+      setStatus('error', t('couldNotBuildMid', { err: err.message }));
+    }
+  });
+}
+
+const installBtn = document.getElementById('installBtn');
+let deferredInstallPrompt = null;
+const isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+if (!isStandalone) {
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    installBtn.classList.remove('hidden');
+  });
+  if (isIos) {
+    installBtn.classList.remove('hidden');
+    installBtn.title = t('addToHomeScreen');
+  }
+}
+
+installBtn.addEventListener('click', async () => {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    installBtn.classList.add('hidden');
+    setStatus(choice.outcome === 'accepted' ? 'success' : 'info', choice.outcome === 'accepted'
+      ? (currentLang === 'pt' ? 'Instalado! Agora dá pra abrir direto da tela inicial.' : 'Installed! You can now launch it from your home screen.')
+      : (currentLang === 'pt' ? 'Instalação cancelada — pode tentar de novo quando quiser, nesse mesmo botão.' : 'Install dismissed — you can try again anytime from this button.'));
+  } else if (isIos) {
+    setStatus('info', currentLang === 'pt' ? 'No iOS: toque no ícone de compartilhar no Safari, depois em "Adicionar à Tela de Início".' : 'On iOS: tap the Share icon in Safari, then "Add to Home Screen".');
+  }
+});
+
+window.addEventListener('appinstalled', () => {
+  installBtn.classList.add('hidden');
+});
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
