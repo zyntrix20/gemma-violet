@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Генератор хроматики</title>
+<meta name="claude:search" content="Генератор хроматической шкалы для каверов в стиле Friday Night Funkin: загружаешь одну спетую ноту, страница делает все ноты диапазона с ровным лупом. Тёмная панель сэмплера с клавиатурой, волной и швом лупа. Экспорт в ZIP: WAV-хроматика, отдельные залупленные WAV для DirectWave (.dwp) и SoundFont SF2. Также известно как chromatic scale maker, vocal sampler.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool for modders, a bit of stage energy
+   IDEA the front panel of a hardware vocal sampler: keymap, waveform, loop seam
+   PICTURE the selected note's waveform with its loop zone, the seam zoom, and the mapped keyboard
+   COLOUR night stage violet ground, hot pink accent for loops, cyan for the playhead/keys, white ink
+   TYPE Rubik 700/800 display + Inter text
+   LAYOUT laptop: controls column left (360px), panel right; phone: title, panel, controls */
+:root{color-scheme:dark;--bg:#14101d;--panel:#1e1830;--panel2:#271f3d;--line:#3a2f57;--ink:#f4f0ff;--dim:#b7acd6;--pink:#ff3d8b;--cyan:#33dcef;--lime:#b6f23a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Rubik,Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,4.4vw,46px);font-weight:800}
+h2{font-size:18px;font-weight:700;margin-bottom:10px}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(16px,4vw)}
+header p{color:var(--dim);margin:8px 0 0;max-width:68ch}
+.grid{display:grid;grid-template-columns:360px minmax(0,1fr);gap:20px;margin-top:22px;align-items:start}
+.ctl{display:grid;gap:14px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+label{display:block;font-size:13px;color:var(--dim);margin-bottom:4px}
+input[type=number],select{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 10px;min-height:44px}
+input:focus-visible,select:focus-visible,button:focus-visible,.key:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);margin:4px 0 0;min-height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--pink)}
+button,.filebtn{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:hover,.filebtn:hover{border-color:var(--cyan)}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:default}
+.main{background:var(--pink);border-color:var(--pink);color:#1a0b14}
+.main:hover{border-color:#fff}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.filebtn input{display:none}
+.src{font-size:14px;color:var(--dim);margin-top:10px}
+.src b{color:var(--ink);font-weight:600}
+.stage{display:grid;gap:14px}
+.fig{position:relative;height:230px;background:#0f0c17;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.seam{height:130px}
+.tag{position:absolute;left:12px;top:10px;font-size:13px;color:var(--dim);background:#0f0c17cc;padding:2px 8px;border-radius:6px;pointer-events:none}
+.tag b{color:var(--ink);font-family:Rubik,sans-serif;font-size:20px;font-weight:700;margin-right:6px}
+.kb{position:relative;height:120px;background:#0f0c17;border:1px solid var(--line);border-radius:14px;overflow:hidden;touch-action:none;user-select:none}
+.key{position:absolute;top:0;border:1px solid #0f0c17;border-radius:0 0 6px 6px;cursor:pointer}
+.key.w{height:100%;background:#ece6ff;z-index:1}
+.key.b{height:62%;background:#2b2342;z-index:2}
+.key.on.w{background:#bdf6ff}.key.on.b{background:#1b8ea0}
+.key.sel.w{background:var(--pink)}.key.sel.b{background:#c21f63}
+.key.hit{filter:brightness(1.25)}
+.key span{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:11px;color:#3a2f57;font-weight:600}
+.out{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.stat{font-size:14px;color:var(--dim)}
+.stat b{color:var(--ink);font-weight:600;white-space:nowrap}
+.bar{height:6px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;background:var(--cyan);transition:width .15s}
+.msg{font-size:14px;margin-top:8px;min-height:1.5em;color:var(--dim)}
+.msg.err{color:#ff8a8a}
+.how{margin-top:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:14px}
+.how .box p,.how .box li{font-size:15px;color:var(--dim)}
+.how ol{margin:0;padding-left:20px}
+.how p{margin:0}
+code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;overflow-wrap:anywhere}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.stage{order:-1}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Генератор хроматики</h1>
+  <p>Загрузи одну ровно спетую ноту («а-а-а», 1–4 секунды). Страница выровняет высоту, сделает каждую ноту диапазона с бесшовным лупом и соберёт ZIP: WAV-хроматику, ноты для DirectWave и SoundFont.</p>
+</header>
+
+<div class="grid">
+  <div class="ctl">
+    <div class="box">
+      <h2>Исходный голос</h2>
+      <div class="btns">
+        <label class="filebtn" style="margin:0">Загрузить WAV/MP3/OGG<input type="file" id="file" accept="audio/*"></label>
+        <button id="demo">Демо-голос</button>
+      </div>
+      <div class="src" id="srcInfo">Загрузка…</div>
+    </div>
+
+    <div class="box">
+      <h2>Диапазон и хроматика</h2>
+      <div class="row">
+        <div><label for="lo">От ноты</label><select id="lo"></select></div>
+        <div><label for="hi">До ноты</label><select id="hi"></select></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label for="dur">Длина ноты, с</label><input type="number" id="dur" min="0.2" max="4" step="0.05" value="0.8"></div>
+        <div><label for="gap">Пауза, с</label><input type="number" id="gap" min="0" max="2" step="0.05" value="0.2"></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label for="order">Порядок</label><select id="order"><option value="up">Вверх</option><option value="updown">Вверх и вниз</option></select></div>
+        <div><label for="rel">Затухание, мс</label><input type="number" id="rel" min="5" max="500" step="5" value="40"></div>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>Луп</h2>
+      <div class="row">
+        <div><label for="loopSec">Длина лупа, с</label><input type="number" id="loopSec" min="0.1" max="3" step="0.05" value="0.6"></div>
+        <div><label for="xf">Кроссфейд, мс</label><input type="number" id="xf" min="5" max="300" step="5" value="60"></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="attack" checked>Атака из записи перед лупом</label>
+    </div>
+
+    <div class="box">
+      <h2>Тембр</h2>
+      <div class="row">
+        <div><label for="form">Форманты, полутоны</label><input type="number" id="form" min="-12" max="12" step="0.5" value="0"></div>
+        <div><label for="follow">Следуют за нотой, %</label><input type="number" id="follow" min="0" max="100" step="5" value="0"></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label for="vd">Вибрато, центы</label><input type="number" id="vd" min="0" max="100" step="5" value="0"></div>
+        <div><label for="vr">Вибрато, Гц</label><input type="number" id="vr" min="2" max="9" step="0.5" value="5.5"></div>
+      </div>
+    </div>
+
+    <button class="main" id="gen">Сгенерировать</button>
+  </div>
+
+  <div class="stage">
+    <div class="fig" id="wfBox"><canvas id="wf"></canvas><div class="tag" id="wfTag"></div></div>
+    <div class="fig seam" id="seamBox"><canvas id="seam"></canvas><div class="tag">Шов лупа: конец → начало</div></div>
+    <div class="kb" id="kb" aria-label="Клавиатура: нажми и держи, чтобы слушать луп"></div>
+    <div class="box">
+      <div class="out">
+        <div class="stat" id="stat">—</div>
+        <div class="btns">
+          <button id="play">▶ Хроматика</button>
+          <button class="main" id="dl" disabled>Скачать ZIP</button>
+        </div>
+      </div>
+      <div class="bar"><i id="prog"></i></div>
+      <div class="msg" id="msg">Держи клавишу, чтобы услышать луп ноты.</div>
+    </div>
+  </div>
+</div>
+
+<div class="how">
+  <div class="box"><h2>Что в архиве</h2><p><code>chromatic.wav</code>: все ноты подряд, слот = нота + пауза. <code>chromatic_labels.txt</code>: метки для Audacity. <code>loops/060_C4.wav</code>: каждая нота с лупом и корневой нотой в файле. <code>*.sf2</code>: готовый инструмент со всеми лупами.</p></div>
+  <div class="box"><h2>В DirectWave (FL Studio)</h2><ol><li>Добавь DirectWave на канал.</li><li>Перетащи <code>.sf2</code> или все файлы из <code>loops/</code> на его окно. Корневые ноты и лупы берутся из файлов.</li><li>Сохрани программу как <code>.dwp</code> через меню DirectWave.</li></ol></div>
+  <div class="box"><h2>Чтобы было чётко</h2><p>Пой одну гласную без вибрато, ровно по громкости, без реверба и шума. Нота посередине диапазона даёт лучший звук; сдвиг больше октавы вниз начинает хрипеть. Форманты помогают поднять или опустить «размер» голоса.</p></div>
+</div>
+</div>
+
+<script>
+{
+const SR = 44100;
+const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const nn = m => NAMES[m % 12] + (Math.floor(m / 12) - 1);
+const mf = m => 440 * 2 ** ((m - 69) / 12);
+const fm = f => 69 + 12 * Math.log2(f / 440);
+const $ = id => document.getElementById(id);
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+/* ---------- pitch analysis (YIN) ---------- */
+function yin(x, s, W, minP, maxP) {
+  const c = new Float32Array(maxP + 2);
+  let run = 0;
+  c[0] = 1;
+  for (let t = 1; t <= maxP + 1; t++) {
+    let d = 0;
+    for (let i = 0; i < W; i++) { const v = x[s + i] - x[s + i + t]; d += v * v; }
+    run += d;
+    c[t] = run > 0 ? d * t / run : 1;
+  }
+  let tau = -1;
+  for (let t = minP; t <= maxP; t++) {
+    if (c[t] < 0.15) { while (t + 1 <= maxP && c[t + 1] < c[t]) t++; tau = t; break; }
+  }
+  if (tau < 0) { tau = minP; for (let t = minP; t <= maxP; t++) if (c[t] < c[tau]) tau = t; }
+  const a = c[tau - 1], b = c[tau], d2 = c[tau + 1], den = a - 2 * b + d2;
+  return [tau + (den ? 0.5 * (a - d2) / den : 0), b];
+}
+const median = a => { const s = [...a].sort((p, q) => p - q); return s[s.length >> 1]; };
+
+function analyze(raw) {
+  let pk = 0;
+  for (const v of raw) pk = Math.max(pk, Math.abs(v));
+  if (pk < 1e-4) throw new Error('Файл тихий или пустой.');
+  const x = raw.map(v => v / pk);
+  const W = 1024, H = 441, minP = Math.floor(SR / 1100), maxP = Math.ceil(SR / 55);
+  const fr = [];
+  for (let s = 0; s + W + maxP + 2 < x.length; s += H) {
+    let e = 0;
+    for (let i = 0; i < W; i++) e += x[s + i] ** 2;
+    fr.push({ c: s + W / 2, rms: Math.sqrt(e / W), P: 0, ap: 1 });
+  }
+  const mx = Math.max(...fr.map(f => f.rms));
+  for (const f of fr) if (f.rms > mx * 0.08) [f.P, f.ap] = yin(x, f.c - W / 2, W, minP, maxP);
+  const voiced = fr.map(f => f.rms > mx * 0.08 && f.ap < 0.35);
+  let best = [0, -1], a = -1, gap = 0;
+  for (let i = 0; i <= fr.length; i++) {
+    if (i < fr.length && voiced[i]) { if (a < 0) a = i; gap = 0; }
+    else if (a >= 0 && (++gap > 3 || i === fr.length)) {
+      const b = i - gap;
+      if (b - a > best[1] - best[0]) best = [a, b];
+      a = -1; gap = 0;
+    }
+  }
+  const [fa, fb] = best;
+  if (fb - fa < 12) throw new Error('Не нашёл устойчивую ноту. Нужна ровная гласная хотя бы 0.3 с.');
+  const P0 = median(fr.slice(fa, fb + 1).filter((f, i) => voiced[fa + i]).map(f => f.P));
+  const run = fr.slice(fa, fb + 1).map((f, i) => (!voiced[fa + i] || Math.abs(f.P / P0 - 1) > 0.25) ? P0 : f.P);
+  const sm = run.map((_, i) => median(run.slice(Math.max(0, i - 2), i + 3)));
+  const vs = fr[fa].c, ve = fr[fb].c;
+  const per = c => sm[Math.max(0, Math.min(sm.length - 1, Math.round((c - vs) / H)))];
+  let pp = 0, pn = 0;
+  for (let i = vs; i < ve; i++) { if (x[i] > pp) pp = x[i]; if (x[i] < pn) pn = x[i]; }
+  const pol = pp >= -pn ? 1 : -1;
+  const ep = [];
+  let P = per(vs), m = vs;
+  for (let i = vs; i < vs + P; i++) if (pol * x[i] > pol * x[m]) m = i;
+  while (m + 2 * P < ve) {
+    ep.push({ m, P });
+    const Pn = per(m), c = Math.round(m + Pn), r = Math.round(Pn * 0.2);
+    let bi = c, bs = -1e9;
+    for (let i = c - r; i <= c + r; i++) {
+      const sc = pol * x[i] - 0.3 * Math.abs(i - c) / r;
+      if (sc > bs) { bs = sc; bi = i; }
+    }
+    m = bi; P = Pn;
+  }
+  if (ep.length < 16) throw new Error('Слишком короткая нота.');
+  for (let i = 1; i < ep.length - 1; i++) ep[i].P = (ep[i + 1].m - ep[i - 1].m) / 2;
+  for (const e of ep) {
+    let s = 0;
+    const p = Math.round(e.P);
+    for (let i = e.m - p; i < e.m + p; i++) s += x[i] ** 2;
+    e.rms = Math.sqrt(s / (2 * p));
+  }
+  const n = ep.length, wl = Math.max(8, Math.round(n * 0.4));
+  const cv = a => { const mu = a.reduce((p, q) => p + q, 0) / a.length; return Math.sqrt(a.reduce((p, q) => p + (q - mu) ** 2, 0) / a.length) / mu; };
+  let sA = Math.round(n * 0.15), cost = 1e9;
+  for (let s = Math.round(n * 0.15); s + wl < n - 1; s++) {
+    const w = ep.slice(s, s + wl), k = cv(w.map(e => e.P)) + cv(w.map(e => e.rms));
+    if (k < cost) { cost = k; sA = s; }
+  }
+  const sB = Math.min(n - 2, sA + wl);
+  const mr = median(ep.slice(sA, sB).map(e => e.rms));
+  ep.forEach((e, i) => {
+    const g = Math.min(2, Math.max(0.5, mr / e.rms));
+    e.g = i >= sA ? g : 1 + (g - 1) * (i / sA);
+  });
+  return { x, ep, sA, sB, f0: SR / P0, P0 };
+}
+
+/* ---------- PSOLA render ---------- */
+function nearest(ep, pos) {
+  let lo = 0, hi = ep.length - 1;
+  while (hi - lo > 1) { const md = (lo + hi) >> 1; if (ep[md].m < pos) lo = md; else hi = md; }
+  return pos - ep[lo].m < ep[hi].m - pos ? lo : hi;
+}
+function render(A, midi, len, o) {
+  const out = new Float32Array(len), x = A.x, ep = A.ep;
+  const fT = mf(midi), ratio = fT / A.f0;
+  const fs = 2 ** ((o.form + o.follow * 12 * Math.log2(ratio)) / 12);
+  const m0 = ep[0].m, sAm = ep[A.sA].m, L = ep[A.sB].m - sAm;
+  const att = attLen(A, o);
+  let t = 0;
+  while (t < len) {
+    let pos;
+    if (t < att) pos = m0 + t;
+    else { const q = (t - att) % (2 * L); pos = q < L ? sAm + q : sAm + 2 * L - q; }
+    const e = ep[nearest(ep, pos)], hw = e.P / fs;
+    for (let j = Math.ceil(t - hw); j <= Math.floor(t + hw); j++) {
+      if (j < 0 || j >= len) continue;
+      const d = j - t, sp = e.m + d * fs, i = Math.floor(sp), fr = sp - i;
+      if (i < 0 || i + 1 >= x.length) continue;
+      out[j] += (0.5 + 0.5 * Math.cos(Math.PI * d / hw)) * e.g * (x[i] + (x[i + 1] - x[i]) * fr);
+    }
+    let f = fT;
+    const ts = t / SR - (o.vdel || 0);
+    if (o.vd > 0 && ts > 0) f *= 2 ** (o.vd / 1200 * Math.sin(2 * Math.PI * o.vr * ts));
+    t += SR / f;
+  }
+  return out;
+}
+function loudness(a, from, to, target) {
+  let s = 0, pk = 0;
+  for (let i = from; i < to; i++) s += a[i] ** 2;
+  for (const v of a) pk = Math.max(pk, Math.abs(v));
+  let k = target / Math.sqrt(s / Math.max(1, to - from) || 1e-9);
+  if (pk * k > 0.95) k = 0.95 / pk;
+  for (let i = 0; i < a.length; i++) a[i] *= k;
+}
+function attLen(A, o) { return o.attack ? Math.min(A.ep[A.sA].m - A.ep[0].m, Math.round(0.2 * SR)) : 0; }
+
+function makeLoop(A, midi, o) {
+  const T = SR / mf(midi), xf = Math.round(o.xf * SR);
+  const ls = Math.round(Math.round(Math.max(attLen(A, o) + 0.05 * SR, xf + 64) / T) * T);
+  const nP = Math.max(4, Math.round(o.loopSec * SR / T));
+  const le = ls + Math.round(nP * T);
+  const loopS = (le - ls) / SR;
+  const o2 = { ...o, vr: o.vd > 0 ? Math.max(1, Math.round(o.vr * loopS)) / loopS : o.vr, vdel: ls / SR };
+  const full = render(A, midi, le + 64, o2);
+  for (let k = 0; k < xf; k++) {
+    const w = k / xf, i = le - xf + k;
+    full[i] = full[i] * (1 - w) + full[ls - xf + k] * w;
+  }
+  const data = new Float32Array(le + 32);
+  data.set(full.subarray(0, le));
+  data.set(full.subarray(ls, ls + 32), le);
+  const fi = Math.round(0.003 * SR);
+  for (let i = 0; i < fi; i++) data[i] *= i / fi;
+  loudness(data, ls, le, 0.2);
+  return { data, ls, le };
+}
+function makeNote(A, midi, o) {
+  const len = Math.round(o.dur * SR);
+  const a = render(A, midi, len, { ...o, vdel: attLen(A, o) / SR });
+  const fi = Math.round(0.003 * SR), fo = Math.min(len >> 1, Math.round(o.rel / 1000 * SR));
+  for (let i = 0; i < fi; i++) a[i] *= i / fi;
+  for (let i = 0; i < fo; i++) a[len - 1 - i] *= i / fo;
+  loudness(a, Math.min(attLen(A, o), len >> 1), len, 0.2);
+  return a;
+}
+
+/* ---------- demo voice: glottal pulses through vowel formants ---------- */
+function demoVoice() {
+  const n = Math.round(2.4 * SR), f0 = 220, x = new Float32Array(n);
+  let ph = 0, prev = 0;
+  for (let i = 0; i < n; i++) {
+    ph = (ph + f0 * (1 + 0.004 * Math.sin(i / SR * 2 * Math.PI * 0.7)) / SR) % 1;
+    const g = ph < 0.42 ? 0.5 - 0.5 * Math.cos(Math.PI * ph / 0.42) : ph < 0.58 ? Math.cos(Math.PI * (ph - 0.42) / 0.32) : 0;
+    x[i] = g - prev; prev = g;
+  }
+  let y = x;
+  for (const [f, bw] of [[750, 80], [1150, 90], [2500, 120], [3500, 160], [4500, 220]]) {
+    const r = Math.exp(-Math.PI * bw / SR), b1 = 2 * r * Math.cos(2 * Math.PI * f / SR), b2 = -r * r;
+    const z = new Float32Array(n);
+    for (let i = 2; i < n; i++) z[i] = (1 - r) * y[i] + b1 * z[i - 1] + b2 * z[i - 2];
+    y = z;
+  }
+  const env = i => Math.min(1, i / (0.06 * SR)) * Math.min(1, (n - i) / (0.15 * SR));
+  const out = y.map((v, i) => v * env(i));
+  let pk = 1e-12;
+  for (const v of out) pk = Math.max(pk, Math.abs(v));
+  return out.map(v => v * 0.8 / pk);
+}
+
+/* ---------- file writers: WAV (smpl), SF2, ZIP ---------- */
+class Buf {
+  constructor() { this.a = []; this.n = 0; }
+  u8(v) { this.a.push(v & 255); this.n++; return this; }
+  u16(v) { return this.u8(v).u8(v >> 8); }
+  u32(v) { return this.u16(v & 65535).u16(v >>> 16); }
+  str(s, len) { for (let i = 0; i < (len ?? s.length); i++) this.u8(i < s.length ? s.charCodeAt(i) : 0); return this; }
+  bytes(b) { for (const v of b) this.u8(v); return this; }
+  get out() { return Uint8Array.from(this.a); }
+}
+const pcm16 = f => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) o[i] = Math.max(-32768, Math.min(32767, Math.round(f[i] * 32767))); return o; };
+function concat(parts) {
+  const n = parts.reduce((p, q) => p + q.length, 0), o = new Uint8Array(n);
+  let k = 0;
+  for (const p of parts) { o.set(p, k); k += p.length; }
+  return o;
+}
+const chunk = (id, body) => concat([new Buf().str(id, 4).u32(body.length).out, body, body.length & 1 ? new Uint8Array(1) : new Uint8Array(0)]);
+const list = (type, kids) => chunk('LIST', concat([new Buf().str(type, 4).out, ...kids]));
+
+function wav(f, loop) {
+  const pcm = new Uint8Array(pcm16(f).buffer);
+  const fmt = new Buf().u16(1).u16(1).u32(SR).u32(SR * 2).u16(2).u16(16).out;
+  const parts = [new Buf().str('WAVE').out, chunk('fmt ', fmt), chunk('data', pcm)];
+  if (loop) {
+    const b = new Buf().u32(0).u32(0).u32(Math.round(1e9 / SR)).u32(loop.midi).u32(0).u32(0).u32(0).u32(1).u32(0);
+    b.u32(0).u32(0).u32(loop.ls).u32(loop.le - 1).u32(0).u32(0);
+    parts.push(chunk('smpl', b.out));
+  }
+  return chunk('RIFF', concat(parts));
+}
+
+function sf2(notes, name) {
+  const N = notes.length, sd = [], sh = new Buf();
+  let off = 0;
+  notes.forEach((nt, i) => {
+    sd.push(new Uint8Array(pcm16(nt.data).buffer), new Uint8Array(92));
+    sh.str(nn(nt.midi), 20).u32(off).u32(off + nt.data.length).u32(off + nt.ls).u32(off + nt.le).u32(SR).u8(nt.midi).u8(0).u16(0).u16(1);
+    off += nt.data.length + 46;
+  });
+  sh.str('EOS', 20).u32(0).u32(0).u32(0).u32(0).u32(0).u8(0).u8(0).u16(0).u16(0);
+  const ig = new Buf(), ib = new Buf();
+  notes.forEach((nt, i) => {
+    const lo = i === 0 ? 0 : nt.midi, hi = i === N - 1 ? 127 : nt.midi;
+    ib.u16(i * 5).u16(0);
+    ig.u16(43).u8(lo).u8(hi).u16(54).u16(1).u16(58).u16(nt.midi).u16(38).u16(-5186 & 65535).u16(53).u16(i);
+  });
+  ib.u16(N * 5).u16(0);
+  ig.u32(0);
+  const nm = name.slice(0, 19);
+  const pdta = list('pdta', [
+    chunk('phdr', new Buf().str(nm, 20).u16(0).u16(0).u16(0).u32(0).u32(0).u32(0).str('EOP', 20).u16(0).u16(0).u16(1).u32(0).u32(0).u32(0).out),
+    chunk('pbag', new Buf().u16(0).u16(0).u16(1).u16(0).out),
+    chunk('pmod', new Uint8Array(10)),
+    chunk('pgen', new Buf().u16(41).u16(0).u32(0).out),
+    chunk('inst', new Buf().str(nm, 20).u16(0).str('EOI', 20).u16(N).out),
+    chunk('ibag', ib.out),
+    chunk('imod', new Uint8Array(10)),
+    chunk('igen', ig.out),
+    chunk('shdr', sh.out)
+  ]);
+  const info = list('INFO', [chunk('ifil', new Buf().u16(2).u16(1).out), chunk('isng', new Buf().str('EMU8000\0').out), chunk('INAM', new Buf().str(name.slice(0, 60) + '\0' + (name.length % 2 ? '' : '\0')).out)]);
+  return chunk('RIFF', concat([new Buf().str('sfbk').out, info, list('sdta', [chunk('smpl', concat(sd))]), pdta]));
+}
+
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = d => { let c = 0xFFFFFFFF; for (let i = 0; i < d.length; i++) c = CRC[(c ^ d[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zip(files) {
+  const parts = [], cd = [];
+  let off = 0;
+  for (const [name, data] of files) {
+    const nb = new TextEncoder().encode(name), c = crc32(data);
+    const h = new Buf().u32(0x04034b50).u16(20).u16(0x800).u16(0).u16(0).u16(33).u32(c).u32(data.length).u32(data.length).u16(nb.length).u16(0).bytes(nb).out;
+    parts.push(h, data);
+    cd.push(new Buf().u32(0x02014b50).u16(20).u16(20).u16(0x800).u16(0).u16(0).u16(33).u32(c).u32(data.length).u32(data.length).u16(nb.length).u16(0).u16(0).u16(0).u16(0).u32(0).u32(off).bytes(nb).out);
+    off += h.length + data.length;
+  }
+  const cdb = concat(cd);
+  return concat([...parts, cdb, new Buf().u32(0x06054b50).u16(0).u16(0).u16(files.length).u16(files.length).u32(cdb.length).u32(off).u16(0).out]);
+}
+
+/* ---------- UI ---------- */
+const ids = ['lo', 'hi', 'dur', 'gap', 'order', 'rel', 'loopSec', 'xf', 'attack', 'form', 'follow', 'vd', 'vr'];
+for (const id of ['lo', 'hi']) $(id).innerHTML = Array.from({ length: 73 }, (_, i) => `<option value="${i + 24}">${nn(i + 24)}</option>`).join('');
+$('lo').value = 48; $('hi').value = 84;
+try { const s = JSON.parse(localStorage.getItem('chroma-gen') || '{}'); for (const id of ids) if (id in s) { if (id === 'attack') $(id).checked = s[id]; else $(id).value = s[id]; } } catch (e) {}
+const num = (id, d) => { const v = parseFloat($(id).value); return isFinite(v) ? v : d; };
+function opts() {
+  const o = { lo: +$('lo').value, hi: +$('hi').value, dur: num('dur', 0.8), gap: num('gap', 0.2), order: $('order').value, rel: num('rel', 40), loopSec: num('loopSec', 0.6), xf: num('xf', 60) / 1000, attack: $('attack').checked, form: num('form', 0), follow: num('follow', 0) / 100, vd: num('vd', 0), vr: num('vr', 5.5) };
+  if (o.lo > o.hi) [o.lo, o.hi] = [o.hi, o.lo];
+  o.xf = Math.min(o.xf, o.loopSec * 0.5);
+  try { const s = {}; for (const id of ids) s[id] = id === 'attack' ? $(id).checked : $(id).value; localStorage.setItem('chroma-gen', JSON.stringify(s)); } catch (e) {}
+  return o;
+}
+
+let SRC = null, OUT = null, sel = null, actx = null, busy = false;
+const msg = (t, err) => { $('msg').textContent = t; $('msg').className = 'msg' + (err ? ' err' : ''); };
+const ctx = () => actx || (actx = new (window.AudioContext || window.webkitAudioContext)());
+
+function setSource(name, raw) {
+  const A = analyze(raw);
+  SRC = { name, A };
+  const st = A.ep[A.sA].m / SR, en = A.ep[A.sB].m / SR, mid = fm(A.f0), cents = Math.round((mid - Math.round(mid)) * 100);
+  $('srcInfo').innerHTML = '';
+  const b = document.createElement('b');
+  b.textContent = name;
+  $('srcInfo').append(b, document.createTextNode(` · нота ${nn(Math.round(mid))} ${cents >= 0 ? '+' : ''}${cents} ц (${A.f0.toFixed(1)} Гц) · луп-зона ${st.toFixed(2)}–${en.toFixed(2)} с`));
+}
+
+async function generate() {
+  if (!SRC || busy) return;
+  busy = true; $('gen').disabled = true; $('dl').disabled = true;
+  const o = opts(), A = SRC.A, notes = [];
+  try {
+    for (let m = o.lo; m <= o.hi; m++) {
+      notes.push({ midi: m, ...makeLoop(A, m, o), chrom: makeNote(A, m, o) });
+      $('prog').style.width = (100 * (m - o.lo + 1) / (o.hi - o.lo + 1)) + '%';
+      msg(`Рендер ${nn(m)}…`);
+      await tick();
+    }
+    const seq = o.order === 'updown' ? [...notes, ...notes.slice(0, -1).reverse()] : notes;
+    const slot = Math.round((o.dur + o.gap) * SR), chrom = new Float32Array(slot * seq.length);
+    const labels = seq.map((nt, i) => { chrom.set(nt.chrom, i * slot); return `${(i * slot / SR).toFixed(6)}\t${((i * slot + nt.chrom.length) / SR).toFixed(6)}\t${nn(nt.midi)}`; }).join('\n') + '\n';
+    OUT = { notes, chrom, labels, o };
+    if (!sel || sel < o.lo || sel > o.hi) sel = Math.round(Math.min(o.hi, Math.max(o.lo, fm(A.f0))));
+    $('stat').innerHTML = `<b>${notes.length} нот</b> · ${nn(o.lo)}–${nn(o.hi)} · хроматика <b>${(chrom.length / SR).toFixed(1)} с</b> · луп ${o.loopSec} с`;
+    msg('Готово. Держи клавишу, чтобы услышать луп ноты.');
+    $('dl').disabled = false;
+    buildKb(); drawAll();
+  } catch (e) { msg('Ошибка: ' + e.message, true); }
+  busy = false; $('gen').disabled = false;
+}
+
+function buildKb() {
+  const o = OUT.o, kb = $('kb');
+  const white = [];
+  for (let m = o.lo; m <= o.hi; m++) if (![1, 3, 6, 8, 10].includes(m % 12)) white.push(m);
+  const w = 100 / white.length;
+  let html = '';
+  for (let m = o.lo; m <= o.hi; m++) {
+    const isB = [1, 3, 6, 8, 10].includes(m % 12);
+    const wi = white.filter(v => v < m).length;
+    const left = isB ? wi * w - w * 0.3 : wi * w;
+    html += `<div class="key ${isB ? 'b' : 'w'} on${m === sel ? ' sel' : ''}" data-m="${m}" tabindex="0" role="button" aria-label="${nn(m)}" style="left:${left}%;width:${isB ? w * 0.6 : w}%">${!isB && m % 12 === 0 ? `<span>${nn(m)}</span>` : ''}</div>`;
+  }
+  kb.innerHTML = html;
+}
+
+let voice = null;
+function startNote(m) {
+  const nt = OUT && OUT.notes.find(n => n.midi === m);
+  if (!nt) return;
+  stopNote();
+  sel = m;
+  for (const k of $('kb').children) k.classList.toggle('sel', +k.dataset.m === m);
+  drawAll();
+  const c = ctx(); c.resume?.();
+  const b = c.createBuffer(1, nt.data.length, SR);
+  b.copyToChannel(nt.data, 0);
+  const s = c.createBufferSource(), g = c.createGain();
+  s.buffer = b; s.loop = true; s.loopStart = nt.ls / SR; s.loopEnd = nt.le / SR;
+  s.connect(g).connect(c.destination);
+  s.start();
+  voice = { s, g };
+}
+function stopNote() {
+  if (!voice) return;
+  const c = ctx(), { s, g } = voice;
+  g.gain.setValueAtTime(1, c.currentTime);
+  g.gain.linearRampToValueAtTime(0, c.currentTime + 0.08);
+  s.stop(c.currentTime + 0.1);
+  voice = null;
+}
+$('kb').addEventListener('pointerdown', e => { const k = e.target.closest('.key'); if (!k) return; e.preventDefault(); $('kb').setPointerCapture?.(e.pointerId); startNote(+k.dataset.m); });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('kb').addEventListener(ev, stopNote);
+$('kb').addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); const k = e.target.closest('.key'); if (k) startNote(+k.dataset.m); } });
+$('kb').addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') stopNote(); });
+
+let player = null;
+$('play').addEventListener('click', () => {
+  if (player) { player.stop(); return; }
+  if (!OUT) return;
+  const c = ctx(); c.resume?.();
+  const b = c.createBuffer(1, OUT.chrom.length, SR);
+  b.copyToChannel(OUT.chrom, 0);
+  const s = c.createBufferSource();
+  s.buffer = b; s.connect(c.destination); s.start();
+  player = s; $('play').textContent = '■ Стоп';
+  s.onended = () => { player = null; $('play').textContent = '▶ Хроматика'; };
+});
+
+function wave(cv, data, from, to, marks, shade) {
+  const W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d');
+  g.scale(dpr, dpr);
+  g.clearRect(0, 0, W, H);
+  const X = i => (i - from) / (to - from) * W, mid = H / 2 + 8, amp = H * 0.4;
+  if (shade) { g.fillStyle = '#ff3d8b26'; g.fillRect(X(shade[0]), 0, X(shade[1]) - X(shade[0]), H); }
+  g.strokeStyle = '#3a2f57'; g.beginPath(); g.moveTo(0, mid); g.lineTo(W, mid); g.stroke();
+  g.fillStyle = g.strokeStyle = '#33dcef';
+  const per = (to - from) / W;
+  if (per > 2) {
+    for (let x = 0; x < W; x++) {
+      let lo = 1, hi = -1;
+      for (let i = Math.floor(from + x * per); i < from + (x + 1) * per && i < data.length; i++) { lo = Math.min(lo, data[i]); hi = Math.max(hi, data[i]); }
+      if (hi >= lo) g.fillRect(x, mid - hi * amp, 1, Math.max(1, (hi - lo) * amp));
+    }
+  } else {
+    g.lineWidth = 2; g.beginPath();
+    for (let i = from; i < to; i++) { const y = mid - data[i] * amp; i === from ? g.moveTo(X(i), y) : g.lineTo(X(i), y); }
+    g.stroke();
+  }
+  g.lineWidth = 2; g.strokeStyle = '#ff3d8b';
+  for (const m of marks) { g.beginPath(); g.moveTo(X(m), 0); g.lineTo(X(m), H); g.stroke(); }
+}
+function drawAll() {
+  const nt = OUT && OUT.notes.find(n => n.midi === sel);
+  if (!nt) return;
+  wave($('wf'), nt.data, 0, nt.data.length, [nt.ls, nt.le], [nt.ls, nt.le]);
+  const tg = $('wfTag');
+  tg.innerHTML = '';
+  const b = document.createElement('b'); b.textContent = nn(nt.midi);
+  tg.append(b, document.createTextNode(`${mf(nt.midi).toFixed(1)} Гц · луп ${(nt.ls / SR).toFixed(3)}–${(nt.le / SR).toFixed(3)} с`));
+  const N = Math.min(nt.ls, Math.round(SR / mf(nt.midi) * 4));
+  const seam = new Float32Array(2 * N);
+  seam.set(nt.data.subarray(nt.le - N, nt.le));
+  seam.set(nt.data.subarray(nt.ls, nt.ls + N), N);
+  wave($('seam'), seam, 0, seam.length, [N], null);
+}
+const ro = new ResizeObserver(() => drawAll());
+ro.observe($('wfBox'));
+
+function fileSet() {
+  const o = OUT.o, clean = SRC.name.replace(/\.[^.]+$/, '').replace(/[^\w\- ]+/g, '').trim(), base = ((clean.match(/[A-Za-z]/g) || []).length >= 2 ? clean : 'voice').slice(0, 40);
+  const readme = `Хроматика: ${base}\nДиапазон ${nn(o.lo)}-${nn(o.hi)}, ${OUT.notes.length} нот, 44.1 кГц, 16 бит, моно.\n\nchromatic.wav - все ноты подряд. Слот ${(o.dur + o.gap).toFixed(3)} с (нота ${o.dur} с + пауза ${o.gap} с).\nchromatic_labels.txt - метки (Audacity: Файл > Импорт > Метки).\nloops/NNN_Нота.wav - ноты с лупом (smpl: корневая нота + точки лупа).\n${base}.sf2 - SoundFont со всеми нотами и лупами.\n\nDirectWave (FL Studio): перетащи .sf2 или все WAV из loops/ на DirectWave,\nкорневые ноты и лупы читаются из файлов. Затем сохрани программу как .dwp.\n`;
+  const files = [['chromatic.wav', wav(OUT.chrom)], ['chromatic_labels.txt', new TextEncoder().encode(OUT.labels)], [base + '.sf2', sf2(OUT.notes, base)], ['README.txt', new TextEncoder().encode(readme)]];
+  for (const nt of OUT.notes) files.push([`loops/${String(nt.midi).padStart(3, '0')}_${nn(nt.midi).replace('#', 's')}.wav`, wav(nt.data, nt)]);
+  return { base, data: zip(files) };
+}
+$('dl').addEventListener('click', async () => {
+  if (!OUT) return;
+  const { base, data } = fileSet(), filename = base + '_chromatic.zip';
+  try {
+    const d = await window.claude?.use?.('downloads');
+    if (d) { await d.save({ filename, data: new Blob([data]) }); msg('Архив сохранён: ' + filename); return; }
+  } catch (e) { if (e && e.code === 'declined') { msg('Сохранение отменено.'); return; } }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type: 'application/zip' }));
+  a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
+
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    msg('Читаю файл…');
+    const buf = await new OfflineAudioContext(1, 1, SR).decodeAudioData(await f.arrayBuffer());
+    const n = Math.min(buf.length, SR * 8), raw = new Float32Array(n);
+    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) raw[i] += d[i] / buf.numberOfChannels; }
+    setSource(f.name, raw);
+    await generate();
+  } catch (err) { msg('Ошибка: ' + (err.message || 'не удалось прочитать аудио'), true); }
+  e.target.value = '';
+});
+const loadDemo = () => { try { setSource('Демо-голос (А3, «а»)', demoVoice()); generate(); } catch (e) { msg('Ошибка: ' + e.message, true); } };
+$('demo').addEventListener('click', loadDemo);
+$('gen').addEventListener('click', generate);
+
+window.__chroma = { analyze, makeLoop, makeNote, demoVoice, sf2, wav, zip, get OUT() { return OUT; }, fileSet };
+loadDemo();
+}
+</script>
+</body>
+</html>
