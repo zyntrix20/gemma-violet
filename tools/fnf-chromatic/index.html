@@ -114,7 +114,12 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
       <p class="hint" id="sayHint"></p>
       <div class="meter"><i id="lvl"></i></div>
       <div class="btns">
-        <button class="main" id="recBtn">● Записать</button>
+        <button class="main" id="recAllBtn">🎙 Записать все подряд</button>
+        <label class="filebtn" style="margin:0">Загрузить всё одним файлом<input type="file" id="fileAll" accept="audio/*"></label>
+      </div>
+      <p class="hint" style="margin:10px 0">Или по одной букве: выбери её сверху и запиши.</p>
+      <div class="btns">
+        <button id="recBtn">● Записать</button>
         <label class="filebtn" style="margin:0">Загрузить файл<input type="file" id="file" accept="audio/*"></label>
         <button id="takeBtn">▶ Дубль</button>
       </div>
@@ -633,6 +638,8 @@ const PRESETS = [
   { id: 'short', name: 'Короткие слоги: Ба Бо Би Па Ду Ски', syl: ['Ба', 'Бо', 'Би', 'Па', 'Ду', 'Ски'] },
   { id: 'min', name: 'Минимум: А О И', syl: ['А', 'О', 'И'] },
   { id: 'one', name: 'Один слог: А', syl: ['А'] },
+  { id: 'abc', name: 'Весь алфавит: А Бэ Вэ … Я (30 букв)', syl: ['А', 'Бэ', 'Вэ', 'Гэ', 'Дэ', 'Е', 'Ё', 'Жэ', 'Зэ', 'И', 'Ка', 'Эль', 'Эм', 'Эн', 'О', 'Пэ', 'Эр', 'Эс', 'Тэ', 'У', 'Эф', 'Ха', 'Цэ', 'Чэ', 'Ша', 'Ща', 'Ы', 'Э', 'Ю', 'Я'] },
+  { id: 'en', name: 'English: A E I O U', syl: ['Эй', 'И', 'Ай', 'Оу', 'Ю'] },
   { id: 'custom', name: 'Свои слоги', syl: null }
 ];
 const VH = { 'а': 'рот открыт, как в «мама»', 'я': 'как «а», с мягким началом', 'э': 'как в «это», рот приоткрыт', 'е': 'как «э»', 'и': 'улыбка, «и-и-и», не пищи', 'ы': 'как в «мы»', 'о': 'округлые губы, как в «он»', 'ё': 'как «о»', 'у': 'губы трубочкой; эта гласная тише, пой чуть громче', 'ю': 'как «у»' };
@@ -644,7 +651,8 @@ function sayFor(s) {
   const v = vowelOf(s);
   if (!v) return { big: s, note: 'нет гласной', hint: 'В слоге нет гласной, тянуть нечего. Добавь гласную, например «' + s + 'а».' };
   const l = s.toLowerCase(), cons = [...l.slice(0, l.lastIndexOf(v))].filter(c => CH[c]).map(c => CH[c]);
-  return { big: s, note: `«${s}-${v.repeat(3)}…» 2–3 с`, hint: (cons.length ? cons.join(', ') + ', сразу за ней ' : '') + `тяни «${v}»: ${VH[v]}. Ровно по высоте и громкости, без вибрато.` };
+  const tail = l.slice(l.lastIndexOf(v) + 1).replace(/[ьъ]/g, '');
+  return { big: s, note: `«${s}-${v.repeat(3)}…» 2–3 с`, hint: (cons.length ? cons.join(', ') + ', сразу за ней ' : '') + `тяни «${v}»: ${VH[v]}.` + (tail ? ` «${tail}» в конце коротко.` : '') + ' Ровно по высоте и громкости, без вибрато.' };
 }
 
 const ids = ['lo', 'hi', 'dur', 'gap', 'order', 'rel', 'loopSec', 'xf', 'attack', 'form', 'follow', 'vd', 'vr', 'preset', 'custom', 'allOrder', 'withLoops', 'refNote', 'charName', 'dwpMode'];
@@ -737,7 +745,7 @@ async function generate(only) {
 async function loadSet() {
   const p = PRESETS.find(x => x.id === $('preset').value) || PRESETS[0];
   $('customRow').hidden = p.id !== 'custom';
-  const list = (p.syl || $('custom').value.split(/[,;\s]+/).map(t => t.trim()).filter(Boolean)).slice(0, 12);
+  const list = (p.syl || $('custom').value.split(/[,;\s]+/).map(t => t.trim()).filter(Boolean)).slice(0, 40);
   SYL = [];
   for (const t of [...new Set(list)]) {
     const s = { t };
@@ -767,6 +775,103 @@ async function useAudio(ab, name) {
   else if (pk < 0.05) msg('Запись очень тихая. Подвинься ближе к микрофону.', true);
   else if (cur < SYL.length - 1) msg(`«${s.t}» готов. Дальше: «${SYL[cur + 1].t}».`);
 }
+
+/* ---------- record the whole set in one take: say every letter with a pause, the app cuts and places them ---------- */
+async function decodeMono(ab, maxSec) {
+  const buf = await new OfflineAudioContext(1, 1, SR).decodeAudioData(ab);
+  const n = Math.min(buf.length, SR * maxSec), raw = new Float32Array(n);
+  for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) raw[i] += d[i] / buf.numberOfChannels; }
+  return raw;
+}
+/* split a take into spoken letters: 10 ms energy, gaps under 250 ms are bridged (consonant closures) */
+function splitTake(raw, want) {
+  const H = 441, nf = Math.floor(raw.length / H), e = new Float32Array(nf);
+  for (let f = 0; f < nf; f++) { let s = 0; for (let i = f * H; i < f * H + H; i++) s += raw[i] ** 2; e[f] = Math.sqrt(s / H); }
+  const sorted = [...e].sort((a, b) => a - b), floor = sorted[Math.floor(nf * 0.1)] || 0, peak = sorted[Math.floor(nf * 0.995)] || 0;
+  const thr = floor + Math.max(0.006, (peak - floor) * 0.08);
+  let segs = [], st = -1, quiet = 0;
+  for (let f = 0; f <= nf; f++) {
+    const on = f < nf && e[f] > thr;
+    if (on) { if (st < 0) st = f; quiet = 0; }
+    else if (st >= 0 && (++quiet > 25 || f === nf)) { segs.push([st, f - quiet + 1]); st = -1; quiet = 0; }
+  }
+  segs = segs.filter(([a, b]) => b - a >= 25);
+  if (segs.length > want) {
+    const keep = new Set(segs.map((s, i) => [s[1] - s[0], i]).sort((p, q) => q[0] - p[0]).slice(0, want).map(p => p[1]));
+    segs = segs.filter((_, i) => keep.has(i));
+  }
+  return segs.map(([a, b]) => raw.slice(Math.max(0, a * H - 0.06 * SR), Math.min(raw.length, b * H + 0.12 * SR)));
+}
+let recAll = null;
+function showAsk(i) {
+  const s = SYL[i];
+  if (!s) return;
+  cur = i;
+  const say = sayFor(s.t);
+  $('sayBig').textContent = say.big; $('sayNote').textContent = say.note; $('sayHint').textContent = say.hint;
+  for (const id of ['chips', 'chips2']) for (const b of $(id).children) b.setAttribute('aria-selected', +b.dataset.i === i);
+}
+$('recAllBtn').addEventListener('click', async () => {
+  if (recAll) { recAll.stop(); return; }
+  if (rec || busy) return;
+  let st;
+  try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+  catch (e) { msg(window.AndroidBridge ? 'Нет доступа к микрофону. Разреши его в настройках приложения.' : 'Микрофон недоступен в этом окне. Запиши все буквы подряд в диктофоне и загрузи файл кнопкой «Загрузить всё одним файлом».', true); return; }
+  const c = ctx(); c.resume?.();
+  const node = c.createMediaStreamSource(st), an = c.createAnalyser();
+  an.fftSize = 2048; node.connect(an);
+  const mr = new MediaRecorder(st), parts = [], fb = new Float32Array(2048), N = SYL.length;
+  let raf = 0, t0 = performance.now(), floor = 1, count = 0, voiced = 0, silent = 0, last = performance.now();
+  const loop = () => {
+    an.getFloatTimeDomainData(fb);
+    let s = 0, p = 0;
+    for (const v of fb) { s += v * v; p = Math.max(p, Math.abs(v)); }
+    const rms = Math.sqrt(s / fb.length), now = performance.now(), dt = now - last;
+    last = now;
+    $('lvl').style.width = Math.min(100, p * 105) + '%'; $('lvl').style.background = p > 0.97 ? '#ff5a5a' : '';
+    if (now - t0 < 600) floor = Math.min(floor, rms);
+    else {
+      const thr = Math.max(0.012, floor * 4);
+      if (rms > thr) { voiced += dt; silent = 0; }
+      else if (voiced > 0) {
+        silent += dt;
+        if (silent > 300) {
+          if (voiced > 250) { count++; if (count >= N) { $('msg').textContent = 'Все буквы записаны. Режу и раскладываю…'; setTimeout(() => mr.state === 'recording' && mr.stop(), 300); } else { showAsk(count); msg(`Скажи «${SYL[count].t}» (${count + 1} из ${N})`); } }
+          voiced = 0; silent = 0;
+        }
+      }
+    }
+    raf = requestAnimationFrame(loop);
+  };
+  mr.ondataavailable = e => parts.push(e.data);
+  mr.onstop = async () => {
+    cancelAnimationFrame(raf); st.getTracks().forEach(t => t.stop()); node.disconnect();
+    recAll = null; $('recAllBtn').textContent = '🎙 Записать все подряд'; $('lvl').style.width = '0'; document.querySelector('.rec').classList.remove('live');
+    try { await placeTake(await decodeMono(await new Blob(parts).arrayBuffer(), 600), 'Запись'); } catch (e) { msg('Не удалось прочитать запись: ' + e.message, true); }
+  };
+  mr.start(); recAll = mr; loop();
+  showAsk(0);
+  $('recAllBtn').textContent = '■ Стоп'; document.querySelector('.rec').classList.add('live');
+  msg(`Помолчи полсекунды, потом говори по очереди. Скажи «${SYL[0].t}» (1 из ${N}). После каждой буквы пауза полсекунды.`);
+});
+async function placeTake(raw, label) {
+  const segs = splitTake(raw, SYL.length), miss = [];
+  SYL.forEach((s, i) => {
+    if (!segs[i]) { miss.push(s.t); return; }
+    setSrc(s, `${label}: «${s.t}»`, segs[i], false);
+    if (s.err) miss.push(s.t); else saveTake(s.t, `${label}: «${s.t}»`, segs[i]);
+  });
+  cur = 0;
+  await generate();
+  msg(miss.length ? `Разложил ${SYL.length - miss.length} из ${SYL.length}. Не получились: ${miss.join(', ')}. Перезапиши их по одной (выбери букву и «● Записать»).` : `Готово: все ${SYL.length} букв на своих местах. Можно качать .dwp.`, miss.length > 0);
+}
+$('fileAll').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try { msg('Читаю файл…'); await placeTake(await decodeMono(await f.arrayBuffer(), 600), f.name); }
+  catch (err) { msg('Ошибка: ' + (err.message || 'не удалось прочитать аудио'), true); }
+  e.target.value = '';
+});
 
 let rec = null;
 $('recBtn').addEventListener('click', async () => {
@@ -987,7 +1092,7 @@ async function nativeSave(blob, name, share) {
 }
 window.__nativeSaved = t => msg(t);
 
-window.__chroma = { dwp, dwpZones, flacMono16, analyze, makeLoop, makeNote, demoVoice, sf2, wav, zip, fileSet, get SYL() { return SYL; } };
+window.__chroma = { splitTake, placeTake, dwp, dwpZones, flacMono16, analyze, makeLoop, makeNote, demoVoice, sf2, wav, zip, fileSet, get SYL() { return SYL; } };
 loadSet();
 }
 </script>
