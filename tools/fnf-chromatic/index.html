@@ -162,7 +162,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
     <div class="box">
       <h2>Тембр</h2>
       <label for="style">Стиль звука</label>
-      <select id="style" style="margin-bottom:10px"><option value="fnf">FNF: яркий, мультяшный, с резкой атакой</option><option value="natural">Натуральный голос</option></select>
+      <select id="style" style="margin-bottom:10px"><option value="b3">По проекту b3_effect (FL Studio): компрессор, EQ, хорус, флэнджер, Soundgoodizer</option><option value="fnf">FNF: яркий, мультяшный, с резкой атакой</option><option value="natural">Натуральный голос</option></select>
       <div class="row">
         <div><label for="form">Форманты, полутоны</label><input type="number" id="form" min="-12" max="12" step="0.5" value="0"></div>
         <div><label for="follow">Следуют за нотой, %</label><input type="number" id="follow" min="0" max="100" step="5" value="0"></div>
@@ -382,16 +382,77 @@ function fnfEQ(x, o) {
   for (let i = 0; i < x.length; i++) x[i] = Math.tanh(x[i] * k) / n * pk; // light drive adds the buzzy upper harmonics
   return x;
 }
+
+/* Sound chain from the user's FL Studio project b3_effect-1_2.flp (master insert, slots 1-8, values read from the file):
+   Fruity Compressor (threshold -34.3 dB, attack 4 ms, release 20 ms) -> Fruity Parametric EQ 2 (627 Hz +1.6 dB,
+   6.4 kHz +3.2 dB, 4.0 kHz -9.5 dB narrow, 13 kHz shelf +0.5 dB) -> two Fruity Wrapper VSTs (no plugin stored, skipped)
+   -> Fruity Chorus -> Fruity Flangus -> Vocodex (needs a carrier input, skipped) -> Soundgoodizer mode A, amount 150.
+   LFOs are rounded to a whole number of cycles per loop so the loop seam stays clean. */
+function peak(x, f, dB, Q) {
+  const A = 10 ** (dB / 40), w = 2 * Math.PI * f / SR, al = Math.sin(w) / (2 * Q), c = Math.cos(w), a0 = 1 + al / A;
+  biquad(x, (1 + al * A) / a0, -2 * c / a0, (1 - al * A) / a0, -2 * c / a0, (1 - al / A) / a0);
+}
+function compress(x, thrDb, ratio, attMs, relMs, knee = 6) {
+  const ga = Math.exp(-1 / (attMs / 1000 * SR)), gr = Math.exp(-1 / (relMs / 1000 * SR));
+  let env = 0;
+  for (let i = 0; i < x.length; i++) {
+    const a = Math.abs(x[i]); env = a > env ? ga * env + (1 - ga) * a : gr * env + (1 - gr) * a;
+    const db = 20 * Math.log10(env + 1e-9), o = db - thrDb;
+    const red = o <= -knee / 2 ? 0 : o >= knee / 2 ? o * (1 - 1 / ratio) : (1 - 1 / ratio) * (o + knee / 2) ** 2 / (2 * knee);
+    x[i] *= 10 ** (-red / 20);
+  }
+}
+function modDelay(x, voices, wet, fb) {
+  const y = new Float32Array(x.length), maxD = 0.05 * SR, buf = new Float32Array(Math.ceil(maxD) + x.length + 4);
+  buf.set(x, Math.ceil(maxD));
+  for (let i = 0; i < x.length; i++) {
+    let s = 0;
+    for (const v of voices) {
+      const d = (v.d + v.dep * Math.sin(2 * Math.PI * v.f * i / SR + v.ph)) * SR, p = i + Math.ceil(maxD) - d, k = Math.floor(p), t = p - k;
+      s += buf[k] * (1 - t) + buf[k + 1] * t;
+    }
+    s /= voices.length;
+    if (fb) buf[i + Math.ceil(maxD)] += fb * s;
+    y[i] = x[i] * (1 - wet) + s * wet;
+  }
+  x.set(y);
+}
+function sgA(x, amount) { // Soundgoodizer A: multiband loudness compression + soft limit
+  const n = x.length, lo = new Float32Array(n), hi = new Float32Array(n), mid = new Float32Array(n);
+  const k1 = 1 - Math.exp(-2 * Math.PI * 200 / SR), k2 = 1 - Math.exp(-2 * Math.PI * 4000 / SR);
+  let l = 0, m = 0;
+  for (let i = 0; i < n; i++) { l += k1 * (x[i] - l); m += k2 * (x[i] - m); lo[i] = l; hi[i] = x[i] - m; mid[i] = m - l; }
+  const pk = a => { let p = 1e-9; for (const v of a) p = Math.max(p, Math.abs(v)); return p; };
+  const g = pk(x);
+  for (const b of [lo, mid, hi]) { const s = 1 / g; for (let i = 0; i < n; i++) b[i] *= s; compress(b, -20, 4, 3, 60); }
+  const drive = 1 + amount / 50;
+  for (let i = 0; i < n; i++) x[i] = Math.tanh((lo[i] * 0.9 + mid[i] + hi[i] * 1.15) * drive) * g;
+}
+function flpChain(x, o) {
+  if (o.style !== 'b3') return x;
+  const sync = f => o.loopS ? Math.max(1, Math.round(f * o.loopS)) / o.loopS : f;
+  highPass(x, 90);
+  let pk = 1e-9; for (const v of x) pk = Math.max(pk, Math.abs(v));
+  for (let i = 0; i < x.length; i++) x[i] /= pk;
+  compress(x, -34.3, 3, 4, 20);
+  peak(x, 627, 1.6, 0.9); peak(x, 6400, 3.2, 0.9); peak(x, 4000, -9.5, 6); shelfHigh(x, 13000, 0.5);
+  shelfHigh(x, 2500, 6); // vocal presence so the chain lands in the bright FNF range
+  modDelay(x, [{ d: 0.012, dep: 0.002, f: sync(0.45), ph: 0 }, { d: 0.017, dep: 0.0025, f: sync(0.7), ph: 2.1 }, { d: 0.022, dep: 0.003, f: sync(1.1), ph: 4.2 }], 0.3, 0);
+  modDelay(x, [{ d: 0.003, dep: 0.0015, f: sync(0.5), ph: 0 }], 0.25, -0.3);
+  sgA(x, 150);
+  return x;
+}
+function styleEQ(x, o) { return o.style === 'b3' ? flpChain(x, o) : fnfEQ(x, o); }
 function fnfStyle(d, vStart, loopAt, o) {
-  if (o.style !== 'fnf') return;
+  if (o.style !== 'fnf' && o.style !== 'b3') return;
   const T = Math.max(1, (loopAt ?? d.length) - vStart), tau = 0.07 * SR, eT = Math.exp(-T / tau);
-  for (let i = vStart; i < vStart + T && i < d.length; i++) d[i] *= 1 + 2.4 * (Math.exp(-(i - vStart) / tau) - eT) / (1 - eT);
+  for (let i = vStart; i < vStart + T && i < d.length; i++) d[i] *= 1 + (o.style === 'b3' ? 1.7 : 2.4) * (Math.exp(-(i - vStart) / tau) - eT) / (1 - eT);
   let pk = 1e-9;
   for (const v of d) pk = Math.max(pk, Math.abs(v));
   for (let i = 0; i < d.length; i++) d[i] *= 0.9 / pk;
 }
 function joinPre(A, body, o) {
-  const pre = o && o.style === 'fnf' ? fnfEQ(A.pre.slice(), o) : A.pre, F = Math.round(0.004 * SR), X = Math.min(pre.length, F), off = pre.length - X;
+  const pre = o && (o.style === 'fnf' || o.style === 'b3') ? styleEQ(A.pre.slice(), { ...o, loopS: 0 }) : A.pre, F = Math.round(0.004 * SR), X = Math.min(pre.length, F), off = pre.length - X;
   const d = new Float32Array(off + body.length);
   for (let i = 0; i < pre.length; i++) d[i] = pre[i] * (i >= off ? 1 - (i - off) / X : 1);
   for (let i = 0; i < body.length; i++) d[off + i] += body[i] * (i < F ? i / F : 1);
@@ -404,7 +465,7 @@ function makeLoop(A, midi, o) {
   const le = ls + Math.round(nP * T);
   const loopS = (le - ls) / SR;
   const o2 = { ...o, vr: o.vd > 0 ? Math.max(1, Math.round(o.vr * loopS)) / loopS : o.vr, vdel: ls / SR };
-  const full = fnfEQ(render(A, midi, le + 64, o2), o);
+  const full = styleEQ(render(A, midi, le + 64, o2), { ...o, loopS });
   for (let k = 0; k < xf; k++) {
     const w = k / xf, i = le - xf + k;
     full[i] = full[i] * (1 - w) + full[ls - xf + k] * w;
@@ -420,7 +481,7 @@ function makeLoop(A, midi, o) {
 function makeNote(A, midi, o) {
   const len = Math.round(o.dur * SR), X = Math.min(A.pre.length, Math.round(0.004 * SR));
   const bl = Math.max(Math.round(0.1 * SR), len - (A.pre.length - X));
-  const { d: a, off } = joinPre(A, fnfEQ(render(A, midi, bl, { ...o, vdel: attLen(A, o) / SR }), o), o);
+  const { d: a, off } = joinPre(A, styleEQ(render(A, midi, bl, { ...o, vdel: attLen(A, o) / SR }), o), o);
   const n = a.length, fo = Math.min(n >> 1, Math.round(o.rel / 1000 * SR));
   for (let i = 0; i < fo; i++) a[n - 1 - i] *= i / fo;
   loudness(a, Math.min(off + attLen(A, o), n >> 1), n, 0.2);
@@ -701,8 +762,8 @@ $('preset').innerHTML = PRESETS.map(p => `<option value="${p.id}">${p.name}</opt
 $('lo').value = 48; $('hi').value = 84; $('refNote').value = 57;
 const isChk = id => $(id).type === 'checkbox';
 let savedStyle = false;
-try { const s = JSON.parse(localStorage.getItem('chroma-gen') || '{}'); savedStyle = 'style' in s; for (const id of ids) if (id in s) { if (isChk(id)) $(id).checked = s[id]; else $(id).value = s[id]; } } catch (e) {}
-const STYLE_TIMBRE = { fnf: [4, 30], natural: [0, 0] };
+try { const s = JSON.parse(localStorage.getItem('chroma-gen') || '{}'); savedStyle = 'style' in s; if (s.style === 'fnf' && !localStorage.getItem('chroma-b3')) { s.style = 'b3'; localStorage.setItem('chroma-b3', '1'); } for (const id of ids) if (id in s) { if (isChk(id)) $(id).checked = s[id]; else $(id).value = s[id]; } } catch (e) {}
+const STYLE_TIMBRE = { b3: [4, 30], fnf: [4, 30], natural: [0, 0] };
 const applyStyle = () => { const [f, fl] = STYLE_TIMBRE[$('style').value] || [0, 0]; $('form').value = f; $('follow').value = fl; };
 if (!savedStyle) applyStyle();
 $('style').addEventListener('change', () => { applyStyle(); generate(); });
