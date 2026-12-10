@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
     private var pendingMic: PermissionRequest? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingExport: File? = null
+    private var pendingShare = false
 
     private val micPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -61,8 +62,9 @@ class MainActivity : ComponentActivity() {
 
     // Android 8–9: пользователь сам выбирает, куда сохранить архив.
     private val createZip =
-        registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
             val src = pendingExport
+            val share = pendingShare
             pendingExport = null
             if (uri == null || src == null) {
                 notifyPage("Сохранение отменено.")
@@ -73,7 +75,10 @@ class MainActivity : ComponentActivity() {
                     contentResolver.openOutputStream(uri)!!.use { out -> src.inputStream().use { it.copyTo(out) } }
                 }.isSuccess
                 src.delete()
-                runOnUiThread { notifyPage(if (ok) "Архив сохранён." else "Не удалось сохранить архив.") }
+                runOnUiThread {
+                    notifyPage(if (ok) "Файл сохранён." else "Не удалось сохранить файл.")
+                    if (ok && share) shareFile(uri)
+                }
             }.start()
         }
 
@@ -168,13 +173,25 @@ class MainActivity : ComponentActivity() {
         web.evaluateJavascript("window.__nativeSaved && window.__nativeSaved(${JSONObject.quote(text)})", null)
     }
 
-    private fun saveExport(file: File, name: String) {
+    /** Открывает «Поделиться», чтобы отдать .dwp в FL Studio Mobile. */
+    private fun shareFile(uri: Uri) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivity(Intent.createChooser(send, "Открыть в FL Studio Mobile")) }
+    }
+
+    private fun mimeFor(name: String) = if (name.endsWith(".zip")) "application/zip" else "application/octet-stream"
+
+    private fun saveExport(file: File, name: String, share: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             Thread {
                 val result = runCatching {
                     val values = ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, name)
-                        put(MediaStore.Downloads.MIME_TYPE, "application/zip")
+                        put(MediaStore.Downloads.MIME_TYPE, mimeFor(name))
                         put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Chromatic")
                         put(MediaStore.Downloads.IS_PENDING, 1)
                     }
@@ -183,16 +200,19 @@ class MainActivity : ComponentActivity() {
                     values.clear()
                     values.put(MediaStore.Downloads.IS_PENDING, 0)
                     contentResolver.update(uri, values, null, null)
+                    uri
                 }
                 file.delete()
                 runOnUiThread {
-                    val text = if (result.isSuccess) "Сохранено: Загрузки/Chromatic/$name" else "Не удалось сохранить архив."
+                    val text = if (result.isSuccess) "Сохранено: Загрузки/Chromatic/$name" else "Не удалось сохранить файл."
                     Toast.makeText(this, text, Toast.LENGTH_LONG).show()
                     notifyPage(text)
+                    if (share) result.getOrNull()?.let { shareFile(it) }
                 }
             }.start()
         } else {
             pendingExport = file
+            pendingShare = share
             createZip.launch(name)
         }
     }
@@ -207,7 +227,7 @@ class MainActivity : ComponentActivity() {
         fun begin(fileName: String) {
             runCatching { out?.close() }
             name = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "chromatic.zip" }
-            tmp = File(cacheDir, "export.zip").also { out = FileOutputStream(it) }
+            tmp = File(cacheDir, "export.bin").also { out = FileOutputStream(it) }
         }
 
         @JavascriptInterface
@@ -216,12 +236,12 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun end(): Boolean {
+        fun end(share: Boolean): Boolean {
             val f = tmp ?: return false
             runCatching { out?.close() }
             out = null
             tmp = null
-            runOnUiThread { saveExport(f, name) }
+            runOnUiThread { saveExport(f, name, share) }
             return true
         }
     }

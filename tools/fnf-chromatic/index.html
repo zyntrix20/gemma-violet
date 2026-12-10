@@ -101,6 +101,8 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
       <h2>Персонаж</h2>
       <label for="charName">Имя (латиницей или по-русски)</label>
       <input type="text" id="charName" value="Character" maxlength="30" style="margin-bottom:10px">
+      <label for="dwpMode">Слоги в .dwp для FL Studio Mobile</label>
+      <select id="dwpMode" style="margin-bottom:10px"><option value="vel">Все в одном .dwp (слог по силе нажатия)</option><option value="each">Отдельный .dwp на каждый слог</option></select>
       <label for="preset">Набор</label>
       <select id="preset"></select>
       <div id="customRow" style="margin-top:10px" hidden><label for="custom">Свои слоги через запятую</label><input type="text" id="custom" value="Ба, Бо, Би, Ски"></div>
@@ -175,6 +177,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
         <div class="stat" id="stat">—</div>
         <div class="btns">
           <button id="play">▶ Хроматика</button>
+          <button class="main" id="dlDwp" disabled hidden>Скачать .dwp</button>
           <button class="main" id="dl" disabled>Скачать ZIP</button>
         </div>
       </div>
@@ -187,7 +190,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
 <div class="how">
   <div class="box"><h2>Как устроены хроматики персонажей</h2><p>Хроматика — это спетые звуки голоса персонажа на каждой ноте подряд, снизу вверх, с паузой между нотами. Обычно у персонажа несколько слогов: либо пять гласных (А, Э, И, О, У), либо короткие «фирменные» слоги с согласной в начале (вроде «ба», «бо», «ски»). Согласная даёт чёткую атаку, гласная тянется и лупится. В кавере каждый слог — отдельный инструмент, и ноты чарта раскладываются между ними.</p></div>
   <div class="box"><h2>Как записывать</h2><ol><li>Тихая комната, 15–20 см до микрофона, без эффектов.</li><li>Один дубль на слог: короткая согласная, потом ровная гласная 2–3 с.</li><li>Пой на одной удобной ноте (кнопка «Дать тон»), без вибрато и «подъезда».</li><li>Все слоги одинаково громко и на одном расстоянии.</li></ol></div>
-  <div class="box"><h2>Один персонаж — один файл</h2><p>Все записанные слоги собираются в одну хроматику <code>Имя_chromatic.wav</code> и один инструмент <code>Имя.sf2</code>. В FL Studio перетащи <code>.sf2</code> в DirectWave и сохрани как <code>.dwp</code>: получится одна DWP на всего персонажа. Слог выбирается громкостью ноты (velocity) в Piano roll, таблица громкостей лежит в <code>README.txt</code>.</p></div>
+  <div class="box"><h2>Готовый .dwp для FL Studio Mobile</h2><p>Кнопка «Скачать .dwp» собирает инструмент DirectWave со всеми слогами, лупами и диапазонами нот. В приложении после сохранения откроется «Поделиться»: выбери FL Studio Mobile, или положи файл в папку <code>FL Studio Mobile/My Instruments</code>. Если слогов несколько, слог выбирается силой нажатия (velocity), таблица в <code>README.txt</code>; либо выбери «отдельный .dwp на каждый слог». В ZIP есть ещё одна хроматика <code>Имя_chromatic.wav</code> и <code>.sf2</code>.</p></div>
 </div>
 </div>
 
@@ -504,6 +507,110 @@ function sf2(groups, name) {
   return chunk('RIFF', concat([new Buf().str('sfbk').out, info, list('sdta', [chunk('smpl', concat(sd))]), pdta]));
 }
 
+/* ---------- DirectWave .dwp (monolithic, for FL Studio Mobile) ----------
+   Block layout and template bytes follow the reverse-engineered format documented in
+   ConvertWithMoss by Jürgen Moßgraber (mossgrabers.de), LGPLv3:
+   https://github.com/git-moss/ConvertWithMoss (format/directwave). Templates are copied from there. */
+const hexb = h => Uint8Array.from(h.match(/../g).map(b => parseInt(b, 16)));
+const DW_PREAMBLE = '447750722600000006000000100000000000000023000000000000000000000000000000010000000000000000000000640000001e000000000000000000000000000000803f0000000000000000000000000000000000000000';
+const DW_P1 = '00000000403f0000403f0000003f0000403f', DW_P2 = '000000803e0000003f0000403f0000803e', DW_P3 = '000000803e0000003f0000803e00000000', DW_P4 = '00000000cdcccc3d0000803f0000000000000000';
+const DW_CONTAINER = 'f40100001900000000000000190c1a007f000000000000803f0000003f0000000000020000f50100000e000000000000004c656164202d20416c6f6e652030f60100002400000000000000473a5c355c4c656164202d20416c6f6e655c4c656164202d20416c6f6e6520302e776176f70100002800000000000000006c050000000000020000004000000000442c4702000000a3100400486b05000000000020000000f801000008000000000000000000003f00006400f90100000e000000000000000000000000000000000000000000fa01000030000000000000000000000000000000000000000000803f0000000000000000000000000000000000000000000000000000000000000000fb01000014000000000000000000000050237e3f000000000000000000000000fb01000014000000000000000000000000000000000000000000000000000000fc01000002000000000000000000fd0100001000000000000000c976be3dae47a13ef8fb7d3f295c0f3ffe0100000900000000000000000000000000000000ff01000009000000000000000000000000000000000002000009000000000000000000000000000000000102000009000000000000000000000000000000000202000010000000000000000000000000000000f8fb7d3f6f15d53e0202000010000000000000000000000000000000f8fb7d3f6f15d53e030200001400000000000000020000006e12833a000000000000000000000000030200001400000000000000020000006e12833a000000000000000000000000040200000800000000000000020002000000003f040200000800000000000000040001002549123f04020000080000000000000000000000000000000402000008000000000000000000000000000000040200000800000000000000000000000000000004020000080000000000000000000000000000000402000008000000000000000000000000000000040200000800000000000000000000000000000004020000080000000000000000000000000000000402000008000000000000000000000000000000040200000800000000000000000000000000000004020000080000000000000000000000000000000402000008000000000000000000000000000000040200000800000000000000000000000000000004020000080000000000000000000000000000000402000008000000000000000000000000000000040000000000000000000000';
+const dwView = b => new DataView(b.buffer, b.byteOffset, b.byteLength);
+function dwChunk(tag, payload) {
+  const p = typeof payload === 'string' ? new TextEncoder().encode(payload) : payload;
+  const h = new Uint8Array(12), v = dwView(h);
+  v.setUint32(0, tag, true); v.setUint32(4, p.length, true);
+  return concat([h, p]);
+}
+function dwParse(b) {
+  const out = [], v = dwView(b);
+  let o = 0;
+  while (o + 12 <= b.length) {
+    const tag = v.getUint32(o, true), len = v.getUint32(o + 4, true);
+    if (o + 12 + len > b.length) throw new Error('bad DWP template');
+    out.push({ tag, payload: b.slice(o + 12, o + 12 + len) });
+    o += 12 + len;
+  }
+  if (o !== b.length) throw new Error('bad DWP template');
+  return out;
+}
+/* FLAC with verbatim subframes: lossless, simple, decodable by any FLAC reader. */
+const CRC8 = (() => { const t = new Uint8Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 0x80 ? ((c << 1) ^ 0x07) & 255 : (c << 1) & 255; t[i] = c; } return t; })();
+const CRC16 = (() => { const t = new Uint16Array(256); for (let i = 0; i < 256; i++) { let c = i << 8; for (let k = 0; k < 8; k++) c = c & 0x8000 ? ((c << 1) ^ 0x8005) & 0xffff : (c << 1) & 0xffff; t[i] = c; } return t; })();
+function flacMono16(s16) {
+  const BS = 4096, n = s16.length, parts = [];
+  const si = new Uint8Array(42);
+  si.set([0x66, 0x4c, 0x61, 0x43, 0x80, 0, 0, 34, BS >> 8, BS & 255, BS >> 8, BS & 255]);
+  let bits = (BigInt(SR) << 44n) | (0n << 41n) | (15n << 36n) | BigInt(n);
+  for (let i = 7; i >= 0; i--) { si[18 + i] = Number(bits & 255n); bits >>= 8n; }
+  parts.push(si);
+  for (let f = 0, s = 0; s < n; f++, s += BS) {
+    const bs = Math.min(BS, n - s), utf = f < 0x80 ? [f] : f < 0x800 ? [0xc0 | (f >> 6), 0x80 | (f & 63)] : [0xe0 | (f >> 12), 0x80 | ((f >> 6) & 63), 0x80 | (f & 63)];
+    const hd = [0xff, 0xf8, 0x79, 0x08, ...utf, (bs - 1) >> 8, (bs - 1) & 255];
+    let c8 = 0;
+    for (const b of hd) c8 = CRC8[c8 ^ b];
+    const fr = new Uint8Array(hd.length + 2 + bs * 2 + 2);
+    fr.set(hd); fr[hd.length] = c8; fr[hd.length + 1] = 0x02;
+    for (let i = 0; i < bs; i++) { const v = s16[s + i] & 0xffff, o = hd.length + 2 + i * 2; fr[o] = v >> 8; fr[o + 1] = v & 255; }
+    let c16 = 0;
+    for (let i = 0; i < fr.length - 2; i++) c16 = (CRC16[((c16 >> 8) ^ fr[i]) & 255] ^ (c16 << 8)) & 0xffff;
+    fr[fr.length - 2] = c16 >> 8; fr[fr.length - 1] = c16 & 255;
+    parts.push(fr);
+  }
+  return concat(parts);
+}
+/* zones: [{data, ls, le, root, keyLo, keyHi, velLo, velHi, sample}] */
+function dwp(zones, name) {
+  const tpl = dwParse(hexb(DW_CONTAINER)), zero = n => new Uint8Array(n), parts = [];
+  parts.push(dwChunk(0x66, name), dwChunk(0x67, 'D:\\' + name + '.dwp'), dwChunk(0x68, zero(10)), dwChunk(0x69, hexb(DW_P1)), dwChunk(0x6A, hexb(DW_P2)), dwChunk(0x6B, hexb(DW_P3)), dwChunk(0x6C, hexb(DW_P4)), dwChunk(0x6C, hexb(DW_P4)));
+  for (let i = 0; i < 4; i++) parts.push(dwChunk(0x6D, zero(4)));
+  for (let i = 0; i < 100; i++) { const s = zero(13), v = dwView(s); v.setUint32(0, i, true); v.setFloat32(5, 1, true); parts.push(dwChunk(0x6E, s)); }
+  for (const z of zones) {
+    const frames = Math.ceil(z.data.length / 512) * 512, c = [];
+    for (const ch of tpl) {
+      const p = ch.payload.slice(), v = dwView(p);
+      switch (ch.tag) {
+        case 0x01F4: p[0] = z.root; p[1] = z.keyLo; p[2] = z.keyHi; p[3] = z.velLo <= 1 ? 0 : z.velLo; p[4] = Math.max(1, z.velHi); v.setFloat32(9, 1, true); v.setFloat32(13, 0.5, true); c.push(dwChunk(ch.tag, p)); break;
+        case 0x01F5: c.push(dwChunk(ch.tag, z.sample)); break;
+        case 0x01F6: c.push(dwChunk(ch.tag, 'D:\\' + name + '\\' + z.sample + '.wav')); break;
+        case 0x01F7: {
+          const blocks = Math.ceil(frames / 8192);
+          let stride = 1;
+          while (stride < blocks) stride <<= 1;
+          v.setUint32(0, frames, true); v.setUint32(8, 1, true); v.setUint32(12, Math.max(4, stride), true); v.setFloat32(16, SR, true);
+          v.setUint32(20, 2, true); v.setUint32(24, z.ls, true); v.setUint32(28, z.le, true);
+          c.push(dwChunk(ch.tag, p)); break;
+        }
+        case 0x01F8: p[5] = 0; p[6] = 100; c.push(dwChunk(ch.tag, p)); break;
+        case 0x01FD: v.setFloat32(8, 1, true); v.setFloat32(12, 0.3, true); c.push(dwChunk(ch.tag, p)); break; // sustain 1, release ~80 ms
+        case 0x0004: {
+          const s16 = new Int16Array(frames + 512);
+          s16.set(pcm16(z.data), 256);
+          const fl = flacMono16(s16), au = new Uint8Array(8 + fl.length);
+          dwView(au).setUint32(0, fl.length, true); au.set(fl, 8);
+          c.push(dwChunk(0x0206, au), dwChunk(ch.tag, p)); break;
+        }
+        default: c.push(dwChunk(ch.tag, p));
+      }
+    }
+    parts.push(dwChunk(0x0003, concat(c)));
+  }
+  parts.push(dwChunk(0x0002, zero(0)));
+  const out = concat([hexb(DW_PREAMBLE), ...parts]), v = dwView(out);
+  v.setUint32(0x28, out.length - 48, true);
+  v.setUint32(0x4A, zones.length, true);
+  return out;
+}
+/* groups: [{name, notes}] -> zones; several syllables become velocity layers */
+function dwpZones(groups, name) {
+  const bands = velBands(groups.length), zones = [];
+  groups.forEach((g, gi) => g.notes.forEach((nt, i) => {
+    const N = g.notes.length, vb = groups.length > 1 ? bands[gi] : [0, 127];
+    zones.push({ data: nt.data, ls: nt.ls, le: nt.le, root: nt.midi, keyLo: i === 0 ? 0 : nt.midi, keyHi: i === N - 1 ? 127 : nt.midi, velLo: vb[0], velHi: vb[1], sample: `${name}_${g.name}_${nn(nt.midi).replace('#', 's')}` });
+  }));
+  return zones;
+}
+
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 const crc32 = d => { let c = 0xFFFFFFFF; for (let i = 0; i < d.length; i++) c = CRC[(c ^ d[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
 function zip(files) {
@@ -540,7 +647,7 @@ function sayFor(s) {
   return { big: s, note: `«${s}-${v.repeat(3)}…» 2–3 с`, hint: (cons.length ? cons.join(', ') + ', сразу за ней ' : '') + `тяни «${v}»: ${VH[v]}. Ровно по высоте и громкости, без вибрато.` };
 }
 
-const ids = ['lo', 'hi', 'dur', 'gap', 'order', 'rel', 'loopSec', 'xf', 'attack', 'form', 'follow', 'vd', 'vr', 'preset', 'custom', 'allOrder', 'withLoops', 'refNote', 'charName'];
+const ids = ['lo', 'hi', 'dur', 'gap', 'order', 'rel', 'loopSec', 'xf', 'attack', 'form', 'follow', 'vd', 'vr', 'preset', 'custom', 'allOrder', 'withLoops', 'refNote', 'charName', 'dwpMode'];
 const opt = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => `<option value="${i + a}">${nn(i + a)}</option>`).join('');
 $('lo').innerHTML = $('hi').innerHTML = opt(24, 96);
 $('refNote').innerHTML = opt(36, 84);
@@ -593,7 +700,7 @@ function showCur() {
   }
   const o = S().out;
   $('stat').innerHTML = o ? `<b>${SYL.filter(x => x.out).length} из ${SYL.length} слогов</b> · ${nn(o.o.lo)}–${nn(o.o.hi)} · ${o.notes.length} нот · хроматика слога <b>${(o.chrom.length / SR).toFixed(1)} с</b>` : '—';
-  $('dl').disabled = !SYL.some(x => x.out);
+  $('dl').disabled = $('dlDwp').disabled = !SYL.some(x => x.out);
   if (o) { if (!sel || sel < o.o.lo || sel > o.o.hi) sel = Math.round(Math.min(o.o.hi, Math.max(o.o.lo, fm(S().src.A.f0)))); buildKb(); drawAll(); }
   else { $('kb').innerHTML = ''; }
 }
@@ -796,6 +903,16 @@ const ro = new ResizeObserver(() => drawAll());
 ro.observe($('wfBox'));
 
 const charName = () => { const t = tr($('charName').value.trim()); return t === 'syl' ? 'Character' : t; };
+function dwpFiles(ready, name) {
+  const g = s => ({ name: tr(s.t), notes: s.out.notes });
+  if ($('dwpMode').value === 'each') return ready.map(s => [`${name}_${tr(s.t)}.dwp`, dwp(dwpZones([g(s)], name + '_' + tr(s.t)), name + '_' + tr(s.t))]);
+  return [[`${name}.dwp`, dwp(dwpZones(ready.map(g), name), name)]];
+}
+async function ensureReady() {
+  const o = opts();
+  if (SYL.some(s => s.src && (!s.out || JSON.stringify(s.out.o) !== JSON.stringify(o)))) await generate();
+  return SYL.filter(s => s.out);
+}
 async function fileSet() {
   const o = opts();
   const stale = SYL.filter(s => s.src && (!s.out || JSON.stringify(s.out.o) !== JSON.stringify(o)));
@@ -809,9 +926,11 @@ async function fileSet() {
   files.push([`${name}.sf2`, sf2(ready.map(s => ({ name: tr(s.t), notes: s.out.notes })), name)]);
   if ($('withLoops').checked) for (const s of ready) for (const nt of s.out.notes) files.push([`loops/${String(nt.midi).padStart(3, '0')}_${nn(nt.midi).replace('#', 's')}_${tr(s.t)}.wav`, wav(nt.data, nt)]);
   for (const s of ready) files.push([`syllables/${tr(s.t)}_chromatic.wav`, wav(s.out.chrom)]);
+  for (const [fn, data] of dwpFiles(ready, name)) files.push([fn, data]);
   const bands = velBands(ready.length);
   const vt = ready.map((s, i) => `  ${s.t} (${tr(s.t)}): velocity ${Math.max(1, bands[i][0])}-${bands[i][1]}  ~ ${Math.round(Math.max(1, bands[i][0]) / 1.27)}-${Math.round(bands[i][1] / 1.27)}% в FL`).join('\n');
-  const readme = `Хроматика персонажа ${name}\nСлоги: ${ready.map(s => s.t + (s.demo ? ' (демо)' : '')).join(', ')}\nДиапазон ${nn(o.lo)}-${nn(o.hi)}, 44.1 кГц, 16 бит, моно.\n\n${name}_chromatic.wav - ОДНА хроматика со всеми слогами. Слот ${(o.dur + o.gap).toFixed(3)} с.\n  Порядок: ${$('allOrder').value === 'syl' ? 'вся шкала первого слога, потом следующего' : 'на каждой ноте все слоги подряд, потом следующая нота'}.\n  Метки (нота + слог): ${name}_chromatic_labels.txt (Audacity: Файл > Импорт > Метки).\n\n${name}.sf2 - ОДИН инструмент со всеми слогами и лупами. Из него делается .dwp:\n  1. FL Studio: добавь DirectWave на канал.\n  2. Перетащи ${name}.sf2 на окно DirectWave.\n  3. Сохрани программу как ${name}.dwp (меню программы DirectWave).\n  Слог выбирается громкостью ноты (velocity) в Piano roll:\n${vt}\n  Если громкость тоже меняется со слогом - выключи в DirectWave зависимость громкости от velocity.\n  В том же .sf2 есть отдельные пресеты на каждый слог (пресеты 1..${ready.length}).\n\nloops/ - каждая нота каждого слога с лупом (корневая нота и луп в файле).\nsyllables/ - отдельная хроматика каждого слога.\n`;
+  const dwpNote = $('dwpMode').value === 'each' ? `${ready.map(s => name + '_' + tr(s.t) + '.dwp').join(', ')} - по одному .dwp на слог.` : `${name}.dwp - ОДИН инструмент DirectWave со всеми слогами (слог по velocity, таблица ниже).`;
+  const readme = `FL STUDIO MOBILE: ${dwpNote}\n  Открой .dwp через «Открыть с помощью» > FL Studio Mobile, или положи его в\n  папку FL Studio Mobile/My Instruments, затем выбери его в инструментах (DirectWave).\n  Лупы, корневые ноты и диапазоны уже внутри файла.\n\nХроматика персонажа ${name}\nСлоги: ${ready.map(s => s.t + (s.demo ? ' (демо)' : '')).join(', ')}\nДиапазон ${nn(o.lo)}-${nn(o.hi)}, 44.1 кГц, 16 бит, моно.\n\n${name}_chromatic.wav - ОДНА хроматика со всеми слогами. Слот ${(o.dur + o.gap).toFixed(3)} с.\n  Порядок: ${$('allOrder').value === 'syl' ? 'вся шкала первого слога, потом следующего' : 'на каждой ноте все слоги подряд, потом следующая нота'}.\n  Метки (нота + слог): ${name}_chromatic_labels.txt (Audacity: Файл > Импорт > Метки).\n\n${name}.sf2 - ОДИН инструмент со всеми слогами и лупами. Из него делается .dwp:\n  1. FL Studio: добавь DirectWave на канал.\n  2. Перетащи ${name}.sf2 на окно DirectWave.\n  3. Сохрани программу как ${name}.dwp (меню программы DirectWave).\n  Слог выбирается громкостью ноты (velocity) в Piano roll:\n${vt}\n  Если громкость тоже меняется со слогом - выключи в DirectWave зависимость громкости от velocity.\n  В том же .sf2 есть отдельные пресеты на каждый слог (пресеты 1..${ready.length}).\n\nloops/ - каждая нота каждого слога с лупом (корневая нота и луп в файле).\nsyllables/ - отдельная хроматика каждого слога.\n`;
   files.push(['README.txt', enc(readme)]);
   return zip(files);
 }
@@ -838,9 +957,24 @@ $('dl').addEventListener('click', async () => {
   $('dl').disabled = false;
 });
 $('gen').addEventListener('click', () => generate());
+if (window.AndroidBridge || !window.claude) $('dlDwp').hidden = false;
+$('dlDwp').addEventListener('click', async () => {
+  if (!SYL.some(s => s.src)) return;
+  $('dlDwp').disabled = true;
+  msg('Собираю .dwp…');
+  await tick();
+  try {
+    const ready = await ensureReady(), name = charName(), files = dwpFiles(ready, name);
+    const one = files.length === 1, fn = one ? files[0][0] : name + '_dwp.zip';
+    const blob = one ? new Blob([files[0][1]]) : zip(files);
+    if (window.AndroidBridge) await nativeSave(blob, fn, true);
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fn; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); msg('Файл: ' + fn); }
+  } catch (e) { msg('Ошибка: ' + e.message, true); }
+  $('dlDwp').disabled = false;
+});
 
 /* in the phone app: hand the archive to Android in base64 pieces */
-async function nativeSave(blob, name) {
+async function nativeSave(blob, name, share) {
   const B = window.AndroidBridge, step = 786432;
   B.begin(name);
   for (let o = 0; o < blob.size; o += step) {
@@ -848,12 +982,12 @@ async function nativeSave(blob, name) {
     B.chunk(b64);
     $('prog').style.width = (100 * Math.min(1, (o + step) / blob.size)) + '%';
   }
-  B.end();
-  msg('Сохраняю архив…');
+  B.end(!!share);
+  msg('Сохраняю файл…');
 }
 window.__nativeSaved = t => msg(t);
 
-window.__chroma = { analyze, makeLoop, makeNote, demoVoice, sf2, wav, zip, fileSet, get SYL() { return SYL; } };
+window.__chroma = { dwp, dwpZones, flacMono16, analyze, makeLoop, makeNote, demoVoice, sf2, wav, zip, fileSet, get SYL() { return SYL; } };
 loadSet();
 }
 </script>
