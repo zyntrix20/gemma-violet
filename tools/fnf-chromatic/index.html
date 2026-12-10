@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Генератор хроматики</title>
-<meta name="claude:search" content="Генератор хроматической шкалы для каверов в стиле Friday Night Funkin: загружаешь одну спетую ноту, страница делает все ноты диапазона с ровным лупом. Тёмная панель сэмплера с клавиатурой, волной и швом лупа. Экспорт в ZIP: WAV-хроматика, отдельные залупленные WAV для DirectWave (.dwp) и SoundFont SF2. Также известно как chromatic scale maker, vocal sampler.">
+<meta name="claude:search" content="Генератор хроматики для каверов в стиле Friday Night Funkin: выбираешь набор слогов персонажа (гласные или короткие слоги вроде «ба», «ски»), записываешь или загружаешь каждый слог, страница делает все ноты диапазона с ровным лупом. Тёмная панель сэмплера с подсказками произношения, клавиатурой, волной и швом лупа. Экспорт в ZIP: WAV-хроматики, залупленные WAV для DirectWave (.dwp) и SoundFont SF2.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -67,6 +67,22 @@ button:disabled{opacity:.45;cursor:default}
 .how .box p,.how .box li{font-size:15px;color:var(--dim)}
 .how ol{margin:0;padding-left:20px}
 .how p{margin:0}
+input[type=text]{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 10px;min-height:44px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{min-height:44px;padding:6px 12px;border-radius:22px;font:700 16px Rubik,sans-serif;gap:6px}
+.chip i{width:9px;height:9px;border-radius:50%;background:#6c6189;display:inline-block}
+.chip.ok i{background:var(--lime)}
+.chip[aria-selected=true]{background:var(--pink);border-color:var(--pink);color:#1a0b14}
+.chips.small{margin:0}
+.chips.small .chip{min-height:36px;font-size:14px;padding:4px 10px}
+.stageHead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.say{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.say span{font:800 clamp(44px,6vw,64px)/1 Rubik,sans-serif;color:var(--pink);letter-spacing:-.02em}
+.say small{color:var(--dim);font-size:15px}
+.hint{color:var(--ink);font-size:15px;margin:8px 0 12px}
+.meter{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden;margin-bottom:12px}
+.meter i{display:block;height:100%;width:0;background:var(--lime)}
+.rec.live{border-color:var(--pink)}
 code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;overflow-wrap:anywhere}
 @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.stage{order:-1}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
@@ -76,16 +92,31 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
 <div class="wrap">
 <header>
   <h1>Генератор хроматики</h1>
-  <p>Загрузи одну ровно спетую ноту («а-а-а», 1–4 секунды). Страница выровняет высоту, сделает каждую ноту диапазона с бесшовным лупом и соберёт ZIP: WAV-хроматику, ноты для DirectWave и SoundFont.</p>
+  <p>Хроматика персонажа — это набор слогов, и каждый спет на всех нотах диапазона. Запиши каждый слог по одному разу на удобной ноте. Страница выровняет высоту, сделает все ноты с бесшовным лупом и соберёт ZIP с хроматиками, нотами для DirectWave и SoundFont.</p>
 </header>
 
 <div class="grid">
   <div class="ctl">
     <div class="box">
-      <h2>Исходный голос</h2>
+      <h2>Слоги персонажа</h2>
+      <label for="preset">Набор</label>
+      <select id="preset"></select>
+      <div id="customRow" style="margin-top:10px" hidden><label for="custom">Свои слоги через запятую</label><input type="text" id="custom" value="Ба, Бо, Би, Ски"></div>
+      <div class="chips" id="chips" role="tablist" aria-label="Слоги"></div>
+    </div>
+
+    <div class="box rec">
+      <div class="say"><span id="sayBig">А</span><small id="sayNote">тяни ровно 2–3 с</small></div>
+      <p class="hint" id="sayHint"></p>
+      <div class="meter"><i id="lvl"></i></div>
       <div class="btns">
-        <label class="filebtn" style="margin:0">Загрузить WAV/MP3/OGG<input type="file" id="file" accept="audio/*"></label>
-        <button id="demo">Демо-голос</button>
+        <button class="main" id="recBtn">● Записать</button>
+        <label class="filebtn" style="margin:0">Загрузить файл<input type="file" id="file" accept="audio/*"></label>
+        <button id="takeBtn">▶ Дубль</button>
+      </div>
+      <div class="row" style="margin-top:10px;align-items:end">
+        <div><label for="refNote">Нота для пения</label><select id="refNote"></select></div>
+        <button id="refBtn">♪ Дать тон</button>
       </div>
       <div class="src" id="srcInfo">Загрузка…</div>
     </div>
@@ -101,9 +132,11 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
         <div><label for="gap">Пауза, с</label><input type="number" id="gap" min="0" max="2" step="0.05" value="0.2"></div>
       </div>
       <div class="row" style="margin-top:10px">
-        <div><label for="order">Порядок</label><select id="order"><option value="up">Вверх</option><option value="updown">Вверх и вниз</option></select></div>
+        <div><label for="order">Порядок нот</label><select id="order"><option value="up">Вверх</option><option value="updown">Вверх и вниз</option></select></div>
         <div><label for="rel">Затухание, мс</label><input type="number" id="rel" min="5" max="500" step="5" value="40"></div>
       </div>
+      <div style="margin-top:10px"><label for="allOrder">Общий файл со всеми слогами</label><select id="allOrder"><option value="syl">Шкала целиком для каждого слога</option><option value="note">Все слоги на каждой ноте</option></select></div>
+      <label class="chk"><input type="checkbox" id="withLoops" checked>Отдельные WAV-лупы в архиве</label>
     </div>
 
     <div class="box">
@@ -131,6 +164,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
   </div>
 
   <div class="stage">
+    <div class="stageHead"><h2 id="stageTitle" style="margin:0">Слог «А»</h2><div class="chips small" id="chips2" aria-label="Слог на клавиатуре"></div></div>
     <div class="fig" id="wfBox"><canvas id="wf"></canvas><div class="tag" id="wfTag"></div></div>
     <div class="fig seam" id="seamBox"><canvas id="seam"></canvas><div class="tag">Шов лупа: конец → начало</div></div>
     <div class="kb" id="kb" aria-label="Клавиатура: нажми и держи, чтобы слушать луп"></div>
@@ -149,9 +183,9 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
 </div>
 
 <div class="how">
-  <div class="box"><h2>Что в архиве</h2><p><code>chromatic.wav</code>: все ноты подряд, слот = нота + пауза. <code>chromatic_labels.txt</code>: метки для Audacity. <code>loops/060_C4.wav</code>: каждая нота с лупом и корневой нотой в файле. <code>*.sf2</code>: готовый инструмент со всеми лупами.</p></div>
-  <div class="box"><h2>В DirectWave (FL Studio)</h2><ol><li>Добавь DirectWave на канал.</li><li>Перетащи <code>.sf2</code> или все файлы из <code>loops/</code> на его окно. Корневые ноты и лупы берутся из файлов.</li><li>Сохрани программу как <code>.dwp</code> через меню DirectWave.</li></ol></div>
-  <div class="box"><h2>Чтобы было чётко</h2><p>Пой одну гласную без вибрато, ровно по громкости, без реверба и шума. Нота посередине диапазона даёт лучший звук; сдвиг больше октавы вниз начинает хрипеть. Форманты помогают поднять или опустить «размер» голоса.</p></div>
+  <div class="box"><h2>Как устроены хроматики персонажей</h2><p>Хроматика — это спетые звуки голоса персонажа на каждой ноте подряд, снизу вверх, с паузой между нотами. Обычно у персонажа несколько слогов: либо пять гласных (А, Э, И, О, У), либо короткие «фирменные» слоги с согласной в начале (вроде «ба», «бо», «ски»). Согласная даёт чёткую атаку, гласная тянется и лупится. В кавере каждый слог — отдельный инструмент, и ноты чарта раскладываются между ними.</p></div>
+  <div class="box"><h2>Как записывать</h2><ol><li>Тихая комната, 15–20 см до микрофона, без эффектов.</li><li>Один дубль на слог: короткая согласная, потом ровная гласная 2–3 с.</li><li>Пой на одной удобной ноте (кнопка «Дать тон»), без вибрато и «подъезда».</li><li>Все слоги одинаково громко и на одном расстоянии.</li></ol></div>
+  <div class="box"><h2>Что в архиве и DirectWave</h2><p>Папка на каждый слог: <code>chromatic.wav</code>, <code>labels.txt</code> (метки для Audacity), <code>.sf2</code> и <code>loops/060_C4.wav</code> с корневой нотой и лупом в файле. Плюс <code>chromatic_all.wav</code> со всеми слогами. В FL Studio: DirectWave на канал, перетащи <code>.sf2</code> или все WAV из <code>loops/</code>, сохрани программу как <code>.dwp</code>. Один слог — одна DWP.</p></div>
 </div>
 </div>
 
@@ -254,7 +288,19 @@ function analyze(raw) {
     const g = Math.min(2, Math.max(0.5, mr / e.rms));
     e.g = i >= sA ? g : 1 + (g - 1) * (i / sA);
   });
-  return { x, ep, sA, sB, f0: SR / P0, P0 };
+  // consonant before the vowel: keep it as recorded (no pitch shift)
+  const pEnd = Math.max(0, ep[0].m - Math.round(ep[0].P)), fr10 = 441, lim = Math.max(0, pEnd - Math.round(0.4 * SR));
+  const eAt = s => { let e = 0; for (let i = s; i < s + fr10; i++) e += x[i] ** 2; return Math.sqrt(e / fr10); };
+  let k = pEnd, last = pEnd, quiet = 0;
+  while (k - fr10 > lim) {
+    k -= 220;
+    if (eAt(k) > mx * 0.04) { last = k; quiet = 0; } else if ((quiet += 220) > 0.07 * SR) break;
+  }
+  const pStart = Math.max(0, last - Math.round(0.01 * SR));
+  const pre = pEnd - pStart > 0.02 * SR ? x.slice(pStart, pEnd) : new Float32Array(0);
+  const pf = Math.min(pre.length, Math.round(0.005 * SR));
+  for (let i = 0; i < pf; i++) pre[i] *= i / pf;
+  return { x, ep, sA, sB, f0: SR / P0, P0, pre };
 }
 
 /* ---------- PSOLA render ---------- */
@@ -298,6 +344,13 @@ function loudness(a, from, to, target) {
 }
 function attLen(A, o) { return o.attack ? Math.min(A.ep[A.sA].m - A.ep[0].m, Math.round(0.2 * SR)) : 0; }
 
+function joinPre(A, body) {
+  const pre = A.pre, F = Math.round(0.004 * SR), X = Math.min(pre.length, F), off = pre.length - X;
+  const d = new Float32Array(off + body.length);
+  for (let i = 0; i < pre.length; i++) d[i] = pre[i] * (i >= off ? 1 - (i - off) / X : 1);
+  for (let i = 0; i < body.length; i++) d[off + i] += body[i] * (i < F ? i / F : 1);
+  return { d, off };
+}
 function makeLoop(A, midi, o) {
   const T = SR / mf(midi), xf = Math.round(o.xf * SR);
   const ls = Math.round(Math.round(Math.max(attLen(A, o) + 0.05 * SR, xf + 64) / T) * T);
@@ -310,26 +363,27 @@ function makeLoop(A, midi, o) {
     const w = k / xf, i = le - xf + k;
     full[i] = full[i] * (1 - w) + full[ls - xf + k] * w;
   }
-  const data = new Float32Array(le + 32);
-  data.set(full.subarray(0, le));
-  data.set(full.subarray(ls, ls + 32), le);
-  const fi = Math.round(0.003 * SR);
-  for (let i = 0; i < fi; i++) data[i] *= i / fi;
-  loudness(data, ls, le, 0.2);
-  return { data, ls, le };
+  const body = new Float32Array(le + 32);
+  body.set(full.subarray(0, le));
+  body.set(full.subarray(ls, ls + 32), le);
+  const { d, off } = joinPre(A, body);
+  loudness(d, off + ls, off + le, 0.2);
+  return { data: d, ls: off + ls, le: off + le };
 }
 function makeNote(A, midi, o) {
-  const len = Math.round(o.dur * SR);
-  const a = render(A, midi, len, { ...o, vdel: attLen(A, o) / SR });
-  const fi = Math.round(0.003 * SR), fo = Math.min(len >> 1, Math.round(o.rel / 1000 * SR));
-  for (let i = 0; i < fi; i++) a[i] *= i / fi;
-  for (let i = 0; i < fo; i++) a[len - 1 - i] *= i / fo;
-  loudness(a, Math.min(attLen(A, o), len >> 1), len, 0.2);
+  const len = Math.round(o.dur * SR), X = Math.min(A.pre.length, Math.round(0.004 * SR));
+  const bl = Math.max(Math.round(0.1 * SR), len - (A.pre.length - X));
+  const { d: a, off } = joinPre(A, render(A, midi, bl, { ...o, vdel: attLen(A, o) / SR }));
+  const n = a.length, fo = Math.min(n >> 1, Math.round(o.rel / 1000 * SR));
+  for (let i = 0; i < fo; i++) a[n - 1 - i] *= i / fo;
+  loudness(a, Math.min(off + attLen(A, o), n >> 1), n, 0.2);
   return a;
 }
 
-/* ---------- demo voice: glottal pulses through vowel formants ---------- */
-function demoVoice() {
+/* ---------- demo voice: glottal pulses through vowel formants, plus a consonant ---------- */
+const VOW = { 'а': [750, 1150, 2500], 'я': [750, 1150, 2500], 'э': [520, 1750, 2500], 'е': [520, 1750, 2500], 'и': [300, 2250, 2950], 'ы': [360, 1500, 2400], 'о': [500, 880, 2500], 'ё': [500, 880, 2500], 'у': [330, 780, 2400], 'ю': [330, 780, 2400] };
+function demoVoice(syl = 'а') {
+  const s = syl.toLowerCase(), v = [...s].reverse().find(c => VOW[c]) || 'а', c0 = s[0];
   const n = Math.round(2.4 * SR), f0 = 220, x = new Float32Array(n);
   let ph = 0, prev = 0;
   for (let i = 0; i < n; i++) {
@@ -338,17 +392,30 @@ function demoVoice() {
     x[i] = g - prev; prev = g;
   }
   let y = x;
-  for (const [f, bw] of [[750, 80], [1150, 90], [2500, 120], [3500, 160], [4500, 220]]) {
+  const [f1, f2, f3] = VOW[v];
+  for (const [f, bw] of [[f1, 80], [f2, 90], [f3, 120], [3500, 160], [4500, 220]]) {
     const r = Math.exp(-Math.PI * bw / SR), b1 = 2 * r * Math.cos(2 * Math.PI * f / SR), b2 = -r * r;
     const z = new Float32Array(n);
     for (let i = 2; i < n; i++) z[i] = (1 - r) * y[i] + b1 * z[i - 1] + b2 * z[i - 2];
     y = z;
   }
-  const env = i => Math.min(1, i / (0.06 * SR)) * Math.min(1, (n - i) / (0.15 * SR));
-  const out = y.map((v, i) => v * env(i));
+  const env = i => Math.min(1, i / (0.04 * SR)) * Math.min(1, (n - i) / (0.15 * SR));
+  let out = y.map((v2, i) => v2 * env(i));
   let pk = 1e-12;
-  for (const v of out) pk = Math.max(pk, Math.abs(v));
-  return out.map(v => v * 0.8 / pk);
+  for (const q of out) pk = Math.max(pk, Math.abs(q));
+  out = out.map(q => q * 0.8 / pk);
+  const fric = 'сшфхз'.includes(c0), stop = 'бпдтгк'.includes(c0);
+  if (!fric && !stop) return out;
+  const cl = Math.round((fric ? 0.14 : 0.015) * SR), gapN = Math.round((fric ? 0.01 : 0.03) * SR), lead = Math.round(0.1 * SR);
+  const res = new Float32Array(lead + cl + gapN + n);
+  let seed = 12345, last = 0;
+  for (let i = 0; i < cl; i++) {
+    seed = seed * 16807 % 2147483647;
+    const w = seed / 2147483647 * 2 - 1, hp = w - last; last = w;
+    res[lead + i] = hp * (fric ? 0.18 * Math.sin(Math.PI * i / cl) : 0.5 * (1 - i / cl));
+  }
+  res.set(out, lead + cl + gapN);
+  return res;
 }
 
 /* ---------- file writers: WAV (smpl), SF2, ZIP ---------- */
@@ -429,79 +496,206 @@ function zip(files) {
     off += h.length + data.length;
   }
   const cdb = concat(cd);
-  return concat([...parts, cdb, new Buf().u32(0x06054b50).u16(0).u16(0).u16(files.length).u16(files.length).u32(cdb.length).u32(off).u16(0).out]);
+  return new Blob([...parts, cdb, new Buf().u32(0x06054b50).u16(0).u16(0).u16(files.length).u16(files.length).u32(cdb.length).u32(off).u16(0).out], { type: 'application/zip' });
 }
 
 /* ---------- UI ---------- */
-const ids = ['lo', 'hi', 'dur', 'gap', 'order', 'rel', 'loopSec', 'xf', 'attack', 'form', 'follow', 'vd', 'vr'];
-for (const id of ['lo', 'hi']) $(id).innerHTML = Array.from({ length: 73 }, (_, i) => `<option value="${i + 24}">${nn(i + 24)}</option>`).join('');
-$('lo').value = 48; $('hi').value = 84;
-try { const s = JSON.parse(localStorage.getItem('chroma-gen') || '{}'); for (const id of ids) if (id in s) { if (id === 'attack') $(id).checked = s[id]; else $(id).value = s[id]; } } catch (e) {}
+const PRESETS = [
+  { id: 'vowels', name: 'Гласные: А Э И О У', syl: ['А', 'Э', 'И', 'О', 'У'] },
+  { id: 'short', name: 'Короткие слоги: Ба Бо Би Па Ду Ски', syl: ['Ба', 'Бо', 'Би', 'Па', 'Ду', 'Ски'] },
+  { id: 'min', name: 'Минимум: А О И', syl: ['А', 'О', 'И'] },
+  { id: 'one', name: 'Один слог: А', syl: ['А'] },
+  { id: 'custom', name: 'Свои слоги', syl: null }
+];
+const VH = { 'а': 'рот открыт, как в «мама»', 'я': 'как «а», с мягким началом', 'э': 'как в «это», рот приоткрыт', 'е': 'как «э»', 'и': 'улыбка, «и-и-и», не пищи', 'ы': 'как в «мы»', 'о': 'округлые губы, как в «он»', 'ё': 'как «о»', 'у': 'губы трубочкой; эта гласная тише, пой чуть громче', 'ю': 'как «у»' };
+const CH = { 'б': '«б» короткая, без «ы» перед ней', 'п': '«п» короткая, не дуй в микрофон', 'д': '«д» короткая, кончиком языка', 'т': '«т» короткая и сухая', 'к': '«к» резкая и короткая', 'г': '«г» короткая', 'с': '«с» короткая (около 0,1 с), не шипи долго', 'ш': '«ш» короткая', 'ф': '«ф» короткая', 'х': '«х» лёгким выдохом', 'з': '«з» короткая', 'м': '«м» коротко, сразу в гласную', 'н': '«н» коротко', 'л': '«л» коротко', 'р': '«р» одним ударом, не раскатывай', 'в': '«в» коротко' };
+const TR = { 'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'yo', 'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u', 'ф': 'f', 'х': 'h', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'sch', 'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya' };
+const tr = s => { const r = [...s.toLowerCase()].map(c => TR[c] ?? (/[a-z0-9]/.test(c) ? c : '')).join(''); return r ? r[0].toUpperCase() + r.slice(1) : 'syl'; };
+const vowelOf = s => [...s.toLowerCase()].reverse().find(c => VOW[c]);
+function sayFor(s) {
+  const v = vowelOf(s);
+  if (!v) return { big: s, note: 'нет гласной', hint: 'В слоге нет гласной, тянуть нечего. Добавь гласную, например «' + s + 'а».' };
+  const l = s.toLowerCase(), cons = [...l.slice(0, l.lastIndexOf(v))].filter(c => CH[c]).map(c => CH[c]);
+  return { big: s, note: `«${s}-${v.repeat(3)}…» 2–3 с`, hint: (cons.length ? cons.join(', ') + ', сразу за ней ' : '') + `тяни «${v}»: ${VH[v]}. Ровно по высоте и громкости, без вибрато.` };
+}
+
+const ids = ['lo', 'hi', 'dur', 'gap', 'order', 'rel', 'loopSec', 'xf', 'attack', 'form', 'follow', 'vd', 'vr', 'preset', 'custom', 'allOrder', 'withLoops', 'refNote'];
+const opt = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => `<option value="${i + a}">${nn(i + a)}</option>`).join('');
+$('lo').innerHTML = $('hi').innerHTML = opt(24, 96);
+$('refNote').innerHTML = opt(36, 84);
+$('preset').innerHTML = PRESETS.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+$('lo').value = 48; $('hi').value = 84; $('refNote').value = 57;
+const isChk = id => $(id).type === 'checkbox';
+try { const s = JSON.parse(localStorage.getItem('chroma-gen') || '{}'); for (const id of ids) if (id in s) { if (isChk(id)) $(id).checked = s[id]; else $(id).value = s[id]; } } catch (e) {}
 const num = (id, d) => { const v = parseFloat($(id).value); return isFinite(v) ? v : d; };
+function saveUI() { try { const s = {}; for (const id of ids) s[id] = isChk(id) ? $(id).checked : $(id).value; localStorage.setItem('chroma-gen', JSON.stringify(s)); } catch (e) {} }
 function opts() {
   const o = { lo: +$('lo').value, hi: +$('hi').value, dur: num('dur', 0.8), gap: num('gap', 0.2), order: $('order').value, rel: num('rel', 40), loopSec: num('loopSec', 0.6), xf: num('xf', 60) / 1000, attack: $('attack').checked, form: num('form', 0), follow: num('follow', 0) / 100, vd: num('vd', 0), vr: num('vr', 5.5) };
   if (o.lo > o.hi) [o.lo, o.hi] = [o.hi, o.lo];
   o.xf = Math.min(o.xf, o.loopSec * 0.5);
-  try { const s = {}; for (const id of ids) s[id] = id === 'attack' ? $(id).checked : $(id).value; localStorage.setItem('chroma-gen', JSON.stringify(s)); } catch (e) {}
+  saveUI();
   return o;
 }
 
-let SRC = null, OUT = null, sel = null, actx = null, busy = false;
+/* takes are kept in this browser between visits */
+let dbp = null;
+const idb = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('chroma-gen', 1); r.onupgradeneeded = () => r.result.createObjectStore('takes'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+async function saveTake(key, name, raw) { try { const db = await idb(); db.transaction('takes', 'readwrite').objectStore('takes').put({ name, raw }, key); } catch (e) {} }
+async function loadTake(key) { try { const db = await idb(); return await new Promise(res => { const q = db.transaction('takes').objectStore('takes').get(key); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
+
+let SYL = [], cur = 0, sel = null, actx = null, busy = false;
 const msg = (t, err) => { $('msg').textContent = t; $('msg').className = 'msg' + (err ? ' err' : ''); };
 const ctx = () => actx || (actx = new (window.AudioContext || window.webkitAudioContext)());
+const S = () => SYL[cur];
 
-function setSource(name, raw) {
-  const A = analyze(raw);
-  SRC = { name, A };
-  const st = A.ep[A.sA].m / SR, en = A.ep[A.sB].m / SR, mid = fm(A.f0), cents = Math.round((mid - Math.round(mid)) * 100);
-  $('srcInfo').innerHTML = '';
-  const b = document.createElement('b');
-  b.textContent = name;
-  $('srcInfo').append(b, document.createTextNode(` · нота ${nn(Math.round(mid))} ${cents >= 0 ? '+' : ''}${cents} ц (${A.f0.toFixed(1)} Гц) · луп-зона ${st.toFixed(2)}–${en.toFixed(2)} с`));
+function setSrc(s, name, raw, demo) {
+  s.raw = raw; s.demo = demo; s.out = null; s.err = null;
+  try { s.src = { name, A: analyze(raw) }; } catch (e) { s.src = null; s.err = e.message; }
 }
+function chipsHtml() { return SYL.map((s, i) => `<button class="chip${s.demo ? '' : ' ok'}" role="tab" aria-selected="${i === cur}" data-i="${i}"><i></i>${esc(s.t)}</button>`).join(''); }
+const esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+function showCur() {
+  const s = S();
+  if (!s) return;
+  $('chips').innerHTML = chipsHtml();
+  $('chips2').innerHTML = SYL.length > 1 ? chipsHtml() : '';
+  const say = sayFor(s.t);
+  $('sayBig').textContent = say.big; $('sayNote').textContent = say.note; $('sayHint').textContent = say.hint;
+  $('stageTitle').textContent = `Слог «${s.t}»`;
+  const info = $('srcInfo');
+  info.textContent = '';
+  if (s.err) { info.textContent = 'Не получилось: ' + s.err; }
+  else if (s.src) {
+    const A = s.src.A, mid = fm(A.f0), cents = Math.round((mid - Math.round(mid)) * 100);
+    const b = document.createElement('b'); b.textContent = s.demo ? 'Демо-голос, запиши свой' : s.src.name;
+    info.append(b, document.createTextNode(` · нота ${nn(Math.round(mid))} ${cents >= 0 ? '+' : ''}${cents} ц · согласная ${Math.round(A.pre.length / SR * 1000)} мс · луп-зона ${(A.ep[A.sA].m / SR).toFixed(2)}–${(A.ep[A.sB].m / SR).toFixed(2)} с`));
+  }
+  const o = S().out;
+  $('stat').innerHTML = o ? `<b>${SYL.filter(x => x.out).length} из ${SYL.length} слогов</b> · ${nn(o.o.lo)}–${nn(o.o.hi)} · ${o.notes.length} нот · хроматика слога <b>${(o.chrom.length / SR).toFixed(1)} с</b>` : '—';
+  $('dl').disabled = !SYL.some(x => x.out);
+  if (o) { if (!sel || sel < o.o.lo || sel > o.o.hi) sel = Math.round(Math.min(o.o.hi, Math.max(o.o.lo, fm(S().src.A.f0)))); buildKb(); drawAll(); }
+  else { $('kb').innerHTML = ''; }
+}
+for (const id of ['chips', 'chips2']) $(id).addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; cur = +b.dataset.i; stopNote(); showCur(); });
 
-async function generate() {
-  if (!SRC || busy) return;
-  busy = true; $('gen').disabled = true; $('dl').disabled = true;
-  const o = opts(), A = SRC.A, notes = [];
+function renderSyl(s, o) {
+  const notes = [];
+  for (let m = o.lo; m <= o.hi; m++) notes.push({ midi: m, ...makeLoop(s.src.A, m, o), chrom: makeNote(s.src.A, m, o) });
+  const seq = o.order === 'updown' ? [...notes, ...notes.slice(0, -1).reverse()] : notes;
+  const slot = Math.round((o.dur + o.gap) * SR), chrom = new Float32Array(slot * seq.length);
+  const labels = seq.map((nt, i) => { chrom.set(nt.chrom.subarray(0, slot), i * slot); return `${(i * slot / SR).toFixed(6)}\t${((i * slot + Math.min(slot, nt.chrom.length)) / SR).toFixed(6)}\t${nn(nt.midi)}`; }).join('\n') + '\n';
+  s.out = { notes, chrom, labels, o, seq };
+}
+async function generate(only) {
+  if (busy) return;
+  busy = true; $('gen').disabled = true;
+  const o = opts(), list = only != null ? [SYL[only]] : SYL;
+  let done = 0;
   try {
-    for (let m = o.lo; m <= o.hi; m++) {
-      notes.push({ midi: m, ...makeLoop(A, m, o), chrom: makeNote(A, m, o) });
-      $('prog').style.width = (100 * (m - o.lo + 1) / (o.hi - o.lo + 1)) + '%';
-      msg(`Рендер ${nn(m)}…`);
+    for (const s of list) {
+      if (!s.src) { done++; continue; }
+      msg(`Рендер слога «${s.t}»…`);
       await tick();
+      renderSyl(s, o);
+      $('prog').style.width = (100 * ++done / list.length) + '%';
     }
-    const seq = o.order === 'updown' ? [...notes, ...notes.slice(0, -1).reverse()] : notes;
-    const slot = Math.round((o.dur + o.gap) * SR), chrom = new Float32Array(slot * seq.length);
-    const labels = seq.map((nt, i) => { chrom.set(nt.chrom, i * slot); return `${(i * slot / SR).toFixed(6)}\t${((i * slot + nt.chrom.length) / SR).toFixed(6)}\t${nn(nt.midi)}`; }).join('\n') + '\n';
-    OUT = { notes, chrom, labels, o };
-    if (!sel || sel < o.lo || sel > o.hi) sel = Math.round(Math.min(o.hi, Math.max(o.lo, fm(A.f0))));
-    $('stat').innerHTML = `<b>${notes.length} нот</b> · ${nn(o.lo)}–${nn(o.hi)} · хроматика <b>${(chrom.length / SR).toFixed(1)} с</b> · луп ${o.loopSec} с`;
-    msg('Готово. Держи клавишу, чтобы услышать луп ноты.');
-    $('dl').disabled = false;
-    buildKb(); drawAll();
+    const bad = SYL.filter(s => s.err).map(s => s.t);
+    msg(bad.length ? `Нужно перезаписать: ${bad.join(', ')}.` : 'Готово. Держи клавишу, чтобы услышать луп ноты.', bad.length > 0);
   } catch (e) { msg('Ошибка: ' + e.message, true); }
   busy = false; $('gen').disabled = false;
+  showCur();
 }
 
+async function loadSet() {
+  const p = PRESETS.find(x => x.id === $('preset').value) || PRESETS[0];
+  $('customRow').hidden = p.id !== 'custom';
+  const list = (p.syl || $('custom').value.split(/[,;\s]+/).map(t => t.trim()).filter(Boolean)).slice(0, 12);
+  SYL = [];
+  for (const t of [...new Set(list)]) {
+    const s = { t };
+    const tk = await loadTake(t);
+    if (tk) setSrc(s, tk.name, tk.raw, false); else setSrc(s, 'Демо', demoVoice(t), true);
+    SYL.push(s);
+  }
+  cur = 0;
+  showCur();
+  await generate();
+}
+$('preset').addEventListener('change', () => { saveUI(); loadSet(); });
+$('custom').addEventListener('change', () => { saveUI(); loadSet(); });
+
+async function useAudio(ab, name) {
+  const buf = await new OfflineAudioContext(1, 1, SR).decodeAudioData(ab);
+  const n = Math.min(buf.length, SR * 8), raw = new Float32Array(n);
+  for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) raw[i] += d[i] / buf.numberOfChannels; }
+  let pk = 0;
+  for (const v of raw) pk = Math.max(pk, Math.abs(v));
+  const s = S();
+  setSrc(s, name, raw, false);
+  if (s.err) { showCur(); msg(`«${s.t}»: ${s.err}`, true); return; }
+  saveTake(s.t, name, raw);
+  await generate(cur);
+  if (pk > 0.985) msg('Запись перегружена (клиппинг). Отодвинься от микрофона или убавь громкость и перезапиши.', true);
+  else if (pk < 0.05) msg('Запись очень тихая. Подвинься ближе к микрофону.', true);
+  else if (cur < SYL.length - 1) msg(`«${s.t}» готов. Дальше: «${SYL[cur + 1].t}».`);
+}
+
+let rec = null;
+$('recBtn').addEventListener('click', async () => {
+  if (rec) { rec.stop(); return; }
+  let st;
+  try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+  catch (e) { msg('Микрофон недоступен в этом окне. Запиши слог в диктофоне и нажми «Загрузить файл», или открой эту страницу отдельным файлом в Chrome.', true); return; }
+  const c = ctx(); c.resume?.();
+  const node = c.createMediaStreamSource(st), an = c.createAnalyser();
+  an.fftSize = 1024; node.connect(an);
+  const mr = new MediaRecorder(st), parts = [], fb = new Float32Array(1024);
+  let raf = 0;
+  const meter = () => { an.getFloatTimeDomainData(fb); let p = 0; for (const v of fb) p = Math.max(p, Math.abs(v)); $('lvl').style.width = Math.min(100, p * 105) + '%'; $('lvl').style.background = p > 0.97 ? '#ff5a5a' : ''; raf = requestAnimationFrame(meter); };
+  mr.ondataavailable = e => parts.push(e.data);
+  const timer = setTimeout(() => mr.state === 'recording' && mr.stop(), 6000);
+  mr.onstop = async () => {
+    cancelAnimationFrame(raf); clearTimeout(timer); st.getTracks().forEach(t => t.stop()); node.disconnect();
+    rec = null; $('recBtn').textContent = '● Записать'; $('lvl').style.width = '0'; document.querySelector('.rec').classList.remove('live');
+    try { await useAudio(await new Blob(parts).arrayBuffer(), 'Запись «' + S().t + '»'); } catch (e) { msg('Не удалось прочитать запись: ' + e.message, true); }
+  };
+  mr.start(); rec = mr; meter();
+  $('recBtn').textContent = '■ Стоп'; document.querySelector('.rec').classList.add('live');
+  msg(`Запись: ${sayFor(S().t).note}. Остановится сама через 6 с.`);
+});
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try { msg('Читаю файл…'); await useAudio(await f.arrayBuffer(), f.name); }
+  catch (err) { msg('Ошибка: ' + (err.message || 'не удалось прочитать аудио'), true); }
+  e.target.value = '';
+});
+function playBuf(data) { const c = ctx(); c.resume?.(); const b = c.createBuffer(1, data.length, SR); b.copyToChannel(data, 0); const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(); return s; }
+$('takeBtn').addEventListener('click', () => { if (S()?.raw) playBuf(S().raw); });
+$('refBtn').addEventListener('click', () => {
+  const c = ctx(); c.resume?.();
+  const os = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+  os.type = 'triangle'; os.frequency.value = mf(+$('refNote').value);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.25, t + 0.03); g.gain.setValueAtTime(0.25, t + 1.4); g.gain.linearRampToValueAtTime(0, t + 1.6);
+  os.connect(g).connect(c.destination); os.start(t); os.stop(t + 1.65);
+  saveUI();
+});
+
 function buildKb() {
-  const o = OUT.o, kb = $('kb');
+  const o = S().out.o, kb = $('kb'), isB = m => [1, 3, 6, 8, 10].includes(m % 12);
   const white = [];
-  for (let m = o.lo; m <= o.hi; m++) if (![1, 3, 6, 8, 10].includes(m % 12)) white.push(m);
+  for (let m = o.lo; m <= o.hi; m++) if (!isB(m)) white.push(m);
   const w = 100 / white.length;
   let html = '';
   for (let m = o.lo; m <= o.hi; m++) {
-    const isB = [1, 3, 6, 8, 10].includes(m % 12);
-    const wi = white.filter(v => v < m).length;
-    const left = isB ? wi * w - w * 0.3 : wi * w;
-    html += `<div class="key ${isB ? 'b' : 'w'} on${m === sel ? ' sel' : ''}" data-m="${m}" tabindex="0" role="button" aria-label="${nn(m)}" style="left:${left}%;width:${isB ? w * 0.6 : w}%">${!isB && m % 12 === 0 ? `<span>${nn(m)}</span>` : ''}</div>`;
+    const wi = white.filter(v => v < m).length, left = isB(m) ? wi * w - w * 0.3 : wi * w;
+    html += `<div class="key ${isB(m) ? 'b' : 'w'} on${m === sel ? ' sel' : ''}" data-m="${m}" tabindex="0" role="button" aria-label="${nn(m)}" style="left:${left}%;width:${isB(m) ? w * 0.6 : w}%">${!isB(m) && m % 12 === 0 ? `<span>${nn(m)}</span>` : ''}</div>`;
   }
   kb.innerHTML = html;
 }
-
 let voice = null;
 function startNote(m) {
-  const nt = OUT && OUT.notes.find(n => n.midi === m);
+  const nt = S()?.out?.notes.find(n => n.midi === m);
   if (!nt) return;
   stopNote();
   sel = m;
@@ -532,14 +726,10 @@ $('kb').addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter')
 let player = null;
 $('play').addEventListener('click', () => {
   if (player) { player.stop(); return; }
-  if (!OUT) return;
-  const c = ctx(); c.resume?.();
-  const b = c.createBuffer(1, OUT.chrom.length, SR);
-  b.copyToChannel(OUT.chrom, 0);
-  const s = c.createBufferSource();
-  s.buffer = b; s.connect(c.destination); s.start();
-  player = s; $('play').textContent = '■ Стоп';
-  s.onended = () => { player = null; $('play').textContent = '▶ Хроматика'; };
+  const o = S()?.out;
+  if (!o) return;
+  player = playBuf(o.chrom); $('play').textContent = '■ Стоп';
+  player.onended = () => { player = null; $('play').textContent = '▶ Хроматика'; };
 });
 
 function wave(cv, data, from, to, marks, shade) {
@@ -568,11 +758,11 @@ function wave(cv, data, from, to, marks, shade) {
   for (const m of marks) { g.beginPath(); g.moveTo(X(m), 0); g.lineTo(X(m), H); g.stroke(); }
 }
 function drawAll() {
-  const nt = OUT && OUT.notes.find(n => n.midi === sel);
+  const nt = S()?.out?.notes.find(n => n.midi === sel);
   if (!nt) return;
   wave($('wf'), nt.data, 0, nt.data.length, [nt.ls, nt.le], [nt.ls, nt.le]);
   const tg = $('wfTag');
-  tg.innerHTML = '';
+  tg.textContent = '';
   const b = document.createElement('b'); b.textContent = nn(nt.midi);
   tg.append(b, document.createTextNode(`${mf(nt.midi).toFixed(1)} Гц · луп ${(nt.ls / SR).toFixed(3)}–${(nt.le / SR).toFixed(3)} с`));
   const N = Math.min(nt.ls, Math.round(SR / mf(nt.midi) * 4));
@@ -584,45 +774,50 @@ function drawAll() {
 const ro = new ResizeObserver(() => drawAll());
 ro.observe($('wfBox'));
 
-function fileSet() {
-  const o = OUT.o, clean = SRC.name.replace(/\.[^.]+$/, '').replace(/[^\w\- ]+/g, '').trim(), base = ((clean.match(/[A-Za-z]/g) || []).length >= 2 ? clean : 'voice').slice(0, 40);
-  const readme = `Хроматика: ${base}\nДиапазон ${nn(o.lo)}-${nn(o.hi)}, ${OUT.notes.length} нот, 44.1 кГц, 16 бит, моно.\n\nchromatic.wav - все ноты подряд. Слот ${(o.dur + o.gap).toFixed(3)} с (нота ${o.dur} с + пауза ${o.gap} с).\nchromatic_labels.txt - метки (Audacity: Файл > Импорт > Метки).\nloops/NNN_Нота.wav - ноты с лупом (smpl: корневая нота + точки лупа).\n${base}.sf2 - SoundFont со всеми нотами и лупами.\n\nDirectWave (FL Studio): перетащи .sf2 или все WAV из loops/ на DirectWave,\nкорневые ноты и лупы читаются из файлов. Затем сохрани программу как .dwp.\n`;
-  const files = [['chromatic.wav', wav(OUT.chrom)], ['chromatic_labels.txt', new TextEncoder().encode(OUT.labels)], [base + '.sf2', sf2(OUT.notes, base)], ['README.txt', new TextEncoder().encode(readme)]];
-  for (const nt of OUT.notes) files.push([`loops/${String(nt.midi).padStart(3, '0')}_${nn(nt.midi).replace('#', 's')}.wav`, wav(nt.data, nt)]);
-  return { base, data: zip(files) };
+async function fileSet() {
+  const o = opts();
+  const stale = SYL.filter(s => s.src && (!s.out || JSON.stringify(s.out.o) !== JSON.stringify(o)));
+  if (stale.length) await generate();
+  const ready = SYL.filter(s => s.out), enc = t => new TextEncoder().encode(t), files = [];
+  const slot = Math.round((o.dur + o.gap) * SR), seq = ready[0].out.seq.map(n => n.midi);
+  const order = $('allOrder').value === 'note' ? seq.flatMap(m => ready.map(s => [s, m])) : ready.flatMap(s => seq.map(m => [s, m]));
+  const all = new Float32Array(slot * order.length);
+  const allLab = order.map(([s, m], i) => { const c = s.out.notes.find(n => n.midi === m).chrom.subarray(0, slot); all.set(c, i * slot); return `${(i * slot / SR).toFixed(6)}\t${((i * slot + c.length) / SR).toFixed(6)}\t${s.t} ${nn(m)}`; }).join('\n') + '\n';
+  files.push(['chromatic_all.wav', wav(all)], ['chromatic_all_labels.txt', enc(allLab)]);
+  ready.forEach((s, i) => {
+    const dir = `${String(i + 1).padStart(2, '0')}_${tr(s.t)}/`;
+    files.push([dir + 'chromatic.wav', wav(s.out.chrom)], [dir + 'labels.txt', enc(s.out.labels)], [dir + tr(s.t) + '.sf2', sf2(s.out.notes, tr(s.t))]);
+    if ($('withLoops').checked) for (const nt of s.out.notes) files.push([`${dir}loops/${String(nt.midi).padStart(3, '0')}_${nn(nt.midi).replace('#', 's')}.wav`, wav(nt.data, nt)]);
+  });
+  const readme = `Хроматика персонажа\nСлоги: ${ready.map(s => s.t + (s.demo ? ' (демо)' : '')).join(', ')}\nДиапазон ${nn(o.lo)}-${nn(o.hi)}, 44.1 кГц, 16 бит, моно.\nСлот ${(o.dur + o.gap).toFixed(3)} с (нота ${o.dur} с + пауза ${o.gap} с).\n\nchromatic_all.wav - все слоги в одном файле, метки в chromatic_all_labels.txt.\nПапка на каждый слог: chromatic.wav, labels.txt (Audacity: Файл > Импорт > Метки),\nСЛОГ.sf2 и loops/NNN_Нота.wav (корневая нота и луп записаны в файле).\n\nDirectWave (FL Studio): DirectWave на канал, перетащи .sf2 или все WAV из loops/,\nзатем сохрани программу как .dwp. Один слог - одна DWP.\n`;
+  files.push(['README.txt', enc(readme)]);
+  return zip(files);
 }
 $('dl').addEventListener('click', async () => {
-  if (!OUT) return;
-  const { base, data } = fileSet(), filename = base + '_chromatic.zip';
+  if (!SYL.some(s => s.src)) return;
+  $('dl').disabled = true;
+  msg('Собираю архив…');
+  await tick();
   try {
-    const d = await window.claude?.use?.('downloads');
-    if (d) { await d.save({ filename, data: new Blob([data]) }); msg('Архив сохранён: ' + filename); return; }
-  } catch (e) { if (e && e.code === 'declined') { msg('Сохранение отменено.'); return; } }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([data], { type: 'application/zip' }));
-  a.download = filename; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    const data = await fileSet(), filename = 'chromatic_' + SYL.map(s => tr(s.t)).join('-').slice(0, 60) + '.zip';
+    let d = null;
+    try { d = await window.claude?.use?.('downloads'); } catch (e) {}
+    if (d) {
+      try { await d.save({ filename, data }); msg('Архив сохранён: ' + filename); }
+      catch (e) { msg(e && e.code === 'declined' ? 'Сохранение отменено.' : 'Не удалось сохранить: ' + (e?.message || e?.code), e?.code !== 'declined'); }
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(data); a.download = filename; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      msg('Архив: ' + filename);
+    }
+  } catch (e) { msg('Ошибка: ' + e.message, true); }
+  $('dl').disabled = false;
 });
+$('gen').addEventListener('click', () => generate());
 
-$('file').addEventListener('change', async e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  try {
-    msg('Читаю файл…');
-    const buf = await new OfflineAudioContext(1, 1, SR).decodeAudioData(await f.arrayBuffer());
-    const n = Math.min(buf.length, SR * 8), raw = new Float32Array(n);
-    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) raw[i] += d[i] / buf.numberOfChannels; }
-    setSource(f.name, raw);
-    await generate();
-  } catch (err) { msg('Ошибка: ' + (err.message || 'не удалось прочитать аудио'), true); }
-  e.target.value = '';
-});
-const loadDemo = () => { try { setSource('Демо-голос (А3, «а»)', demoVoice()); generate(); } catch (e) { msg('Ошибка: ' + e.message, true); } };
-$('demo').addEventListener('click', loadDemo);
-$('gen').addEventListener('click', generate);
-
-window.__chroma = { analyze, makeLoop, makeNote, demoVoice, sf2, wav, zip, get OUT() { return OUT; }, fileSet };
-loadDemo();
+window.__chroma = { analyze, makeLoop, makeNote, demoVoice, sf2, wav, zip, fileSet, get SYL() { return SYL; } };
+loadSet();
 }
 </script>
 </body>
