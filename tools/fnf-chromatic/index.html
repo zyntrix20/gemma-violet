@@ -161,6 +161,8 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
 
     <div class="box">
       <h2>Тембр</h2>
+      <label for="style">Стиль звука</label>
+      <select id="style" style="margin-bottom:10px"><option value="fnf">FNF: яркий, мультяшный, с резкой атакой</option><option value="natural">Натуральный голос</option></select>
       <div class="row">
         <div><label for="form">Форманты, полутоны</label><input type="number" id="form" min="-12" max="12" step="0.5" value="0"></div>
         <div><label for="follow">Следуют за нотой, %</label><input type="number" id="follow" min="0" max="100" step="5" value="0"></div>
@@ -356,8 +358,40 @@ function loudness(a, from, to, target) {
 }
 function attLen(A, o) { return o.attack ? Math.min(A.ep[A.sA].m - A.ep[0].m, Math.round(0.2 * SR)) : 0; }
 
-function joinPre(A, body) {
-  const pre = A.pre, F = Math.round(0.004 * SR), X = Math.min(pre.length, F), off = pre.length - X;
+/* FNF style, measured on the official Boyfriend samples: loud accented attack falling to about half
+   within 0.1 s, very bright tone (spectral centroid 2.5-4.8 kHz), peaks at 0.9. */
+function biquad(x, b0, b1, b2, a1, a2) {
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) { const v = x[i], y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = y; x[i] = y; }
+}
+function shelfHigh(x, f, dB) {
+  const A = 10 ** (dB / 40), w = 2 * Math.PI * f / SR, c = Math.cos(w), al = Math.sin(w) / 2 * Math.SQRT2, sA = 2 * Math.sqrt(A) * al;
+  const a0 = (A + 1) - (A - 1) * c + sA;
+  biquad(x, A * ((A + 1) + (A - 1) * c + sA) / a0, -2 * A * ((A - 1) + (A + 1) * c) / a0, A * ((A + 1) + (A - 1) * c - sA) / a0, 2 * ((A - 1) - (A + 1) * c) / a0, ((A + 1) - (A - 1) * c - sA) / a0);
+}
+function highPass(x, f) {
+  const w = 2 * Math.PI * f / SR, c = Math.cos(w), al = Math.sin(w) / 2 * Math.SQRT2, a0 = 1 + al;
+  biquad(x, (1 + c) / 2 / a0, -(1 + c) / a0, (1 + c) / 2 / a0, -2 * c / a0, (1 - al) / a0);
+}
+function fnfEQ(x, o) {
+  if (o.style !== 'fnf') return x;
+  highPass(x, 140); shelfHigh(x, 1800, 14);
+  let pk = 1e-9;
+  for (const v of x) pk = Math.max(pk, Math.abs(v));
+  const k = 3 / pk, n = Math.tanh(3);
+  for (let i = 0; i < x.length; i++) x[i] = Math.tanh(x[i] * k) / n * pk; // light drive adds the buzzy upper harmonics
+  return x;
+}
+function fnfStyle(d, vStart, loopAt, o) {
+  if (o.style !== 'fnf') return;
+  const T = Math.max(1, (loopAt ?? d.length) - vStart), tau = 0.07 * SR, eT = Math.exp(-T / tau);
+  for (let i = vStart; i < vStart + T && i < d.length; i++) d[i] *= 1 + 2.4 * (Math.exp(-(i - vStart) / tau) - eT) / (1 - eT);
+  let pk = 1e-9;
+  for (const v of d) pk = Math.max(pk, Math.abs(v));
+  for (let i = 0; i < d.length; i++) d[i] *= 0.9 / pk;
+}
+function joinPre(A, body, o) {
+  const pre = o && o.style === 'fnf' ? fnfEQ(A.pre.slice(), o) : A.pre, F = Math.round(0.004 * SR), X = Math.min(pre.length, F), off = pre.length - X;
   const d = new Float32Array(off + body.length);
   for (let i = 0; i < pre.length; i++) d[i] = pre[i] * (i >= off ? 1 - (i - off) / X : 1);
   for (let i = 0; i < body.length; i++) d[off + i] += body[i] * (i < F ? i / F : 1);
@@ -370,7 +404,7 @@ function makeLoop(A, midi, o) {
   const le = ls + Math.round(nP * T);
   const loopS = (le - ls) / SR;
   const o2 = { ...o, vr: o.vd > 0 ? Math.max(1, Math.round(o.vr * loopS)) / loopS : o.vr, vdel: ls / SR };
-  const full = render(A, midi, le + 64, o2);
+  const full = fnfEQ(render(A, midi, le + 64, o2), o);
   for (let k = 0; k < xf; k++) {
     const w = k / xf, i = le - xf + k;
     full[i] = full[i] * (1 - w) + full[ls - xf + k] * w;
@@ -378,17 +412,19 @@ function makeLoop(A, midi, o) {
   const body = new Float32Array(le + 32);
   body.set(full.subarray(0, le));
   body.set(full.subarray(ls, ls + 32), le);
-  const { d, off } = joinPre(A, body);
+  const { d, off } = joinPre(A, body, o);
   loudness(d, off + ls, off + le, 0.2);
+  fnfStyle(d, off, off + ls, o);
   return { data: d, ls: off + ls, le: off + le };
 }
 function makeNote(A, midi, o) {
   const len = Math.round(o.dur * SR), X = Math.min(A.pre.length, Math.round(0.004 * SR));
   const bl = Math.max(Math.round(0.1 * SR), len - (A.pre.length - X));
-  const { d: a, off } = joinPre(A, render(A, midi, bl, { ...o, vdel: attLen(A, o) / SR }));
+  const { d: a, off } = joinPre(A, fnfEQ(render(A, midi, bl, { ...o, vdel: attLen(A, o) / SR }), o), o);
   const n = a.length, fo = Math.min(n >> 1, Math.round(o.rel / 1000 * SR));
   for (let i = 0; i < fo; i++) a[n - 1 - i] *= i / fo;
   loudness(a, Math.min(off + attLen(A, o), n >> 1), n, 0.2);
+  fnfStyle(a, off, Math.min(n, off + Math.round(0.25 * SR)), o);
   return a;
 }
 
@@ -657,18 +693,23 @@ function sayFor(s) {
   return { big: s, note: `«${s}-${v.repeat(3)}…» 2–3 с`, hint: (cons.length ? cons.join(', ') + ', сразу за ней ' : '') + `тяни «${v}»: ${VH[v]}.` + (tail ? ` «${tail}» в конце коротко.` : '') + ' Ровно по высоте и громкости, без вибрато.' };
 }
 
-const ids = ['lo', 'hi', 'dur', 'gap', 'order', 'rel', 'loopSec', 'xf', 'attack', 'form', 'follow', 'vd', 'vr', 'preset', 'custom', 'allOrder', 'withLoops', 'refNote', 'charName', 'layout', 'sched'];
+const ids = ['lo', 'hi', 'dur', 'gap', 'order', 'rel', 'loopSec', 'xf', 'attack', 'form', 'follow', 'vd', 'vr', 'preset', 'custom', 'allOrder', 'withLoops', 'refNote', 'charName', 'layout', 'sched', 'style'];
 const opt = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => `<option value="${i + a}">${nn(i + a)}</option>`).join('');
 $('lo').innerHTML = $('hi').innerHTML = opt(24, 96);
 $('refNote').innerHTML = opt(36, 84);
 $('preset').innerHTML = PRESETS.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
 $('lo').value = 48; $('hi').value = 84; $('refNote').value = 57;
 const isChk = id => $(id).type === 'checkbox';
-try { const s = JSON.parse(localStorage.getItem('chroma-gen') || '{}'); for (const id of ids) if (id in s) { if (isChk(id)) $(id).checked = s[id]; else $(id).value = s[id]; } } catch (e) {}
+let savedStyle = false;
+try { const s = JSON.parse(localStorage.getItem('chroma-gen') || '{}'); savedStyle = 'style' in s; for (const id of ids) if (id in s) { if (isChk(id)) $(id).checked = s[id]; else $(id).value = s[id]; } } catch (e) {}
+const STYLE_TIMBRE = { fnf: [4, 30], natural: [0, 0] };
+const applyStyle = () => { const [f, fl] = STYLE_TIMBRE[$('style').value] || [0, 0]; $('form').value = f; $('follow').value = fl; };
+if (!savedStyle) applyStyle();
+$('style').addEventListener('change', () => { applyStyle(); generate(); });
 const num = (id, d) => { const v = parseFloat($(id).value); return isFinite(v) ? v : d; };
 function saveUI() { try { const s = {}; for (const id of ids) s[id] = isChk(id) ? $(id).checked : $(id).value; localStorage.setItem('chroma-gen', JSON.stringify(s)); } catch (e) {} }
 function opts() {
-  const o = { lo: +$('lo').value, hi: +$('hi').value, dur: num('dur', 0.8), gap: num('gap', 0.2), order: $('order').value, rel: num('rel', 40), loopSec: num('loopSec', 0.6), xf: num('xf', 60) / 1000, attack: $('attack').checked, form: num('form', 0), follow: num('follow', 0) / 100, vd: num('vd', 0), vr: num('vr', 5.5) };
+  const o = { lo: +$('lo').value, hi: +$('hi').value, dur: num('dur', 0.8), gap: num('gap', 0.2), order: $('order').value, rel: num('rel', 40), loopSec: num('loopSec', 0.6), xf: num('xf', 60) / 1000, attack: $('attack').checked, style: $('style').value, form: num('form', 0), follow: num('follow', 0) / 100, vd: num('vd', 0), vr: num('vr', 5.5) };
   if (o.lo > o.hi) [o.lo, o.hi] = [o.hi, o.lo];
   o.xf = Math.min(o.xf, o.loopSec * 0.5);
   saveUI();
