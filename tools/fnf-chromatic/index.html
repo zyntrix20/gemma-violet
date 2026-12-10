@@ -55,6 +55,7 @@ button:disabled{opacity:.45;cursor:default}
 .key.on.w{background:#bdf6ff}.key.on.b{background:#1b8ea0}
 .key.sel.w{background:var(--pink)}.key.sel.b{background:#c21f63}
 .key.hit{filter:brightness(1.25)}
+.key.b span{color:#fff;bottom:6px}
 .key span{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:11px;color:#3a2f57;font-weight:600}
 .out{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .stat{font-size:14px;color:var(--dim)}
@@ -92,7 +93,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
 <div class="wrap">
 <header>
   <h1>Генератор хроматики</h1>
-  <p>Хроматика персонажа — это набор слогов, и каждый спет на всех нотах диапазона. Запиши каждый слог по одному разу на удобной ноте. Страница выровняет высоту, сделает все ноты с бесшовным лупом и соберёт ZIP с хроматиками, нотами для DirectWave и SoundFont.</p>
+  <p>Запиши буквы персонажа одной записью. Приложение само разрежет её и расставит буквы по нотам, как в FNF: на каждой ноте снизу вверх своя буква по порядку. Высота подгоняется, у каждой ноты бесшовный луп, на выходе один .dwp для FL Studio Mobile, хроматика .wav и .sf2.</p>
 </header>
 
 <div class="grid">
@@ -101,8 +102,9 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
       <h2>Персонаж</h2>
       <label for="charName">Имя (латиницей или по-русски)</label>
       <input type="text" id="charName" value="Character" maxlength="30" style="margin-bottom:10px">
-      <label for="dwpMode">Слоги в .dwp для FL Studio Mobile</label>
-      <select id="dwpMode" style="margin-bottom:10px"><option value="vel">Все в одном .dwp (слог по силе нажатия)</option><option value="each">Отдельный .dwp на каждый слог</option></select>
+      <label for="layout">Как разложить буквы</label>
+      <select id="layout" style="margin-bottom:10px"><option value="fnf">Как в FNF: на каждой ноте своя буква по порядку</option><option value="vel">Все буквы на каждой ноте (по силе нажатия)</option><option value="each">Отдельный .dwp на каждую букву</option></select>
+      <div id="schedRow"><label for="sched">Порядок букв по нотам (идёт по кругу снизу вверх)</label><input type="text" id="sched" value="" style="margin-bottom:10px"></div>
       <label for="preset">Набор</label>
       <select id="preset"></select>
       <div id="customRow" style="margin-top:10px" hidden><label for="custom">Свои слоги через запятую</label><input type="text" id="custom" value="Ба, Бо, Би, Ски"></div>
@@ -193,9 +195,9 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
 </div>
 
 <div class="how">
-  <div class="box"><h2>Как устроены хроматики персонажей</h2><p>Хроматика — это спетые звуки голоса персонажа на каждой ноте подряд, снизу вверх, с паузой между нотами. Обычно у персонажа несколько слогов: либо пять гласных (А, Э, И, О, У), либо короткие «фирменные» слоги с согласной в начале (вроде «ба», «бо», «ски»). Согласная даёт чёткую атаку, гласная тянется и лупится. В кавере каждый слог — отдельный инструмент, и ноты чарта раскладываются между ними.</p></div>
+  <div class="box"><h2>Как устроены хроматики FNF</h2><p>Хроматика — это ноты голоса снизу вверх, и на каждой ноте своя буква. Например, при порядке «А Э И О У»: C3 — А, C#3 — Э, D3 — И, D#3 — О, E3 — У, F3 — снова А, и так до конца. Так устроен и саундфонт Boyfriend: на каждой клавише своя запись с лупом. Поэтому мелодия звучит как пение, а не как одна протяжная буква. Порядок букв можно поменять в поле «Порядок букв по нотам», на клавишах видно, какая буква где стоит.</p></div>
   <div class="box"><h2>Как записывать</h2><ol><li>Тихая комната, 15–20 см до микрофона, без эффектов.</li><li>Один дубль на слог: короткая согласная, потом ровная гласная 2–3 с.</li><li>Пой на одной удобной ноте (кнопка «Дать тон»), без вибрато и «подъезда».</li><li>Все слоги одинаково громко и на одном расстоянии.</li></ol></div>
-  <div class="box"><h2>Готовый .dwp для FL Studio Mobile</h2><p>Кнопка «Скачать .dwp» собирает инструмент DirectWave со всеми слогами, лупами и диапазонами нот. В приложении после сохранения откроется «Поделиться»: выбери FL Studio Mobile, или положи файл в папку <code>FL Studio Mobile/My Instruments</code>. Если слогов несколько, слог выбирается силой нажатия (velocity), таблица в <code>README.txt</code>; либо выбери «отдельный .dwp на каждый слог». В ZIP есть ещё одна хроматика <code>Имя_chromatic.wav</code> и <code>.sf2</code>.</p></div>
+  <div class="box"><h2>Готовый .dwp для FL Studio Mobile</h2><p>«Скачать .dwp» собирает один инструмент DirectWave: на каждой клавише своя буква по расписанию, с лупом. В приложении сразу откроется «Поделиться»: выбери FL Studio Mobile или положи файл в <code>FL Studio Mobile/My Instruments</code>. В ZIP есть ещё сама хроматика <code>Имя_chromatic.wav</code>, метки нот и <code>.sf2</code>.</p></div>
 </div>
 </div>
 
@@ -611,7 +613,7 @@ function dwpZones(groups, name) {
   const bands = velBands(groups.length), zones = [];
   groups.forEach((g, gi) => g.notes.forEach((nt, i) => {
     const N = g.notes.length, vb = groups.length > 1 ? bands[gi] : [0, 127];
-    zones.push({ data: nt.data, ls: nt.ls, le: nt.le, root: nt.midi, keyLo: i === 0 ? 0 : nt.midi, keyHi: i === N - 1 ? 127 : nt.midi, velLo: vb[0], velHi: vb[1], sample: `${name}_${g.name}_${nn(nt.midi).replace('#', 's')}` });
+    zones.push({ data: nt.data, ls: nt.ls, le: nt.le, root: nt.midi, keyLo: i === 0 ? 0 : nt.midi, keyHi: i === N - 1 ? 127 : nt.midi, velLo: vb[0], velHi: vb[1], sample: `${name}_${nt.syl ? tr(nt.syl.t) : g.name}_${nn(nt.midi).replace('#', 's')}` });
   }));
   return zones;
 }
@@ -655,7 +657,7 @@ function sayFor(s) {
   return { big: s, note: `«${s}-${v.repeat(3)}…» 2–3 с`, hint: (cons.length ? cons.join(', ') + ', сразу за ней ' : '') + `тяни «${v}»: ${VH[v]}.` + (tail ? ` «${tail}» в конце коротко.` : '') + ' Ровно по высоте и громкости, без вибрато.' };
 }
 
-const ids = ['lo', 'hi', 'dur', 'gap', 'order', 'rel', 'loopSec', 'xf', 'attack', 'form', 'follow', 'vd', 'vr', 'preset', 'custom', 'allOrder', 'withLoops', 'refNote', 'charName', 'dwpMode'];
+const ids = ['lo', 'hi', 'dur', 'gap', 'order', 'rel', 'loopSec', 'xf', 'attack', 'form', 'follow', 'vd', 'vr', 'preset', 'custom', 'allOrder', 'withLoops', 'refNote', 'charName', 'layout', 'sched'];
 const opt = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => `<option value="${i + a}">${nn(i + a)}</option>`).join('');
 $('lo').innerHTML = $('hi').innerHTML = opt(24, 96);
 $('refNote').innerHTML = opt(36, 84);
@@ -697,7 +699,8 @@ function showCur() {
   $('chips2').innerHTML = SYL.length > 1 ? chipsHtml() : '';
   const say = sayFor(s.t);
   $('sayBig').textContent = say.big; $('sayNote').textContent = say.note; $('sayHint').textContent = say.hint;
-  $('stageTitle').textContent = `Слог «${s.t}»`;
+  $('stageTitle').textContent = isFnf() ? 'Хроматика: своя буква на каждой ноте' : `Слог «${s.t}»`;
+  $('schedRow').hidden = !isFnf();
   const info = $('srcInfo');
   info.textContent = '';
   if (s.err) { info.textContent = 'Не получилось: ' + s.err; }
@@ -754,10 +757,14 @@ async function loadSet() {
     SYL.push(s);
   }
   cur = 0;
+  const have = SYL.map(x => x.t.toLowerCase()), toks = $('sched').value.split(/[\s,;]+/).filter(Boolean);
+  if (!toks.length || toks.some(t => !have.includes(t.toLowerCase()))) $('sched').value = SYL.map(x => x.t).join(' ');
   showCur();
   await generate();
 }
 $('preset').addEventListener('change', () => { saveUI(); loadSet(); });
+$('layout').addEventListener('change', () => { saveUI(); showCur(); });
+$('sched').addEventListener('input', () => { saveUI(); showCur(); });
 $('custom').addEventListener('change', () => { saveUI(); loadSet(); });
 
 async function useAudio(ab, name) {
@@ -922,13 +929,20 @@ function buildKb() {
   let html = '';
   for (let m = o.lo; m <= o.hi; m++) {
     const wi = white.filter(v => v < m).length, left = isB(m) ? wi * w - w * 0.3 : wi * w;
-    html += `<div class="key ${isB(m) ? 'b' : 'w'} on${m === sel ? ' sel' : ''}" data-m="${m}" tabindex="0" role="button" aria-label="${nn(m)}" style="left:${left}%;width:${isB(m) ? w * 0.6 : w}%">${!isB(m) && m % 12 === 0 ? `<span>${nn(m)}</span>` : ''}</div>`;
+    const L = isFnf() ? esc(schedOf(m, o).t) : (!isB(m) && m % 12 === 0 ? nn(m) : '');
+    html += `<div class="key ${isB(m) ? 'b' : 'w'} on${m === sel ? ' sel' : ''}" data-m="${m}" tabindex="0" role="button" aria-label="${nn(m)} ${L}" style="left:${left}%;width:${isB(m) ? w * 0.6 : w}%">${L ? `<span>${L}</span>` : ''}</div>`;
   }
   kb.innerHTML = html;
 }
 let voice = null;
+function noteAt(m) {
+  const o = curO();
+  if (!o) return null;
+  const s = isFnf() ? schedOf(m, o) : S();
+  return s?.out?.notes.find(n => n.midi === m) || null;
+}
 function startNote(m) {
-  const nt = S()?.out?.notes.find(n => n.midi === m);
+  const nt = noteAt(m);
   if (!nt) return;
   stopNote();
   sel = m;
@@ -959,9 +973,9 @@ $('kb').addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter')
 let player = null;
 $('play').addEventListener('click', () => {
   if (player) { player.stop(); return; }
-  const o = S()?.out;
-  if (!o) return;
-  player = playBuf(o.chrom); $('play').textContent = '■ Стоп';
+  const o = curO();
+  if (!o || !S()?.out) return;
+  player = playBuf(isFnf() ? fnfChrom(o).chrom : S().out.chrom); $('play').textContent = '■ Стоп';
   player.onended = () => { player = null; $('play').textContent = '▶ Хроматика'; };
 });
 
@@ -991,12 +1005,12 @@ function wave(cv, data, from, to, marks, shade) {
   for (const m of marks) { g.beginPath(); g.moveTo(X(m), 0); g.lineTo(X(m), H); g.stroke(); }
 }
 function drawAll() {
-  const nt = S()?.out?.notes.find(n => n.midi === sel);
+  const nt = noteAt(sel);
   if (!nt) return;
   wave($('wf'), nt.data, 0, nt.data.length, [nt.ls, nt.le], [nt.ls, nt.le]);
   const tg = $('wfTag');
   tg.textContent = '';
-  const b = document.createElement('b'); b.textContent = nn(nt.midi);
+  const b = document.createElement('b'); b.textContent = nn(nt.midi) + (isFnf() ? ' «' + schedOf(nt.midi, curO()).t + '»' : '');
   tg.append(b, document.createTextNode(`${mf(nt.midi).toFixed(1)} Гц · луп ${(nt.ls / SR).toFixed(3)}–${(nt.le / SR).toFixed(3)} с`));
   const N = Math.min(nt.ls, Math.round(SR / mf(nt.midi) * 4));
   const seam = new Float32Array(2 * N);
@@ -1007,10 +1021,27 @@ function drawAll() {
 const ro = new ResizeObserver(() => drawAll());
 ro.observe($('wfBox'));
 
+/* FNF layout: every note of the range gets its own letter, following the schedule round and round */
+const isFnf = () => $('layout').value === 'fnf';
+const curO = () => SYL.find(s => s.out)?.out.o || null;
+function schedSeq() {
+  const ok = SYL.filter(s => s.out), toks = $('sched').value.split(/[\s,;]+/).map(t => t.trim().toLowerCase()).filter(Boolean);
+  const seq = toks.map(t => ok.find(s => s.t.toLowerCase() === t)).filter(Boolean);
+  return seq.length ? seq : ok;
+}
+function schedOf(m, o) { const q = schedSeq(); return q[((m - o.lo) % q.length + q.length) % q.length]; }
+function fnfNotes(o) { const r = []; for (let m = o.lo; m <= o.hi; m++) { const s = schedOf(m, o), nt = s.out.notes.find(n => n.midi === m); if (nt) r.push({ ...nt, syl: s }); } return r; }
+function fnfChrom(o) {
+  const notes = fnfNotes(o), seq = o.order === 'updown' ? [...notes, ...notes.slice(0, -1).reverse()] : notes;
+  const slot = Math.round((o.dur + o.gap) * SR), chrom = new Float32Array(slot * seq.length);
+  const labels = seq.map((nt, i) => { const c = nt.chrom.subarray(0, slot); chrom.set(c, i * slot); return `${(i * slot / SR).toFixed(6)}\t${((i * slot + c.length) / SR).toFixed(6)}\t${nn(nt.midi)} ${nt.syl.t}`; }).join('\n') + '\n';
+  return { chrom, labels, notes };
+}
 const charName = () => { const t = tr($('charName').value.trim()); return t === 'syl' ? 'Character' : t; };
 function dwpFiles(ready, name) {
   const g = s => ({ name: tr(s.t), notes: s.out.notes });
-  if ($('dwpMode').value === 'each') return ready.map(s => [`${name}_${tr(s.t)}.dwp`, dwp(dwpZones([g(s)], name + '_' + tr(s.t)), name + '_' + tr(s.t))]);
+  if (isFnf()) return [[`${name}.dwp`, dwp(dwpZones([{ name, notes: fnfNotes(curO()) }], name), name)]];
+  if ($('layout').value === 'each') return ready.map(s => [`${name}_${tr(s.t)}.dwp`, dwp(dwpZones([g(s)], name + '_' + tr(s.t)), name + '_' + tr(s.t))]);
   return [[`${name}.dwp`, dwp(dwpZones(ready.map(g), name), name)]];
 }
 async function ensureReady() {
@@ -1027,14 +1058,26 @@ async function fileSet() {
   const order = $('allOrder').value === 'syl' ? ready.flatMap(s => seq.map(m => [s, m])) : seq.flatMap(m => ready.map(s => [s, m]));
   const all = new Float32Array(slot * order.length);
   const lab = order.map(([s, m], i) => { const c = s.out.notes.find(n => n.midi === m).chrom.subarray(0, slot); all.set(c, i * slot); return `${(i * slot / SR).toFixed(6)}\t${((i * slot + c.length) / SR).toFixed(6)}\t${nn(m)} ${s.t}`; }).join('\n') + '\n';
-  files.push([`${name}_chromatic.wav`, wav(all)], [`${name}_chromatic_labels.txt`, enc(lab)]);
-  files.push([`${name}.sf2`, sf2(ready.map(s => ({ name: tr(s.t), notes: s.out.notes })), name)]);
+  if (isFnf()) {
+    const f = fnfChrom(o);
+    files.push([`${name}_chromatic.wav`, wav(f.chrom)], [`${name}_chromatic_labels.txt`, enc(f.labels)], [`${name}.sf2`, sf2([{ name, notes: f.notes }], name)]);
+    files.push([`${name}_all_letters_every_note.wav`, wav(all)]);
+  } else {
+    files.push([`${name}_chromatic.wav`, wav(all)], [`${name}_chromatic_labels.txt`, enc(lab)]);
+    files.push([`${name}.sf2`, sf2(ready.map(s => ({ name: tr(s.t), notes: s.out.notes })), name)]);
+  }
   if ($('withLoops').checked) for (const s of ready) for (const nt of s.out.notes) files.push([`loops/${String(nt.midi).padStart(3, '0')}_${nn(nt.midi).replace('#', 's')}_${tr(s.t)}.wav`, wav(nt.data, nt)]);
   for (const s of ready) files.push([`syllables/${tr(s.t)}_chromatic.wav`, wav(s.out.chrom)]);
   for (const [fn, data] of dwpFiles(ready, name)) files.push([fn, data]);
   const bands = velBands(ready.length);
   const vt = ready.map((s, i) => `  ${s.t} (${tr(s.t)}): velocity ${Math.max(1, bands[i][0])}-${bands[i][1]}  ~ ${Math.round(Math.max(1, bands[i][0]) / 1.27)}-${Math.round(bands[i][1] / 1.27)}% в FL`).join('\n');
-  const dwpNote = $('dwpMode').value === 'each' ? `${ready.map(s => name + '_' + tr(s.t) + '.dwp').join(', ')} - по одному .dwp на слог.` : `${name}.dwp - ОДИН инструмент DirectWave со всеми слогами (слог по velocity, таблица ниже).`;
+  const fnfMap = isFnf() ? fnfNotes(o).map(n => `${nn(n.midi)}=${n.syl.t}`).join(' ') : '';
+  if (isFnf()) {
+    const rm = `Хроматика персонажа ${name} (как в FNF)\nБуквы: ${ready.map(s => s.t + (s.demo ? ' (демо)' : '')).join(', ')}\nПорядок по нотам (по кругу): ${schedSeq().map(s => s.t).join(' ')}\nДиапазон ${nn(o.lo)}-${nn(o.hi)}, 44.1 кГц, 16 бит, моно.\n\nРасписание нот:\n${fnfMap}\n\n${name}.dwp - ОДИН инструмент DirectWave для FL Studio Mobile: на каждой клавише своя буква\n  по расписанию, с лупом. Нижняя нота растянута вниз до C-1, верхняя вверх до G9.\n  Открой .dwp через «Открыть с помощью» > FL Studio Mobile, или положи в\n  папку FL Studio Mobile/My Instruments.\n${name}.sf2 - то же самое в SoundFont (для FL Studio на ПК: перетащи в DirectWave, сохрани .dwp).\n${name}_chromatic.wav - сама хроматика: ноты снизу вверх, на каждой своя буква.\n  Слот ${(o.dur + o.gap).toFixed(3)} с (нота ${o.dur} с + пауза ${o.gap} с), метки в ${name}_chromatic_labels.txt.\n${name}_all_letters_every_note.wav - запасной вариант: все буквы на каждой ноте.\nloops/ и syllables/ - всё по отдельности.\n`;
+    files.push(['README.txt', enc(rm)]);
+    return zip(files);
+  }
+  const dwpNote = $('layout').value === 'each' ? `${ready.map(s => name + '_' + tr(s.t) + '.dwp').join(', ')} - по одному .dwp на слог.` : `${name}.dwp - ОДИН инструмент DirectWave со всеми слогами (слог по velocity, таблица ниже).`;
   const readme = `FL STUDIO MOBILE: ${dwpNote}\n  Открой .dwp через «Открыть с помощью» > FL Studio Mobile, или положи его в\n  папку FL Studio Mobile/My Instruments, затем выбери его в инструментах (DirectWave).\n  Лупы, корневые ноты и диапазоны уже внутри файла.\n\nХроматика персонажа ${name}\nСлоги: ${ready.map(s => s.t + (s.demo ? ' (демо)' : '')).join(', ')}\nДиапазон ${nn(o.lo)}-${nn(o.hi)}, 44.1 кГц, 16 бит, моно.\n\n${name}_chromatic.wav - ОДНА хроматика со всеми слогами. Слот ${(o.dur + o.gap).toFixed(3)} с.\n  Порядок: ${$('allOrder').value === 'syl' ? 'вся шкала первого слога, потом следующего' : 'на каждой ноте все слоги подряд, потом следующая нота'}.\n  Метки (нота + слог): ${name}_chromatic_labels.txt (Audacity: Файл > Импорт > Метки).\n\n${name}.sf2 - ОДИН инструмент со всеми слогами и лупами. Из него делается .dwp:\n  1. FL Studio: добавь DirectWave на канал.\n  2. Перетащи ${name}.sf2 на окно DirectWave.\n  3. Сохрани программу как ${name}.dwp (меню программы DirectWave).\n  Слог выбирается громкостью ноты (velocity) в Piano roll:\n${vt}\n  Если громкость тоже меняется со слогом - выключи в DirectWave зависимость громкости от velocity.\n  В том же .sf2 есть отдельные пресеты на каждый слог (пресеты 1..${ready.length}).\n\nloops/ - каждая нота каждого слога с лупом (корневая нота и луп в файле).\nsyllables/ - отдельная хроматика каждого слога.\n`;
   files.push(['README.txt', enc(readme)]);
   return zip(files);
