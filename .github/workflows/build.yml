@@ -23,7 +23,7 @@ jobs:
       - name: Build release APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --stacktrace
+          ./gradlew :app:assembleRelease --stacktrace
 
       - name: Rename APK
         run: |

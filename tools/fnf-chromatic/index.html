@@ -645,7 +645,7 @@ $('recBtn').addEventListener('click', async () => {
   if (rec) { rec.stop(); return; }
   let st;
   try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
-  catch (e) { msg('Микрофон недоступен в этом окне. Запиши слог в диктофоне и нажми «Загрузить файл», или открой эту страницу отдельным файлом в Chrome.', true); return; }
+  catch (e) { msg(window.AndroidBridge ? 'Нет доступа к микрофону. Разреши его в настройках приложения или загрузи готовую запись.' : 'Микрофон недоступен в этом окне. Запиши слог в диктофоне и нажми «Загрузить файл», или открой эту страницу отдельным файлом в Chrome.', true); return; }
   const c = ctx(); c.resume?.();
   const node = c.createMediaStreamSource(st), an = c.createAnalyser();
   an.fftSize = 1024; node.connect(an);
@@ -801,6 +801,7 @@ $('dl').addEventListener('click', async () => {
   try {
     const data = await fileSet(), filename = 'chromatic_' + SYL.map(s => tr(s.t)).join('-').slice(0, 60) + '.zip';
     let d = null;
+    if (window.AndroidBridge) { await nativeSave(data, filename); $('dl').disabled = false; return; }
     try { d = await window.claude?.use?.('downloads'); } catch (e) {}
     if (d) {
       try { await d.save({ filename, data }); msg('Архив сохранён: ' + filename); }
@@ -815,6 +816,20 @@ $('dl').addEventListener('click', async () => {
   $('dl').disabled = false;
 });
 $('gen').addEventListener('click', () => generate());
+
+/* in the phone app: hand the archive to Android in base64 pieces */
+async function nativeSave(blob, name) {
+  const B = window.AndroidBridge, step = 786432;
+  B.begin(name);
+  for (let o = 0; o < blob.size; o += step) {
+    const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => rej(r.error); r.readAsDataURL(blob.slice(o, o + step)); });
+    B.chunk(b64);
+    $('prog').style.width = (100 * Math.min(1, (o + step) / blob.size)) + '%';
+  }
+  B.end();
+  msg('Сохраняю архив…');
+}
+window.__nativeSaved = t => msg(t);
 
 window.__chroma = { analyze, makeLoop, makeNote, demoVoice, sf2, wav, zip, fileSet, get SYL() { return SYL; } };
 loadSet();
