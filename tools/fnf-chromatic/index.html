@@ -98,7 +98,9 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
 <div class="grid">
   <div class="ctl">
     <div class="box">
-      <h2>Слоги персонажа</h2>
+      <h2>Персонаж</h2>
+      <label for="charName">Имя (латиницей или по-русски)</label>
+      <input type="text" id="charName" value="Character" maxlength="30" style="margin-bottom:10px">
       <label for="preset">Набор</label>
       <select id="preset"></select>
       <div id="customRow" style="margin-top:10px" hidden><label for="custom">Свои слоги через запятую</label><input type="text" id="custom" value="Ба, Бо, Би, Ски"></div>
@@ -135,8 +137,8 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
         <div><label for="order">Порядок нот</label><select id="order"><option value="up">Вверх</option><option value="updown">Вверх и вниз</option></select></div>
         <div><label for="rel">Затухание, мс</label><input type="number" id="rel" min="5" max="500" step="5" value="40"></div>
       </div>
-      <div style="margin-top:10px"><label for="allOrder">Общий файл со всеми слогами</label><select id="allOrder"><option value="syl">Шкала целиком для каждого слога</option><option value="note">Все слоги на каждой ноте</option></select></div>
-      <label class="chk"><input type="checkbox" id="withLoops" checked>Отдельные WAV-лупы в архиве</label>
+      <div style="margin-top:10px"><label for="allOrder">Порядок слогов в хроматике</label><select id="allOrder"><option value="note">Все слоги на каждой ноте</option><option value="syl">Вся шкала одного слога, потом следующего</option></select></div>
+      <label class="chk"><input type="checkbox" id="withLoops" checked>Ещё и каждую ноту отдельным WAV</label>
     </div>
 
     <div class="box">
@@ -185,7 +187,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px;o
 <div class="how">
   <div class="box"><h2>Как устроены хроматики персонажей</h2><p>Хроматика — это спетые звуки голоса персонажа на каждой ноте подряд, снизу вверх, с паузой между нотами. Обычно у персонажа несколько слогов: либо пять гласных (А, Э, И, О, У), либо короткие «фирменные» слоги с согласной в начале (вроде «ба», «бо», «ски»). Согласная даёт чёткую атаку, гласная тянется и лупится. В кавере каждый слог — отдельный инструмент, и ноты чарта раскладываются между ними.</p></div>
   <div class="box"><h2>Как записывать</h2><ol><li>Тихая комната, 15–20 см до микрофона, без эффектов.</li><li>Один дубль на слог: короткая согласная, потом ровная гласная 2–3 с.</li><li>Пой на одной удобной ноте (кнопка «Дать тон»), без вибрато и «подъезда».</li><li>Все слоги одинаково громко и на одном расстоянии.</li></ol></div>
-  <div class="box"><h2>Что в архиве и DirectWave</h2><p>Папка на каждый слог: <code>chromatic.wav</code>, <code>labels.txt</code> (метки для Audacity), <code>.sf2</code> и <code>loops/060_C4.wav</code> с корневой нотой и лупом в файле. Плюс <code>chromatic_all.wav</code> со всеми слогами. В FL Studio: DirectWave на канал, перетащи <code>.sf2</code> или все WAV из <code>loops/</code>, сохрани программу как <code>.dwp</code>. Один слог — одна DWP.</p></div>
+  <div class="box"><h2>Один персонаж — один файл</h2><p>Все записанные слоги собираются в одну хроматику <code>Имя_chromatic.wav</code> и один инструмент <code>Имя.sf2</code>. В FL Studio перетащи <code>.sf2</code> в DirectWave и сохрани как <code>.dwp</code>: получится одна DWP на всего персонажа. Слог выбирается громкостью ноты (velocity) в Piano roll, таблица громкостей лежит в <code>README.txt</code>.</p></div>
 </div>
 </div>
 
@@ -450,36 +452,55 @@ function wav(f, loop) {
   return chunk('RIFF', concat(parts));
 }
 
-function sf2(notes, name) {
-  const N = notes.length, sd = [], sh = new Buf();
-  let off = 0;
-  notes.forEach((nt, i) => {
-    sd.push(new Uint8Array(pcm16(nt.data).buffer), new Uint8Array(92));
-    sh.str(nn(nt.midi), 20).u32(off).u32(off + nt.data.length).u32(off + nt.ls).u32(off + nt.le).u32(SR).u8(nt.midi).u8(0).u16(0).u16(1);
-    off += nt.data.length + 46;
+/* One SoundFont for the whole character.
+   Preset 0 "all syllables": every syllable on every key, the syllable is picked by velocity
+   (band 1 = first syllable ... band N = last). Presets 1..N: one syllable each.
+   A zero-amount velocity->attenuation modulator keeps all bands equally loud. */
+function velBands(n) { return Array.from({ length: n }, (_, i) => [i === 0 ? 0 : Math.floor(i * 128 / n), Math.floor((i + 1) * 128 / n) - 1]); }
+function sf2(groups, name) {
+  const sd = [], sh = new Buf(), sid = [];
+  let off = 0, k = 0;
+  groups.forEach((g, gi) => {
+    sid.push(g.notes.map(nt => {
+      sd.push(new Uint8Array(pcm16(nt.data).buffer), new Uint8Array(92));
+      sh.str(`${nn(nt.midi)} ${g.name}`.slice(0, 19), 20).u32(off).u32(off + nt.data.length).u32(off + nt.ls).u32(off + nt.le).u32(SR).u8(nt.midi).u8(0).u16(0).u16(1);
+      off += nt.data.length + 46;
+      return k++;
+    }));
   });
   sh.str('EOS', 20).u32(0).u32(0).u32(0).u32(0).u32(0).u8(0).u8(0).u16(0).u16(0);
-  const ig = new Buf(), ib = new Buf();
-  notes.forEach((nt, i) => {
-    const lo = i === 0 ? 0 : nt.midi, hi = i === N - 1 ? 127 : nt.midi;
-    ib.u16(i * 5).u16(0);
-    ig.u16(43).u8(lo).u8(hi).u16(54).u16(1).u16(58).u16(nt.midi).u16(38).u16(-5186 & 65535).u16(53).u16(i);
-  });
-  ib.u16(N * 5).u16(0);
+  const bands = velBands(groups.length);
+  const insts = [{ name: name, zones: [] }];
+  groups.forEach((g, gi) => g.notes.forEach((nt, i) => insts[0].zones.push({ g, nt, i, s: sid[gi][i], vel: groups.length > 1 ? bands[gi] : null })));
+  if (groups.length > 1) groups.forEach((g, gi) => insts.push({ name: g.name, zones: g.notes.map((nt, i) => ({ g, nt, i, s: sid[gi][i], vel: null })) }));
+  const inst = new Buf(), ib = new Buf(), ig = new Buf(), im = new Buf();
+  let gen = 0, mod = 0, bag = 0;
+  for (const it of insts) {
+    inst.str(it.name.slice(0, 19), 20).u16(bag);
+    for (const z of it.zones) {
+      ib.u16(gen).u16(mod); bag++;
+      const N = z.g.notes.length, lo = z.i === 0 ? 0 : z.nt.midi, hi = z.i === N - 1 ? 127 : z.nt.midi;
+      ig.u16(43).u8(lo).u8(hi); gen++;
+      if (z.vel) { ig.u16(44).u8(z.vel[0]).u8(z.vel[1]); gen++; }
+      ig.u16(54).u16(1).u16(58).u16(z.nt.midi).u16(38).u16(-5186 & 65535).u16(53).u16(z.s); gen += 4;
+      im.u16(0x0502).u16(48).u16(0).u16(0).u16(0); mod++;
+    }
+  }
+  inst.str('EOI', 20).u16(bag);
+  ib.u16(gen).u16(mod);
   ig.u32(0);
-  const nm = name.slice(0, 19);
+  im.bytes(new Uint8Array(10));
+  const ph = new Buf(), pb = new Buf(), pg = new Buf();
+  insts.forEach((it, i) => { ph.str((i === 0 ? it.name : it.name).slice(0, 19), 20).u16(i).u16(0).u16(i).u32(0).u32(0).u32(0); pb.u16(i).u16(0); pg.u16(41).u16(i); });
+  ph.str('EOP', 20).u16(0).u16(0).u16(insts.length).u32(0).u32(0).u32(0);
+  pb.u16(insts.length).u16(0);
+  pg.u32(0);
   const pdta = list('pdta', [
-    chunk('phdr', new Buf().str(nm, 20).u16(0).u16(0).u16(0).u32(0).u32(0).u32(0).str('EOP', 20).u16(0).u16(0).u16(1).u32(0).u32(0).u32(0).out),
-    chunk('pbag', new Buf().u16(0).u16(0).u16(1).u16(0).out),
-    chunk('pmod', new Uint8Array(10)),
-    chunk('pgen', new Buf().u16(41).u16(0).u32(0).out),
-    chunk('inst', new Buf().str(nm, 20).u16(0).str('EOI', 20).u16(N).out),
-    chunk('ibag', ib.out),
-    chunk('imod', new Uint8Array(10)),
-    chunk('igen', ig.out),
-    chunk('shdr', sh.out)
+    chunk('phdr', ph.out), chunk('pbag', pb.out), chunk('pmod', new Uint8Array(10)), chunk('pgen', pg.out),
+    chunk('inst', inst.out), chunk('ibag', ib.out), chunk('imod', im.out), chunk('igen', ig.out), chunk('shdr', sh.out)
   ]);
-  const info = list('INFO', [chunk('ifil', new Buf().u16(2).u16(1).out), chunk('isng', new Buf().str('EMU8000\0').out), chunk('INAM', new Buf().str(name.slice(0, 60) + '\0' + (name.length % 2 ? '' : '\0')).out)]);
+  const nm = name.slice(0, 60);
+  const info = list('INFO', [chunk('ifil', new Buf().u16(2).u16(1).out), chunk('isng', new Buf().str('EMU8000\0').out), chunk('INAM', new Buf().str(nm + '\0' + (nm.length % 2 ? '' : '\0')).out)]);
   return chunk('RIFF', concat([new Buf().str('sfbk').out, info, list('sdta', [chunk('smpl', concat(sd))]), pdta]));
 }
 
@@ -519,7 +540,7 @@ function sayFor(s) {
   return { big: s, note: `«${s}-${v.repeat(3)}…» 2–3 с`, hint: (cons.length ? cons.join(', ') + ', сразу за ней ' : '') + `тяни «${v}»: ${VH[v]}. Ровно по высоте и громкости, без вибрато.` };
 }
 
-const ids = ['lo', 'hi', 'dur', 'gap', 'order', 'rel', 'loopSec', 'xf', 'attack', 'form', 'follow', 'vd', 'vr', 'preset', 'custom', 'allOrder', 'withLoops', 'refNote'];
+const ids = ['lo', 'hi', 'dur', 'gap', 'order', 'rel', 'loopSec', 'xf', 'attack', 'form', 'follow', 'vd', 'vr', 'preset', 'custom', 'allOrder', 'withLoops', 'refNote', 'charName'];
 const opt = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => `<option value="${i + a}">${nn(i + a)}</option>`).join('');
 $('lo').innerHTML = $('hi').innerHTML = opt(24, 96);
 $('refNote').innerHTML = opt(36, 84);
@@ -774,22 +795,23 @@ function drawAll() {
 const ro = new ResizeObserver(() => drawAll());
 ro.observe($('wfBox'));
 
+const charName = () => { const t = tr($('charName').value.trim()); return t === 'syl' ? 'Character' : t; };
 async function fileSet() {
   const o = opts();
   const stale = SYL.filter(s => s.src && (!s.out || JSON.stringify(s.out.o) !== JSON.stringify(o)));
   if (stale.length) await generate();
-  const ready = SYL.filter(s => s.out), enc = t => new TextEncoder().encode(t), files = [];
+  const ready = SYL.filter(s => s.out), enc = t => new TextEncoder().encode(t), files = [], name = charName();
   const slot = Math.round((o.dur + o.gap) * SR), seq = ready[0].out.seq.map(n => n.midi);
-  const order = $('allOrder').value === 'note' ? seq.flatMap(m => ready.map(s => [s, m])) : ready.flatMap(s => seq.map(m => [s, m]));
+  const order = $('allOrder').value === 'syl' ? ready.flatMap(s => seq.map(m => [s, m])) : seq.flatMap(m => ready.map(s => [s, m]));
   const all = new Float32Array(slot * order.length);
-  const allLab = order.map(([s, m], i) => { const c = s.out.notes.find(n => n.midi === m).chrom.subarray(0, slot); all.set(c, i * slot); return `${(i * slot / SR).toFixed(6)}\t${((i * slot + c.length) / SR).toFixed(6)}\t${s.t} ${nn(m)}`; }).join('\n') + '\n';
-  files.push(['chromatic_all.wav', wav(all)], ['chromatic_all_labels.txt', enc(allLab)]);
-  ready.forEach((s, i) => {
-    const dir = `${String(i + 1).padStart(2, '0')}_${tr(s.t)}/`;
-    files.push([dir + 'chromatic.wav', wav(s.out.chrom)], [dir + 'labels.txt', enc(s.out.labels)], [dir + tr(s.t) + '.sf2', sf2(s.out.notes, tr(s.t))]);
-    if ($('withLoops').checked) for (const nt of s.out.notes) files.push([`${dir}loops/${String(nt.midi).padStart(3, '0')}_${nn(nt.midi).replace('#', 's')}.wav`, wav(nt.data, nt)]);
-  });
-  const readme = `Хроматика персонажа\nСлоги: ${ready.map(s => s.t + (s.demo ? ' (демо)' : '')).join(', ')}\nДиапазон ${nn(o.lo)}-${nn(o.hi)}, 44.1 кГц, 16 бит, моно.\nСлот ${(o.dur + o.gap).toFixed(3)} с (нота ${o.dur} с + пауза ${o.gap} с).\n\nchromatic_all.wav - все слоги в одном файле, метки в chromatic_all_labels.txt.\nПапка на каждый слог: chromatic.wav, labels.txt (Audacity: Файл > Импорт > Метки),\nСЛОГ.sf2 и loops/NNN_Нота.wav (корневая нота и луп записаны в файле).\n\nDirectWave (FL Studio): DirectWave на канал, перетащи .sf2 или все WAV из loops/,\nзатем сохрани программу как .dwp. Один слог - одна DWP.\n`;
+  const lab = order.map(([s, m], i) => { const c = s.out.notes.find(n => n.midi === m).chrom.subarray(0, slot); all.set(c, i * slot); return `${(i * slot / SR).toFixed(6)}\t${((i * slot + c.length) / SR).toFixed(6)}\t${nn(m)} ${s.t}`; }).join('\n') + '\n';
+  files.push([`${name}_chromatic.wav`, wav(all)], [`${name}_chromatic_labels.txt`, enc(lab)]);
+  files.push([`${name}.sf2`, sf2(ready.map(s => ({ name: tr(s.t), notes: s.out.notes })), name)]);
+  if ($('withLoops').checked) for (const s of ready) for (const nt of s.out.notes) files.push([`loops/${String(nt.midi).padStart(3, '0')}_${nn(nt.midi).replace('#', 's')}_${tr(s.t)}.wav`, wav(nt.data, nt)]);
+  for (const s of ready) files.push([`syllables/${tr(s.t)}_chromatic.wav`, wav(s.out.chrom)]);
+  const bands = velBands(ready.length);
+  const vt = ready.map((s, i) => `  ${s.t} (${tr(s.t)}): velocity ${Math.max(1, bands[i][0])}-${bands[i][1]}  ~ ${Math.round(Math.max(1, bands[i][0]) / 1.27)}-${Math.round(bands[i][1] / 1.27)}% в FL`).join('\n');
+  const readme = `Хроматика персонажа ${name}\nСлоги: ${ready.map(s => s.t + (s.demo ? ' (демо)' : '')).join(', ')}\nДиапазон ${nn(o.lo)}-${nn(o.hi)}, 44.1 кГц, 16 бит, моно.\n\n${name}_chromatic.wav - ОДНА хроматика со всеми слогами. Слот ${(o.dur + o.gap).toFixed(3)} с.\n  Порядок: ${$('allOrder').value === 'syl' ? 'вся шкала первого слога, потом следующего' : 'на каждой ноте все слоги подряд, потом следующая нота'}.\n  Метки (нота + слог): ${name}_chromatic_labels.txt (Audacity: Файл > Импорт > Метки).\n\n${name}.sf2 - ОДИН инструмент со всеми слогами и лупами. Из него делается .dwp:\n  1. FL Studio: добавь DirectWave на канал.\n  2. Перетащи ${name}.sf2 на окно DirectWave.\n  3. Сохрани программу как ${name}.dwp (меню программы DirectWave).\n  Слог выбирается громкостью ноты (velocity) в Piano roll:\n${vt}\n  Если громкость тоже меняется со слогом - выключи в DirectWave зависимость громкости от velocity.\n  В том же .sf2 есть отдельные пресеты на каждый слог (пресеты 1..${ready.length}).\n\nloops/ - каждая нота каждого слога с лупом (корневая нота и луп в файле).\nsyllables/ - отдельная хроматика каждого слога.\n`;
   files.push(['README.txt', enc(readme)]);
   return zip(files);
 }
@@ -799,7 +821,7 @@ $('dl').addEventListener('click', async () => {
   msg('Собираю архив…');
   await tick();
   try {
-    const data = await fileSet(), filename = 'chromatic_' + SYL.map(s => tr(s.t)).join('-').slice(0, 60) + '.zip';
+    const data = await fileSet(), filename = charName() + '_chromatic.zip';
     let d = null;
     if (window.AndroidBridge) { await nativeSave(data, filename); $('dl').disabled = false; return; }
     try { d = await window.claude?.use?.('downloads'); } catch (e) {}
