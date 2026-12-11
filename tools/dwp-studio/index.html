@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DWP Studio</title>
+<style>
+/* Сэмплер для программ DirectWave: тёмная панель, жёлтый акцент для нот, бирюзовый для лупа. */
+:root{color-scheme:dark;--bg:#0f1013;--panel:#181a20;--panel2:#22252d;--line:#30343f;--ink:#f3f4f7;--dim:#a3a8b6;--acc:#ffb020;--loop:#3ee0c5;--bad:#ff7a7a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg)}
+body{color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden;-webkit-tap-highlight-color:transparent}
+h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.01em}
+h1 b{color:var(--acc)}
+h2{font-size:15px;margin:0;font-weight:700}
+button,.btn{font:600 14px system-ui,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:42px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;user-select:none}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:var(--acc);border-color:var(--acc);color:#1b1300}
+button.sm{min-height:34px;padding:4px 10px;font-size:13px}
+button.on{border-color:var(--acc);color:var(--acc)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--loop);outline-offset:2px}
+select,input[type=number],input[type=text]{font:15px system-ui,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:7px 8px;min-height:40px;width:100%}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+label{font-size:13px;color:var(--dim)}
+.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;align-items:center;gap:8px}
+.top .fname{flex:1;color:var(--dim);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wrap{max-width:1200px;margin:0 auto;padding:10px 12px 40px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 10px}
+.ctl{display:grid;gap:2px}
+.ctl .lab{display:flex;justify-content:space-between;gap:6px;font-size:13px;color:var(--dim)}
+.ctl .lab b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.msg{font-size:13px;color:var(--dim);min-height:1.4em;margin-top:6px}
+.msg.err{color:var(--bad)}
+.empty{text-align:center;padding:26px 12px}
+.empty p{color:var(--dim);max-width:46ch;margin:8px auto 16px}
+.empty .row{justify-content:center}
+/* клавиатура */
+.kbwrap{position:relative;user-select:none;touch-action:none}
+.strip{display:block;width:100%;height:34px;border-radius:8px 8px 0 0;background:#0b0c0f}
+.kb{position:relative;height:150px;background:#0b0c0f;border-radius:0 0 10px 10px;overflow:hidden}
+.key{position:absolute;top:0;border:1px solid #0b0c0f;border-radius:0 0 6px 6px}
+.key.w{height:100%;background:#eceef3;z-index:1}
+.key.b{height:60%;background:#2a2d36;z-index:2}
+.key.on.w{background:var(--acc)}.key.on.b{background:#c98400}
+.key.root.w{box-shadow:inset 0 -6px 0 var(--loop)}.key.root.b{box-shadow:inset 0 -5px 0 var(--loop)}
+.key span{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:11px;color:#4b5060;font-weight:700;pointer-events:none}
+.kbbar{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.kbbar .sp{flex:1}
+/* волна */
+.wave{position:relative;height:170px;background:#0b0c0f;border-radius:10px;overflow:hidden;touch-action:none}
+.wave canvas,.seam canvas{position:absolute;inset:0;width:100%;height:100%}
+.seam{position:relative;height:80px;background:#0b0c0f;border-radius:10px;overflow:hidden;margin-top:6px}
+.tag{position:absolute;left:8px;top:6px;font-size:12px;color:var(--dim);background:#0b0c0fcc;padding:1px 6px;border-radius:6px;pointer-events:none}
+.zsel{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.zsel .zname{flex:1;font-weight:700}
+.zsel .zname small{color:var(--dim);font-weight:500;margin-left:6px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:36px;font-size:13px;background:var(--panel2)}
+.seg button[aria-pressed=true]{background:var(--acc);color:#1b1300}
+details.card>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::after{content:"▾";color:var(--dim)}
+details[open].card>summary::after{content:"▴"}
+details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:1;margin-left:8px}
+.body{margin-top:10px;display:grid;gap:10px}
+.zlist{display:grid;gap:4px;max-height:280px;overflow:auto}
+.zi{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:var(--panel2);cursor:pointer;font-size:13px}
+.zi i{width:10px;height:10px;border-radius:3px;flex:none}
+.zi .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zi .r{color:var(--dim);font-variant-numeric:tabular-nums}
+.zi.sel{outline:2px solid var(--acc)}
+.radio{display:grid;gap:6px}
+.radio label{display:flex;gap:8px;align-items:flex-start;font-size:14px;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer}
+.radio input{accent-color:var(--acc);margin-top:3px}
+.radio small{display:block;color:var(--dim);font-size:12px}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink)}
+.chk input{width:18px;height:18px;accent-color:var(--acc)}
+.note{font-size:12px;color:var(--dim)}
+.bar{height:4px;background:var(--panel2);border-radius:2px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.rec{border-color:var(--bad)!important;color:var(--bad)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr);gap:0 12px}
+@media(min-width:900px){.cols{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}.kb{height:170px}}
+@media(max-width:420px){.grid4{grid-template-columns:1fr 1fr}}
+.busy{position:fixed;inset:0;background:#000a;z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;font-weight:600}
+.busy.show{display:flex}
+.busy .bar{width:200px}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>DWP <b>Studio</b></h1>
+  <span class="fname" id="fname">нет файла</span>
+  <button class="sm" id="undoBtn" title="Отменить" aria-label="Отменить" disabled>↶</button>
+  <button class="sm" id="openBtn">Открыть</button>
+  <button class="sm main" id="saveTop" disabled>Сохранить</button>
+</div>
+<input type="file" id="fileDwp" accept=".dwp,.zip,.wav,.mp3,.ogg,.flac,.m4a,audio/*" hidden>
+<input type="file" id="fileWavs" accept=".wav,audio/*" multiple hidden>
+<input type="file" id="fileIns" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a" hidden>
+
+<div class="wrap">
+  <div class="card empty" id="empty">
+    <h2>Открой свой .dwp</h2>
+    <p>Программа DirectWave из FL Studio (или ZIP из FL Studio Mobile). Потом меняй звучание, лупы и хроматику прямо здесь и сохрани новый .dwp. Можно начать и с одного звука: он сам разложится по всем нотам.</p>
+    <div class="row">
+      <button class="main" id="openBig">Открыть .dwp / ZIP</button>
+      <button id="fromSound">Начать с одного звука</button>
+      <button id="demoBtn">Демо-звук</button>
+    </div>
+    <div class="msg" id="emptyMsg"></div>
+  </div>
+
+  <div id="ed" hidden>
+    <div class="cols">
+    <div>
+      <div class="card">
+        <div class="kbbar">
+          <button class="sm" id="octDn" aria-label="Октава ниже">◀</button>
+          <span class="note" id="kbRange"></span>
+          <button class="sm" id="octUp" aria-label="Октава выше">▶</button>
+          <span class="sp"></span>
+          <button class="sm" id="holdBtn" aria-pressed="false" title="Ноты звучат, пока не нажмёшь ещё раз">Удержание</button>
+        </div>
+        <div class="kbwrap">
+          <canvas class="strip" id="strip" aria-label="Карта зон: какая зона на какой клавише"></canvas>
+          <div class="kb" id="kb" role="group" aria-label="Клавиатура"></div>
+        </div>
+        <div class="note" style="margin-top:6px">Цветная полоса — зоны, бирюзовая метка — корневая нота. C5 — средняя «до», как в FL Studio.</div>
+      </div>
+
+      <div class="card">
+        <div class="zsel">
+          <button class="sm" id="zPrev" aria-label="Предыдущая зона">◀</button>
+          <div class="zname" id="zName">—</div>
+          <button class="sm" id="zNext" aria-label="Следующая зона">▶</button>
+          <button class="sm" id="zPlay">▶ Сэмпл</button>
+        </div>
+        <div class="wave" id="waveBox" style="margin-top:8px"><canvas id="wave"></canvas><span class="tag" id="waveTag">Тяни бирюзовые линии, чтобы сдвинуть луп</span></div>
+        <div class="seam"><canvas id="seam"></canvas><span class="tag">Шов лупа: конец → начало</span></div>
+        <div class="row" style="margin-top:8px;justify-content:space-between">
+          <span class="note">Изменения применять к:</span>
+          <div class="seg" role="group" aria-label="Куда применять">
+            <button id="scAll" aria-pressed="true">Всем зонам</button>
+            <button id="scOne" aria-pressed="false">Только этой</button>
+          </div>
+        </div>
+      </div>
+
+      <details class="card" open>
+        <summary><h2>Высота и громкость</h2><small id="pitchSum"></small></summary>
+        <div class="body">
+          <div class="grid2">
+            <div class="ctl"><div class="lab">Полутоны <b id="v_semi">0</b></div><input type="range" id="semi" min="-24" max="24" step="1" value="0"></div>
+            <div class="ctl"><div class="lab">Центы <b id="v_fine">0</b></div><input type="range" id="fine" min="-100" max="100" step="1" value="0"></div>
+            <div class="ctl"><div class="lab">Громкость <b id="v_gain">0 дБ</b></div><input type="range" id="gain" min="-30" max="12" step="0.5" value="0"></div>
+            <div class="ctl"><div class="lab">Панорама <b id="v_pan">центр</b></div><input type="range" id="pan" min="-50" max="50" step="1" value="0"></div>
+          </div>
+          <div class="row">
+            <button class="sm" id="octM">−12</button><button class="sm" id="octP">+12</button>
+            <button class="sm" id="pitchReset">Сбросить высоту</button>
+          </div>
+          <div class="grid4" id="zoneOnly">
+            <div class="ctl"><label for="root">Корневая нота</label><select id="root"></select></div>
+            <div class="ctl"><label for="lo">Клавиши от</label><select id="lo"></select></div>
+            <div class="ctl"><label for="hi">до</label><select id="hi"></select></div>
+            <div class="ctl"><label for="kt">Следование, %</label><input type="number" id="kt" min="0" max="100" step="1"></div>
+          </div>
+          <div class="row"><button class="sm" id="detectRoot">Определить ноту по звуку</button><span class="note" id="detectMsg"></span></div>
+        </div>
+      </details>
+
+      <details class="card" open>
+        <summary><h2>Луп</h2><small id="loopSum"></small></summary>
+        <div class="body">
+          <div class="grid2">
+            <div class="ctl"><label for="loopMode">Режим</label>
+              <select id="loopMode"><option value="0">Без лупа</option><option value="2">Луп вперёд</option><option value="4">Туда-обратно</option><option value="3">Луп, пока держишь</option><option value="1">One-shot (до конца)</option></select></div>
+            <div class="ctl"><div class="lab">Сглаживание шва <b id="v_xf">20 мс</b></div><input type="range" id="xf" min="0" max="200" step="5" value="20"></div>
+            <div class="ctl"><label for="ls">Начало лупа (сэмпл)</label><input type="number" id="ls" min="0" step="1"></div>
+            <div class="ctl"><label for="le">Конец лупа</label><input type="number" id="le" min="0" step="1"></div>
+          </div>
+          <div class="row">
+            <button class="sm" id="autoLoop">Автолуп</button>
+            <button class="sm" id="loopAll">Луп на весь звук</button>
+            <button class="sm" id="loopTail">Луп на хвост</button>
+          </div>
+          <div class="note">«Автолуп» ищет место, где волна повторяется, и сглаживает шов (меняет звук, можно отменить ↶).</div>
+        </div>
+      </details>
+    </div>
+    <div>
+      <details class="card" open>
+        <summary><h2>Вставить свой звук</h2><small>и подстроить остальные ноты</small></summary>
+        <div class="body">
+          <div class="row">
+            <button id="insFile">Выбрать файл</button>
+            <button id="insRec">● Записать</button>
+            <button id="insPlay" disabled>▶</button>
+          </div>
+          <div class="note" id="insInfo">Загрузи WAV/MP3 или запиши с микрофона.</div>
+          <div class="grid2">
+            <div class="ctl"><label for="insRoot">Какая это нота</label><select id="insRoot"></select></div>
+            <div class="ctl"><label for="insTrim">Тишина в начале</label><select id="insTrim"><option value="1">Обрезать</option><option value="0">Оставить</option></select></div>
+          </div>
+          <div class="radio" role="radiogroup" aria-label="Куда вставить">
+            <label><input type="radio" name="insTo" value="all" checked><span>Во все зоны<small>Звук ставится в каждую зону, и в каждой подстраивается по высоте под её ноту. Вставил один — поменялась вся хроматика.</small></span></label>
+            <label><input type="radio" name="insTo" value="one"><span>Только в выбранную зону<small>Остальные зоны не меняются.</small></span></label>
+            <label><input type="radio" name="insTo" value="new"><span>Новой зоной на всю клавиатуру<small>Одна зона, DirectWave сам растянет её по нотам.</small></span></label>
+          </div>
+          <label class="chk"><input type="checkbox" id="insLoop" checked> Сделать луп (автолуп)</label>
+          <button class="main" id="insGo" disabled>Вставить</button>
+        </div>
+      </details>
+
+      <details class="card">
+        <summary><h2>Огибающая и фильтр</h2><small>ADSR, срез</small></summary>
+        <div class="body">
+          <div class="grid4">
+            <div class="ctl"><div class="lab">Атака <b id="v_ea"></b></div><input type="range" id="ea" min="0" max="1" step="0.01"></div>
+            <div class="ctl"><div class="lab">Спад <b id="v_ed"></b></div><input type="range" id="ed" min="0" max="1" step="0.01"></div>
+            <div class="ctl"><div class="lab">Уровень <b id="v_es"></b></div><input type="range" id="es" min="0" max="1" step="0.01"></div>
+            <div class="ctl"><div class="lab">Затухание <b id="v_er"></b></div><input type="range" id="er" min="0" max="1" step="0.01"></div>
+          </div>
+          <div class="grid4">
+            <div class="ctl"><label for="ftype">Фильтр</label><select id="ftype"><option value="0">Выкл</option><option value="1">Низкие (LP)</option><option value="2">Высокие (HP)</option><option value="3">Полоса (BP)</option><option value="4">Режекция</option></select></div>
+            <div class="ctl" style="grid-column:span 2"><div class="lab">Срез <b id="v_fcut"></b></div><input type="range" id="fcut" min="0" max="1" step="0.005"></div>
+            <div class="ctl"><div class="lab">Резонанс <b id="v_fres"></b></div><input type="range" id="fres" min="0" max="1" step="0.01"></div>
+          </div>
+        </div>
+      </details>
+
+      <details class="card">
+        <summary><h2>Обработка звука</h2><small>меняет сами сэмплы</small></summary>
+        <div class="body">
+          <div class="row">
+            <button class="sm" data-fx="norm">Нормализовать</button>
+            <button class="sm" data-fx="rev">Реверс</button>
+            <button class="sm" data-fx="trim">Обрезать тишину</button>
+            <button class="sm" data-fx="fadeout">Затухание в конце</button>
+            <button class="sm" data-fx="mono">В моно</button>
+          </div>
+          <div class="grid2">
+            <div class="ctl"><div class="lab">Перегруз <b id="v_drive">40%</b></div><input type="range" id="drive" min="5" max="100" step="5" value="40"></div>
+            <div class="ctl"><div class="lab">Яркость <b id="v_bright">+6 дБ</b></div><input type="range" id="bright" min="-12" max="12" step="1" value="6"></div>
+          </div>
+          <div class="row">
+            <button class="sm" data-fx="drive">Добавить перегруз</button>
+            <button class="sm" data-fx="bright">Изменить яркость</button>
+            <button class="sm" data-fx="crush">Lo-fi (8 бит)</button>
+          </div>
+          <div class="note">Применяется к зонам из переключателя «Всем зонам / Только этой».</div>
+        </div>
+      </details>
+
+      <details class="card">
+        <summary><h2>Хроматика</h2><small>раскладка по нотам</small></summary>
+        <div class="body">
+          <div class="grid4">
+            <div class="ctl"><label for="chLo">От ноты</label><select id="chLo"></select></div>
+            <div class="ctl"><label for="chHi">До ноты</label><select id="chHi"></select></div>
+            <div class="ctl"><label for="chStep">Шаг</label><select id="chStep"><option value="1">каждая нота</option><option value="2">через 1</option><option value="3">малая терция</option><option value="4">большая терция</option><option value="6">полоктавы</option><option value="12">октава</option></select></div>
+            <div class="ctl"><label for="chDur">Длина ноты, с</label><input type="number" id="chDur" min="0.1" max="10" step="0.1" value="0.6"></div>
+          </div>
+          <div class="row">
+            <button class="sm" id="chBuild">Разложить выбранную зону по нотам</button>
+            <button class="sm" id="chOne">Одна зона на всё</button>
+            <button class="sm" id="chFill">Закрыть дыры между зонами</button>
+          </div>
+          <div class="row">
+            <button class="sm" id="chWav">Скачать хроматику .wav</button>
+            <button class="sm" id="chPlay">▶ Проиграть хроматику</button>
+          </div>
+          <div class="note">«Разложить» делает отдельный сэмпл на каждую ноту (с подстройкой высоты), как в хроматиках для каверов.</div>
+        </div>
+      </details>
+
+      <details class="card">
+        <summary><h2>Зоны</h2><small id="zCount"></small></summary>
+        <div class="body">
+          <div class="zlist" id="zlist"></div>
+          <div class="row">
+            <button class="sm" id="zDup">Копия зоны</button>
+            <button class="sm" id="zDel">Удалить зону</button>
+            <button class="sm" id="zWavs">Добавить WAV для зон без звука</button>
+          </div>
+        </div>
+      </details>
+
+      <div class="card">
+        <h2>Сохранить</h2>
+        <div class="body">
+          <div class="ctl"><label for="instName">Название инструмента</label><input type="text" id="instName" maxlength="60" autocomplete="off"></div>
+          <div class="row">
+            <button class="main" id="saveDwp">Сохранить .dwp</button>
+            <button class="sm" id="saveZip">ZIP: .dwp + WAV</button>
+            <button class="sm" id="saveWav">WAV этой зоны</button>
+          </div>
+          <label class="chk" id="shareRow" hidden><input type="checkbox" id="shareChk" checked> Сразу «Поделиться» (FL Studio Mobile)</label>
+          <div class="note">.dwp сохраняется одним файлом, звук внутри. ZIP — .dwp и папка с WAV, если нужен вариант с отдельными файлами.</div>
+        </div>
+      </div>
+    </div>
+    </div>
+    <div class="msg" id="msg" role="status" aria-live="polite"></div>
+  </div>
+</div>
+<div class="busy" id="busy"><span id="busyText">Работаю…</span><div class="bar"><i id="busyBar"></i></div></div>
+<script src="dwp.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
