@@ -121,10 +121,10 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
 
 <div class="wrap">
   <div class="card empty" id="empty">
-    <h2 style="font-size:22px">Запиши букву</h2>
-    <p>Напиши букву, выбери ноту, на которой поёшь, нажми кнопку и скажи её один раз. Приложение сделает из неё хроматику: эта же буква на всех нотах, только с другим питчем.</p>
+    <h2 style="font-size:22px">Хроматика как в ФНФ</h2>
+    <p>1. Запиши первый голос (букву) — он сам растянется на все питчи. 2. Добавь другие голоса через «+ голос». 3. «Собрать общий .dwp» — все голоса вместе, на нотах по очереди, каждый со своим питчем.</p>
     <div class="grid2" style="max-width:340px;margin:0 auto 12px">
-      <div class="ctl"><label for="startName">Буква</label><input type="text" id="startName" value="а" maxlength="12" autocomplete="off"></div>
+      <div class="ctl"><label for="startName">Голос (буква)</label><input type="text" id="startName" value="а" maxlength="12" autocomplete="off"></div>
       <div class="ctl"><label for="startNote">Пою на ноте</label><select id="startNote"></select></div>
     </div>
     <button class="bigrec" id="recBig"><span class="dot"></span><span id="recBigText">Записать</span></button>
@@ -141,12 +141,12 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
     <div class="card simple">
       <div class="chips" id="letters" role="tablist" aria-label="Буквы"></div>
       <div class="grid2" style="margin-top:10px">
-        <div class="ctl"><label for="curNote">Буква записана на ноте</label><select id="curNote"></select></div>
+        <div class="ctl"><label for="curNote">Голос записан на ноте</label><select id="curNote"></select></div>
         <div class="ctl"><label>Луп</label><div class="seg" role="group" aria-label="Луп"><button id="loopOff" aria-pressed="true">Без лупа</button><button id="loopOn" aria-pressed="false">С лупом</button></div></div>
       </div>
       <div class="row" style="margin-top:10px">
         <button class="rec2" id="recAgain"><span class="dot"></span><span id="recAgainText">Перезаписать</span></button>
-        <button id="delLetter">Удалить букву</button>
+        <button id="delLetter">Удалить голос</button>
       </div>
       <div class="meter" id="meterSmall"><i></i></div>
       <div class="big" id="simpleInfo"></div>
@@ -154,9 +154,14 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
         <div class="ctl"><label for="rngLo">Ноты от</label><select id="rngLo"></select></div>
         <div class="ctl"><label for="rngHi">до</label><select id="rngHi"></select></div>
       </div>
+      <div class="row" style="margin-top:10px;justify-content:space-between">
+        <span class="note">На клавиатуре играет:</span>
+        <div class="seg" role="group" aria-label="Что играет"><button id="mixOne" aria-pressed="true">Этот голос</button><button id="mixAll" aria-pressed="false">Все вместе</button></div>
+      </div>
+      <div class="note" id="orderInfo" style="margin-top:6px"></div>
       <div class="row" style="margin-top:10px">
-        <button class="main" id="simpleSave">Сохранить .dwp этой буквы</button>
-        <button id="saveAllLetters">Все буквы (ZIP)</button>
+        <button class="main" id="saveMix">Собрать общий .dwp</button>
+        <button id="simpleSave">.dwp только этого голоса</button>
       </div>
     </div>
     <div class="card">

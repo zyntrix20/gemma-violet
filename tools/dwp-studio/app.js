@@ -1071,32 +1071,43 @@ let simpleLoop = false;
 const TR = { 'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'yo', 'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u', 'ф': 'f', 'х': 'h', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'sch', 'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya' };
 const tr = t => { const r = [...(t || '').toLowerCase()].map(c => TR[c] ?? (/[a-z0-9]/.test(c) ? c : '')).join(''); return r ? r[0].toUpperCase() + r.slice(1) : 'X'; };
 const curL = () => inst && inst.letters ? inst.letters[inst.cur] : null;
-function letterZones(L) {
+function range() {
   let lo = +$('rngLo').value, hi = +$('rngHi').value;
   if (lo > hi) [lo, hi] = [hi, lo];
-  lo = Math.min(lo, L.root); hi = Math.max(hi, L.root);
-  let src = L.audio, ls = 0, le = 0;
-  if (simpleLoop) { const t = { audio: [L.audio], sr: SR, ls: 0, le: 0, loop: 2 }; autoLoopZone(t, 20); src = t.audio[0]; ls = t.ls; le = t.le; }
-  const like = inst.zones[0] || null, made = [];
+  return [lo, hi];
+}
+/* pick(m) — какой голос стоит на ноте m; голос пересчитывается со своей ноты на m */
+function buildZones(pick, lo, hi, prefix) {
+  const prep = new Map(), like = inst.zones[0] || null, made = [];
+  const srcOf = L => {
+    if (!prep.has(L)) {
+      if (simpleLoop) { const t = { audio: [L.audio], sr: SR, ls: 0, le: 0, loop: 2 }; autoLoopZone(t, 20); prep.set(L, [t.audio[0], t.ls, t.le]); }
+      else prep.set(L, [L.audio, 0, 0]);
+    }
+    return prep.get(L);
+  };
   for (let m = lo; m <= hi; m++) {
-    const ratio = 2 ** ((m - L.root) / 12), z = DW.newZone(like);
+    const L = pick(m), [src, ls, le] = srcOf(L), ratio = 2 ** ((m - L.root) / 12), z = DW.newZone(like);
     z.audio = [ratio === 1 ? src : resample(src, ratio)]; z.sr = SR;
     const n = z.audio[0].length;
     Object.assign(z, { root: m, lo: m, hi: m, semi: 0, fine: 0, kt: 100, loop: simpleLoop ? 2 : 0 });
     z.ls = simpleLoop ? clamp(Math.round(ls / ratio), 0, n) : 0; z.le = simpleLoop ? clamp(Math.round(le / ratio), z.ls, n) : 0;
-    z.name = `${tr(L.name)}_${nn(m).replace('#', 's')}`;
+    z.name = `${prefix}_${tr(L.name)}_${nn(m).replace('#', 's')}`;
     made.push(z);
   }
   made[0].lo = 0; made[made.length - 1].hi = 127;
   return made;
 }
+function letterZones(L) { let [lo, hi] = range(); lo = Math.min(lo, L.root); hi = Math.max(hi, L.root); return buildZones(() => L, lo, hi, 'Chromatic'); }
+/* как в ФНФ: на нотах снизу вверх голоса идут по очереди */
+const mixPick = lo => m => inst.letters[((m - lo) % inst.letters.length + inst.letters.length) % inst.letters.length];
+function mixZones() { const [lo, hi] = range(); return buildZones(mixPick(lo), lo, hi, 'FNF'); }
 async function rebuild() {
   const L = curL();
   if (!L) { inst.zones = []; refresh(); return; }
-  busy(true, `Делаю хроматику «${L.name}»…`); await tick();
-  inst.zones = letterZones(L);
-  sel = Math.max(0, inst.zones.findIndex(z => z.root === L.root));
-  inst.name = 'Chromatic_' + tr(L.name);
+  busy(true, inst.mix ? 'Собираю все голоса вместе…' : `Растягиваю «${L.name}» на все питчи…`); await tick();
+  if (inst.mix) { inst.zones = mixZones(); sel = 0; inst.name = 'FNF_Chromatic'; }
+  else { inst.zones = letterZones(L); sel = Math.max(0, inst.zones.findIndex(z => z.root === L.root)); inst.name = 'Chromatic_' + tr(L.name); }
   busy(false);
   touched(); refresh();
 }
@@ -1107,24 +1118,31 @@ function showLetters() {
     const b = document.createElement('button');
     b.className = 'chip'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', i === inst.cur);
     b.textContent = l.name;
-    b.onclick = () => { if (i === inst.cur) return; allOff(); inst.cur = i; rebuild(); };
+    b.onclick = () => { if (i === inst.cur && !inst.mix) return; allOff(); inst.cur = i; inst.mix = false; rebuild(); };
     box.appendChild(b);
   });
   const add = document.createElement('button');
-  add.className = 'chip add'; add.textContent = '+ буква';
+  add.className = 'chip add'; add.textContent = '+ голос';
   add.onclick = () => {
-    const name = (prompt('Какую букву записать?', '') || '').trim().slice(0, 12);
+    const name = (prompt('Какой голос (букву) записать?', '') || '').trim().slice(0, 12);
     if (!name) return;
     pendingLetter = { name, root: L ? L.root : +$('startNote').value };
     recordNote();
   };
   box.appendChild(add);
-  if (!L) { $('simpleInfo').textContent = inst.zones.length ? `Открыто ${inst.zones.length} зон. Чтобы сделать свою хроматику — «+ буква».` : 'Нажми «+ буква», чтобы записать.'; return; }
+  if (!L) { $('simpleInfo').textContent = inst.zones.length ? `Открыто ${inst.zones.length} зон. Чтобы сделать свою хроматику — «+ голос».` : 'Нажми «+ голос», чтобы записать.'; return; }
   $('curNote').value = L.root;
   $('loopOff').setAttribute('aria-pressed', !simpleLoop); $('loopOn').setAttribute('aria-pressed', simpleLoop);
   const zs = inst.zones;
-  $('simpleInfo').innerHTML = zs.length ? `Буква <b>${esc(L.name)}</b> (${nn(L.root)}) → ноты ${nn(zs[0].root)}–${nn(zs[zs.length - 1].root)}, ${zs.length} шт., у каждой свой питч${simpleLoop ? ', с лупом' : ', без лупа'}.` : '';
-  $('simpleSave').textContent = `Сохранить .dwp «${L.name}»`;
+  $('mixOne').setAttribute('aria-pressed', !inst.mix); $('mixAll').setAttribute('aria-pressed', !!inst.mix);
+  $('mixOne').textContent = `Только «${L.name}»`;
+  $('simpleInfo').innerHTML = !zs.length ? '' : inst.mix
+    ? `Играют <b>все голоса вместе</b>: ${nn(zs[0].root)}–${nn(zs[zs.length - 1].root)}, ${zs.length} нот${simpleLoop ? ', с лупом' : ', без лупа'}.`
+    : `Голос <b>${esc(L.name)}</b> (записан на ${nn(L.root)}) растянут на все питчи: ${nn(zs[0].root)}–${nn(zs[zs.length - 1].root)}${simpleLoop ? ', с лупом' : ', без лупа'}.`;
+  const [lo] = range(), pk = mixPick(lo), seq = [];
+  for (let m = lo; m < lo + Math.min(12, 6 * inst.letters.length); m++) seq.push(`${nn(m)}=${pk(m).name}`);
+  $('orderInfo').textContent = `В общем .dwp голоса идут по нотам по очереди: ${seq.join(', ')}…`;
+  $('simpleSave').textContent = `.dwp только «${L.name}»`;
 }
 const esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 let pendingLetter = null;
@@ -1142,7 +1160,7 @@ async function useNote(x) {
     else { pushUndo(); Object.assign(inst, fresh); }
   } else if (pendingLetter) {
     pushUndo();
-    inst.letters.push({ ...pendingLetter, audio }); inst.cur = inst.letters.length - 1;
+    inst.letters.push({ ...pendingLetter, audio }); inst.cur = inst.letters.length - 1; inst.mix = false;
   } else {
     pushUndo();
     inst.letters[inst.cur] = { ...curL(), audio };
@@ -1168,19 +1186,23 @@ $('delLetter').onclick = () => {
 };
 $('recBig').onclick = () => recordNote();
 $('recAgain').onclick = () => recordNote();
-$('simpleSave').onclick = () => saveDwp();
-$('saveAllLetters').onclick = async () => {
-  if (!inst.letters || !inst.letters.length) { saveDwp(); return; }
-  busy(true, 'Собираю все буквы…'); await tick();
-  const files = [];
-  for (const L of inst.letters) {
-    const name = 'Chromatic_' + tr(L.name);
-    files.push([name + '.dwp', DW.write({ ...inst, name, zones: letterZones(L) }, { transpose: inst.transpose + inst.tune / 100 }).dwp]);
-    await tick();
-  }
+async function saveZones(name, zones) {
+  busy(true, 'Собираю .dwp…'); await tick();
+  try {
+    const r = DW.write({ ...inst, name, zones }, { transpose: inst.transpose + inst.tune / 100 });
+    await saveFile(r.name + '.dwp', r.dwp, $('shareChk').checked);
+  } catch (e) { msg('Ошибка: ' + (e.message || e), true); }
   busy(false);
-  await saveFile('Chromatic_letters.zip', DW.zip(files), $('shareChk').checked);
+}
+$('simpleSave').onclick = async () => { const L = curL(); if (!L) return saveDwp(); busy(true, 'Готовлю…'); await tick(); await saveZones('Chromatic_' + tr(L.name), letterZones(L)); };
+$('saveMix').onclick = async () => {
+  if (!inst.letters || !inst.letters.length) return saveDwp();
+  busy(true, 'Собираю все голоса…'); await tick();
+  await saveZones('FNF_Chromatic', mixZones());
+  msg(`Общий .dwp: ${inst.letters.length} голос(а), на нотах по очереди, каждый со своим питчем.`);
 };
+$('mixOne').onclick = () => { if (!curL() || !inst.mix) return; inst.mix = false; rebuild(); };
+$('mixAll').onclick = () => { if (!curL() || inst.mix) return; inst.mix = true; rebuild(); };
 $('advBtn').onclick = () => {
   const open = $('adv').hidden;
   $('adv').hidden = !open;
