@@ -1249,6 +1249,18 @@ function setNoteKey(m) {
   $('recNoteText').textContent = 'Записать на ' + nn(noteKey);
   markKeys();
 }
+function setPitch(on) {
+  if (!inst) return;
+  pushUndo();
+  inst.pitchOn = on;
+  $('pitchOn').setAttribute('aria-pressed', on); $('pitchOff').setAttribute('aria-pressed', !on);
+  if (inst.letters && inst.letters.length) { rebuild(); return; }
+  for (const z of inst.zones) z.kt = on ? 100 : 0;
+  touched(); refresh();
+  msg(on ? 'Питч включён: на каждой ноте своя высота.' : 'Питч выключен: на всех нотах звук повторяется без изменения высоты.');
+}
+$('pitchOn').onclick = () => setPitch(true);
+$('pitchOff').onclick = () => setPitch(false);
 const noteScope = () => (document.querySelector('input[name=nScope]:checked') || {}).value || 'group';
 document.querySelectorAll('input[name=nScope]').forEach(r => r.onchange = () => setNoteKey(noteKey));
 $('fitLen').onchange = () => setNoteKey(noteKey);
