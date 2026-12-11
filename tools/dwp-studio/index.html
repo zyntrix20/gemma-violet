@@ -98,6 +98,10 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
 .simple .big{font-size:15px;margin-top:8px}
 .simple .big b{color:var(--acc);font-size:20px}
 .simple .meter{max-width:none;margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:42px;min-width:48px;padding:4px 14px;border-radius:21px;font-size:18px;font-weight:800}
+.chip[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:#1b1300}
+.chip.add{font-size:14px;font-weight:600}
 .busy{position:fixed;inset:0;background:#000a;z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;font-weight:600}
 .busy.show{display:flex}
 .busy .bar{width:200px}
@@ -117,10 +121,13 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
 
 <div class="wrap">
   <div class="card empty" id="empty">
-    <h2 style="font-size:22px">Запиши ноту</h2>
-    <p>Выбери ноту, которую записываешь (например C0), запиши звук и нажми «Стоп». Приложение само вставит его в C1, C2, C3… и все ноты между ними — каждую со своим питчем.</p>
-    <div class="ctl" style="max-width:220px;margin:0 auto 12px"><label for="startNote">Записываю на клавишу</label><select id="startNote"></select></div>
-    <button class="bigrec" id="recBig"><span class="dot"></span><span id="recBigText">Записать ноту</span></button>
+    <h2 style="font-size:22px">Запиши букву</h2>
+    <p>Напиши букву, выбери ноту, на которой поёшь, нажми кнопку и скажи её один раз. Приложение сделает из неё хроматику: эта же буква на всех нотах, только с другим питчем.</p>
+    <div class="grid2" style="max-width:340px;margin:0 auto 12px">
+      <div class="ctl"><label for="startName">Буква</label><input type="text" id="startName" value="а" maxlength="12" autocomplete="off"></div>
+      <div class="ctl"><label for="startNote">Пою на ноте</label><select id="startNote"></select></div>
+    </div>
+    <button class="bigrec" id="recBig"><span class="dot"></span><span id="recBigText">Записать</span></button>
     <div class="meter" id="meterBig"><i></i></div>
     <div class="row" style="margin-top:14px">
       <button class="sm" id="fromSound">или выбрать звук из файла</button>
@@ -132,18 +139,25 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
 
   <div id="ed" hidden>
     <div class="card simple">
-      <div class="row">
-        <button class="rec2" id="recAgain"><span class="dot"></span><span id="recAgainText">Записать на C5</span></button>
-        <button id="simpleLoop" aria-pressed="true">Луп: вкл</button>
-        <button class="main" id="simpleSave">Сохранить .dwp</button>
+      <div class="chips" id="letters" role="tablist" aria-label="Буквы"></div>
+      <div class="grid2" style="margin-top:10px">
+        <div class="ctl"><label for="curNote">Буква записана на ноте</label><select id="curNote"></select></div>
+        <div class="ctl"><label>Луп</label><div class="seg" role="group" aria-label="Луп"><button id="loopOff" aria-pressed="true">Без лупа</button><button id="loopOn" aria-pressed="false">С лупом</button></div></div>
       </div>
-      <div class="grid2" style="margin-top:8px">
-        <div class="ctl"><label for="rngLo">Вставлять в ноты от</label><select id="rngLo"></select></div>
-        <div class="ctl"><label for="rngHi">до</label><select id="rngHi"></select></div>
+      <div class="row" style="margin-top:10px">
+        <button class="rec2" id="recAgain"><span class="dot"></span><span id="recAgainText">Перезаписать</span></button>
+        <button id="delLetter">Удалить букву</button>
       </div>
-      <div class="row" style="margin-top:8px"><button class="sm" id="delRec">Удалить запись с выбранной клавиши</button></div>
       <div class="meter" id="meterSmall"><i></i></div>
       <div class="big" id="simpleInfo"></div>
+      <div class="grid2" style="margin-top:8px">
+        <div class="ctl"><label for="rngLo">Ноты от</label><select id="rngLo"></select></div>
+        <div class="ctl"><label for="rngHi">до</label><select id="rngHi"></select></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="main" id="simpleSave">Сохранить .dwp этой буквы</button>
+        <button id="saveAllLetters">Все буквы (ZIP)</button>
+      </div>
     </div>
     <div class="card">
         <div class="kbbar">
