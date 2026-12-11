@@ -1418,8 +1418,24 @@ const FNF_PRESETS = [
   { id: 'bf4', name: 'Коротко: Beep Bop Bap Skee', items: [['Beep', 'бип', '«бип»: «б» короткая, «и» чуть протяни'], ['Bop', 'боп', '«боп»: округли губы на «о»'], ['Bap', 'бап', '«бап»: рот открыт на «а»'], ['Skee', 'ски', '«ски»: «с» совсем короткая, тяни «и»']] },
   { id: 'vow', name: 'Гласные: А О И Э У', items: [['A', 'а', '«а»: рот открыт, как в «мама»'], ['O', 'о', '«о»: губы округлые'], ['I', 'и', '«и»: улыбка, не пищи'], ['E', 'э', '«э»: как в «это»'], ['U', 'у', '«у»: губы трубочкой, чуть громче']] },
   { id: 'syl', name: 'Слоги: Ба Бо Би Па Ду Ски', items: [['Ba', 'ба', '«ба»'], ['Bo', 'бо', '«бо»'], ['Bi', 'би', '«би»'], ['Pa', 'па', '«па»: не дуй в микрофон'], ['Du', 'ду', '«ду»'], ['Ski', 'ски', '«ски»: «с» короткая']] },
+  { id: 'ru', name: 'Буквы: русский алфавит А Б В … Я (30)', items: null },
+  { id: 'en', name: 'Буквы: английский алфавит A B C … Z (26)', items: null },
+  { id: 'word', name: 'Буквы из слова (например, имя)', items: null },
   { id: 'custom', name: 'Свои слоги', items: null }
 ];
+/* как называть буквы вслух */
+const RU_ABC = [['А', 'а'], ['Б', 'бэ'], ['В', 'вэ'], ['Г', 'гэ'], ['Д', 'дэ'], ['Е', 'е'], ['Ё', 'ё'], ['Ж', 'жэ'], ['З', 'зэ'], ['И', 'и'], ['К', 'ка'], ['Л', 'эль'], ['М', 'эм'], ['Н', 'эн'], ['О', 'о'], ['П', 'пэ'], ['Р', 'эр'], ['С', 'эс'], ['Т', 'тэ'], ['У', 'у'], ['Ф', 'эф'], ['Х', 'ха'], ['Ц', 'цэ'], ['Ч', 'че'], ['Ш', 'ша'], ['Щ', 'ща'], ['Ы', 'ы'], ['Э', 'э'], ['Ю', 'ю'], ['Я', 'я']];
+const EN_ABC = [['A', 'эй'], ['B', 'би'], ['C', 'си'], ['D', 'ди'], ['E', 'и'], ['F', 'эф'], ['G', 'джи'], ['H', 'эйч'], ['I', 'ай'], ['J', 'джей'], ['K', 'кей'], ['L', 'эл'], ['M', 'эм'], ['N', 'эн'], ['O', 'оу'], ['P', 'пи'], ['Q', 'кью'], ['R', 'ар'], ['S', 'эс'], ['T', 'ти'], ['U', 'ю'], ['V', 'ви'], ['W', 'дабл-ю'], ['X', 'экс'], ['Y', 'уай'], ['Z', 'зи']];
+const letterItem = ([L, say]) => ({ name: L, label: L, say, hint: `Буква «${L}»: скажи «${say}» один раз, коротко` });
+function wordLetters(w) {
+  const r = [], seen = new Set();
+  for (const ch of (w || '').toUpperCase()) {
+    if (seen.has(ch)) continue;
+    const f = RU_ABC.find(x => x[0] === ch) || EN_ABC.find(x => x[0] === ch) || (ch === 'Й' ? ['Й', 'и краткое'] : ch === 'Ъ' || ch === 'Ь' ? null : null);
+    if (f) { seen.add(ch); r.push(letterItem(f)); }
+  }
+  return r;
+}
 let fnf = null;
 $('fnfPreset').innerHTML = FNF_PRESETS.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
 for (const id of ['fnfLo', 'fnfHi']) $(id).innerHTML = noteOptions();
@@ -1427,17 +1443,24 @@ $('fnfLo').value = 48; $('fnfHi').value = 78; // 31 нота, как диапа�
 function fnfItems() {
   const p = FNF_PRESETS.find(x => x.id === $('fnfPreset').value);
   if (p.items) return p.items.map(([name, say, hint]) => ({ name, say, hint }));
+  if (p.id === 'ru') return RU_ABC.map(letterItem);
+  if (p.id === 'en') return EN_ABC.map(letterItem);
+  if (p.id === 'word') return wordLetters($('fnfCustom').value);
   return $('fnfCustom').value.split(/[\s,;]+/).filter(Boolean).slice(0, 16).map(t => ({ name: t, say: t, hint: `«${t}»: коротко и ровно` }));
 }
 function fnfPlan() {
-  $('fnfCustomRow').hidden = $('fnfPreset').value !== 'custom';
+  const pid = $('fnfPreset').value;
+  $('fnfCustomRow').hidden = pid !== 'custom' && pid !== 'word';
+  $('fnfCustomLabel').textContent = pid === 'word' ? 'Слово (каждая буква — отдельная запись)' : 'Свои слоги через пробел';
+  if (pid === 'word' && /\s/.test($('fnfCustom').value)) $('fnfCustom').value = $('fnfName').value;
   const it = fnfItems(), lo = +$('fnfLo').value, hi = +$('fnfHi').value, seq = [];
   if (!it.length) { $('fnfPlan').textContent = 'Впиши хотя бы один слог.'; return; }
-  for (let m = lo; m < lo + Math.min(hi - lo + 1, it.length + 2); m++) seq.push(`${nn(m)} — ${it[(m - lo) % it.length].say}`);
-  $('fnfPlan').innerHTML = `Запишешь <b>${it.length}</b> слог(ов) по одному разу. Они встанут на ноты ${nn(lo)}–${nn(hi)} (${hi - lo + 1} шт.) по очереди: ${seq.join(', ')}… Каждый слог подгоняется под высоту своей ноты.`;
+  for (let m = lo; m < lo + Math.min(hi - lo + 1, it.length + 2, 14); m++) seq.push(`${nn(m)} — ${it[(m - lo) % it.length].label || it[(m - lo) % it.length].say}`);
+  $('fnfPlan').innerHTML = `Запишешь <b>${it.length}</b> ${it[0].label ? 'букв' : 'слог(ов)'} по одному разу. Они встанут на ноты ${nn(lo)}–${nn(hi)} (${hi - lo + 1} шт.) по очереди: ${seq.join(', ')}… ${it[0].label ? 'Каждая буква подгоняется' : 'Каждый слог подгоняется'} под высоту своей ноты.`;
 }
 ['fnfPreset', 'fnfLo', 'fnfHi'].forEach(id => $(id).onchange = fnfPlan);
 $('fnfCustom').oninput = fnfPlan;
+$('fnfName').oninput = () => { if ($('fnfPreset').value === 'word') { $('fnfCustom').value = $('fnfName').value; fnfPlan(); } };
 $('fnfStart').onclick = () => { $('fnf').hidden = false; $('fnfCta').hidden = true; $('empty').hidden = true; $('ed').hidden = true; $('fnfSetup').hidden = false; $('fnfRecBox').hidden = true; fnfPlan(); $('fnf').scrollIntoView({ block: 'start' }); };
 $('fnfClose').onclick = () => { if (rec1) return; $('fnf').hidden = true; $('fnfCta').hidden = false; if (inst) $('ed').hidden = false; else $('empty').hidden = false; };
 $('fnfGo').onclick = () => {
@@ -1453,12 +1476,13 @@ function fnfShow() {
   fnf.items.forEach((it, i) => {
     const b = document.createElement('button');
     b.className = 'chip' + (it.audio ? ' ok' : ''); b.setAttribute('aria-selected', i === fnf.cur);
-    b.textContent = it.say;
+    b.textContent = it.label || it.say;
     b.onclick = () => { if (rec1) return; fnf.cur = i; fnfShow(); };
     box.appendChild(b);
   });
   const it = fnf.items[fnf.cur];
-  $('fnfSay').textContent = it.say;
+  $('fnfSay').textContent = it.label || it.say;
+  $('fnfSayHow').textContent = it.label ? `говори: «${it.say}»` : '';
   $('fnfHint').textContent = it.hint + '. Скажи один раз, ровно, на удобной высоте (не пищи и не рычи).' + (it.audio ? ` Записано: ${nn(it.root)}.` : '');
   $('fnfRecText').textContent = it.audio ? 'Перезаписать' : 'Записать';
   $('fnfPlay').disabled = !it.audio;
@@ -1492,7 +1516,7 @@ function fnfTake(x) {
   }
   const it = fnf.items[fnf.cur];
   it.audio = a; it.root = root;
-  $('fnfMsg').className = 'msg'; $('fnfMsg').textContent = `«${it.say}» записан (${note}).`;
+  $('fnfMsg').className = 'msg'; $('fnfMsg').textContent = `«${it.label || it.say}» записан (${note}).`;
   const next = fnf.items.findIndex((q, i) => !q.audio && i > fnf.cur);
   const any = next >= 0 ? next : fnf.items.findIndex(q => !q.audio);
   if (any >= 0) fnf.cur = any;
@@ -1504,6 +1528,7 @@ $('fnfBuild').onclick = async () => {
   if (!fnf || fnf.items.some(x => !x.audio)) return;
   simpleLoop = false;
   const letters = fnf.items.map(it => ({ name: it.name, root: it.root, audio: it.audio }));
+  if (fnf.lo + letters.length - 1 > fnf.hi) fnf.hi = Math.min(127, fnf.lo + letters.length - 1); // каждой букве — хотя бы одна нота
   const fresh = { name: 'FNF_' + fnf.name, preamble: null, countAt: 0x4A, head: null, tail: [], zones: [], transpose: 0, tune: 0, letters, cur: 0, mix: true, pitchOn: true, loopOn: false, over: {}, fnfName: fnf.name };
   $('rngLo').value = fnf.lo; $('rngHi').value = fnf.hi;
   fileName = 'FNF ' + fnf.name;
@@ -1511,7 +1536,7 @@ $('fnfBuild').onclick = async () => {
   if (inst) { pushUndo(); Object.assign(inst, fresh); $('empty').hidden = true; $('ed').hidden = false; } else setInst(fresh);
   await rebuild();
   kbLo = clamp(Math.floor(fnf.lo / 12) * 12, 0, 108); buildKb();
-  msg(`Готово! ${letters.length} слогов стоят на нотах ${nn(fnf.lo)}–${nn(fnf.hi)} по очереди, каждый подогнан по высоте. Жми клавиши или «Собрать общий .dwp» / «Хроматика .wav».`);
+  msg(`Готово! ${letters.length} ${fnf.items[0].label ? 'букв' : 'слогов'} стоят на нотах ${nn(fnf.lo)}–${nn(fnf.hi)} по очереди, каждый подогнан по высоте. Жми клавиши или «Собрать общий .dwp» / «Хроматика .wav».`);
 };
 $('saveChromWav').onclick = async () => {
   if (!inst || !inst.zones.some(hasAudio)) return;

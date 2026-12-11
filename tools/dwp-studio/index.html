@@ -145,7 +145,7 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
         <div class="ctl"><label for="fnfName">Имя персонажа</label><input type="text" id="fnfName" value="MyChar" maxlength="30" autocomplete="off"></div>
         <div class="ctl"><label for="fnfPreset">Какие слоги</label><select id="fnfPreset"></select></div>
       </div>
-      <div class="ctl" id="fnfCustomRow" hidden style="margin-top:8px"><label for="fnfCustom">Свои слоги через пробел</label><input type="text" id="fnfCustom" value="ба бо би" autocomplete="off"></div>
+      <div class="ctl" id="fnfCustomRow" hidden style="margin-top:8px"><label for="fnfCustom" id="fnfCustomLabel">Свои слоги через пробел</label><input type="text" id="fnfCustom" value="ба бо би" autocomplete="off"></div>
       <div class="grid2" style="margin-top:8px">
         <div class="ctl"><label for="fnfLo">Ноты от</label><select id="fnfLo"></select></div>
         <div class="ctl"><label for="fnfHi">до</label><select id="fnfHi"></select></div>
@@ -156,6 +156,7 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
     <div id="fnfRecBox" hidden>
       <div class="chips" id="fnfChips" style="margin-top:10px"></div>
       <div class="say"><span class="say-label">Скажи:</span><span id="fnfSay">бип</span></div>
+      <div class="note" id="fnfSayHow" style="text-align:center;font-size:18px;color:var(--ink)"></div>
       <div class="note" id="fnfHint" style="font-size:14px"></div>
       <button class="bigrec" id="fnfRec"><span class="dot"></span><span id="fnfRecText">Записать</span></button>
       <div class="meter" id="fnfMeter"><i></i></div>
