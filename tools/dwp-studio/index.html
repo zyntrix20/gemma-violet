@@ -107,6 +107,13 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
 .steps li{font-size:14px}
 .key.grp.w{background:#ffe2a8}.key.grp.b{background:#7a5a1a}
 .notebox{margin-top:12px;padding:10px;border:1px dashed var(--line);border-radius:12px}
+.fnfcta{border-color:var(--acc);background:linear-gradient(135deg,#2a2110,#181a20)}
+.say{display:flex;align-items:baseline;justify-content:center;gap:12px;margin-top:14px}
+.say-label{color:var(--dim)}
+#fnfSay{font-size:56px;font-weight:900;color:var(--acc);line-height:1.1}
+#fnf .bigrec{margin-top:12px}
+#fnfHint{text-align:center}
+.chip.ok::after{content:" ✓";color:var(--loop)}
 .busy{position:fixed;inset:0;background:#000a;z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;font-weight:600}
 .busy.show{display:flex}
 .busy .bar{width:200px}
@@ -125,6 +132,41 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
 <input type="file" id="fileIns" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a" hidden>
 
 <div class="wrap">
+  <div class="card fnfcta" id="fnfCta">
+    <h2 style="font-size:20px">🎤 Хроматика для Friday Night Funkin'</h2>
+    <p class="note" style="margin:6px 0 10px">Пошагово: приложение скажет, какие слоги записать, само подгонит высоту и расставит их по нотам, как в FNF. На выходе .dwp и хроматика .wav.</p>
+    <button class="main" id="fnfStart" style="width:100%">Сделать FNF-хроматику</button>
+  </div>
+
+  <div class="card" id="fnf" hidden>
+    <div class="row" style="justify-content:space-between"><h2 style="font-size:20px">FNF-хроматика</h2><button class="sm" id="fnfClose">✕</button></div>
+    <div id="fnfSetup">
+      <div class="grid2" style="margin-top:10px">
+        <div class="ctl"><label for="fnfName">Имя персонажа</label><input type="text" id="fnfName" value="MyChar" maxlength="30" autocomplete="off"></div>
+        <div class="ctl"><label for="fnfPreset">Какие слоги</label><select id="fnfPreset"></select></div>
+      </div>
+      <div class="ctl" id="fnfCustomRow" hidden style="margin-top:8px"><label for="fnfCustom">Свои слоги через пробел</label><input type="text" id="fnfCustom" value="ба бо би" autocomplete="off"></div>
+      <div class="grid2" style="margin-top:8px">
+        <div class="ctl"><label for="fnfLo">Ноты от</label><select id="fnfLo"></select></div>
+        <div class="ctl"><label for="fnfHi">до</label><select id="fnfHi"></select></div>
+      </div>
+      <div class="note" id="fnfPlan" style="margin-top:8px"></div>
+      <button class="main" id="fnfGo" style="width:100%;margin-top:10px">Начать запись</button>
+    </div>
+    <div id="fnfRecBox" hidden>
+      <div class="chips" id="fnfChips" style="margin-top:10px"></div>
+      <div class="say"><span class="say-label">Скажи:</span><span id="fnfSay">бип</span></div>
+      <div class="note" id="fnfHint" style="font-size:14px"></div>
+      <button class="bigrec" id="fnfRec"><span class="dot"></span><span id="fnfRecText">Записать</span></button>
+      <div class="meter" id="fnfMeter"><i></i></div>
+      <div class="row" style="justify-content:center;margin-top:10px">
+        <button class="sm" id="fnfPlay" disabled>▶ Послушать слог</button>
+        <button class="main" id="fnfBuild" disabled>Готово — собрать хроматику</button>
+      </div>
+      <div class="msg" id="fnfMsg"></div>
+    </div>
+  </div>
+
   <div class="card empty" id="empty">
     <h2 style="font-size:22px">Хроматика как в ФНФ</h2>
     <p>1. Запиши первый голос (букву) — он сам растянется на все питчи. 2. Добавь другие голоса через «+ голос». 3. «Собрать общий .dwp» — все голоса вместе, на нотах по очереди, каждый со своим питчем.</p>
@@ -173,6 +215,7 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
       <div class="meter" id="meterSmall"><i></i></div>
       <div class="row" style="margin-top:10px">
         <button class="main" id="saveMix">Собрать общий .dwp</button>
+        <button id="saveChromWav">Хроматика .wav</button>
         <button class="main" id="simpleSave">Сохранить .dwp</button>
       </div>
       <div id="lettersBlock">

@@ -1050,10 +1050,12 @@ let recMode = 'letter';
 async function recordNote(mode) {
   if (rec1) { rec1.stop(); return; }
   recMode = mode || (inst ? 'letter' : 'letter');
-  const big = !inst, btn = big ? $('recBig') : recMode === 'note' ? $('recNote') : $('recAgain');
-  const txt = big ? $('recBigText') : recMode === 'note' ? $('recNoteText') : $('recAgainText'), meter = (big ? $('meterBig') : $('meterSmall')).firstElementChild;
+  const fnfM = recMode === 'fnf', big = !inst && !fnfM;
+  const btn = fnfM ? $('fnfRec') : big ? $('recBig') : recMode === 'note' ? $('recNote') : $('recAgain');
+  const txt = fnfM ? $('fnfRecText') : big ? $('recBigText') : recMode === 'note' ? $('recNoteText') : $('recAgainText');
+  const meter = (fnfM ? $('fnfMeter') : big ? $('meterBig') : $('meterSmall')).firstElementChild;
   const label = txt.textContent;
-  const maxMs = recMode === 'note' && recLimit() ? recLimit() * 1000 + 700 : 10000;
+  const maxMs = fnfM ? 3500 : recMode === 'note' && recLimit() ? recLimit() * 1000 + 700 : 10000;
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
@@ -1129,7 +1131,7 @@ async function rebuild() {
   const L = curL();
   if (!L) { inst.zones = []; refresh(); return; }
   busy(true, inst.mix ? 'Собираю все голоса вместе…' : `Растягиваю «${L.name}» на все питчи…`); await tick();
-  if (inst.mix) { inst.zones = mixZones(); sel = 0; inst.name = 'FNF_Chromatic'; }
+  if (inst.mix) { inst.zones = mixZones(); sel = 0; inst.name = inst.fnfName ? 'FNF_' + DW.safe(inst.fnfName) : 'FNF_Chromatic'; }
   else { inst.zones = letterZones(L); sel = Math.max(0, inst.zones.findIndex(z => z.root === L.root)); inst.name = 'Chromatic_' + tr(L.name); }
   busy(false);
   touched(); refresh();
@@ -1175,6 +1177,7 @@ async function useNote(x) {
   const a = z0.audio[0];
   if (a.length < SR * 0.08 || peakOf([a]) < 0.01) { msg('Слишком тихо или коротко. Подойди ближе и запиши ещё раз.', true); pendingLetter = null; return; }
   const g = 0.9 / peakOf([a]), audio = a.map(v => v * g);
+  if (recMode === 'fnf') { fnfTake(audio); return; }
   if (recMode === 'note' && inst) { await replaceNote(audio); return; }
   if (!inst || !inst.letters) {
     const name = pendingLetter ? pendingLetter.name : (($('startName').value || 'а').trim().slice(0, 12) || 'а'), root = pendingLetter ? pendingLetter.root : +$('startNote').value;
@@ -1222,7 +1225,7 @@ $('simpleSave').onclick = async () => { const L = curL(); if (!L || !(inst.lette
 $('saveMix').onclick = async () => {
   if (!inst.letters || !inst.letters.length) return saveDwp();
   busy(true, 'Собираю все голоса…'); await tick();
-  await saveZones('FNF_Chromatic', mixZones());
+  await saveZones(inst.fnfName ? 'FNF_' + DW.safe(inst.fnfName) : 'FNF_Chromatic', mixZones());
   msg(`Общий .dwp: ${inst.letters.length} голос(а), на нотах по очереди, каждый со своим питчем.`);
 };
 $('mixOne').onclick = () => { if (!curL() || !inst.mix) return; inst.mix = false; rebuild(); };
@@ -1407,9 +1410,123 @@ $('recNote').onclick = () => recordNote('note');
 $('playNote').onclick = () => { noteOn(noteKey); setTimeout(() => noteOff(noteKey), 900); };
 $('resetNote').onclick = () => { if (!inst.over || !inst.over[noteKey]) return; pushUndo(); const o = { ...inst.over }; delete o[noteKey]; inst.over = o; rebuild().then(() => setNoteKey(noteKey)); };
 
+/* ---------- режим FNF: подсказка слогов, запись по одному, подгонка высоты, раскладка по нотам ---------- */
+/* Слоги Boyfriend: «beep», «bop», «bap», «skee/skdoo», «doo»; его официальная хроматика — от C3 до F#5.
+   В хроматике FNF слоги идут по нотам по очереди: нижняя нота — первый слог, следующая — второй и т. д. */
+const FNF_PRESETS = [
+  { id: 'bf', name: 'Как у Boyfriend: Beep Bop Bap Bep Skee Doo', items: [['Beep', 'бип', '«бип»: «б» короткая, «и» чуть протяни'], ['Bop', 'боп', '«боп»: округли губы на «о», «п» коротко'], ['Bap', 'бап', '«бап»: рот открыт на «а»'], ['Bep', 'беп', '«беп»: как «бэп», коротко'], ['Skee', 'ски', '«ски»: «с» совсем короткая, тяни «и»'], ['Doo', 'ду', '«ду»: губы трубочкой, «у»']] },
+  { id: 'bf4', name: 'Коротко: Beep Bop Bap Skee', items: [['Beep', 'бип', '«бип»: «б» короткая, «и» чуть протяни'], ['Bop', 'боп', '«боп»: округли губы на «о»'], ['Bap', 'бап', '«бап»: рот открыт на «а»'], ['Skee', 'ски', '«ски»: «с» совсем короткая, тяни «и»']] },
+  { id: 'vow', name: 'Гласные: А О И Э У', items: [['A', 'а', '«а»: рот открыт, как в «мама»'], ['O', 'о', '«о»: губы округлые'], ['I', 'и', '«и»: улыбка, не пищи'], ['E', 'э', '«э»: как в «это»'], ['U', 'у', '«у»: губы трубочкой, чуть громче']] },
+  { id: 'syl', name: 'Слоги: Ба Бо Би Па Ду Ски', items: [['Ba', 'ба', '«ба»'], ['Bo', 'бо', '«бо»'], ['Bi', 'би', '«би»'], ['Pa', 'па', '«па»: не дуй в микрофон'], ['Du', 'ду', '«ду»'], ['Ski', 'ски', '«ски»: «с» короткая']] },
+  { id: 'custom', name: 'Свои слоги', items: null }
+];
+let fnf = null;
+$('fnfPreset').innerHTML = FNF_PRESETS.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+for (const id of ['fnfLo', 'fnfHi']) $(id).innerHTML = noteOptions();
+$('fnfLo').value = 48; $('fnfHi').value = 78; // 31 нота, как диапазон хроматики Boyfriend
+function fnfItems() {
+  const p = FNF_PRESETS.find(x => x.id === $('fnfPreset').value);
+  if (p.items) return p.items.map(([name, say, hint]) => ({ name, say, hint }));
+  return $('fnfCustom').value.split(/[\s,;]+/).filter(Boolean).slice(0, 16).map(t => ({ name: t, say: t, hint: `«${t}»: коротко и ровно` }));
+}
+function fnfPlan() {
+  $('fnfCustomRow').hidden = $('fnfPreset').value !== 'custom';
+  const it = fnfItems(), lo = +$('fnfLo').value, hi = +$('fnfHi').value, seq = [];
+  if (!it.length) { $('fnfPlan').textContent = 'Впиши хотя бы один слог.'; return; }
+  for (let m = lo; m < lo + Math.min(hi - lo + 1, it.length + 2); m++) seq.push(`${nn(m)} — ${it[(m - lo) % it.length].say}`);
+  $('fnfPlan').innerHTML = `Запишешь <b>${it.length}</b> слог(ов) по одному разу. Они встанут на ноты ${nn(lo)}–${nn(hi)} (${hi - lo + 1} шт.) по очереди: ${seq.join(', ')}… Каждый слог подгоняется под высоту своей ноты.`;
+}
+['fnfPreset', 'fnfLo', 'fnfHi'].forEach(id => $(id).onchange = fnfPlan);
+$('fnfCustom').oninput = fnfPlan;
+$('fnfStart').onclick = () => { $('fnf').hidden = false; $('fnfCta').hidden = true; $('empty').hidden = true; $('ed').hidden = true; $('fnfSetup').hidden = false; $('fnfRecBox').hidden = true; fnfPlan(); $('fnf').scrollIntoView({ block: 'start' }); };
+$('fnfClose').onclick = () => { if (rec1) return; $('fnf').hidden = true; $('fnfCta').hidden = false; if (inst) $('ed').hidden = false; else $('empty').hidden = false; };
+$('fnfGo').onclick = () => {
+  const items = fnfItems();
+  if (!items.length) return;
+  fnf = { items, cur: 0, name: DW.safe($('fnfName').value) || 'MyChar', lo: Math.min(+$('fnfLo').value, +$('fnfHi').value), hi: Math.max(+$('fnfLo').value, +$('fnfHi').value) };
+  $('fnfSetup').hidden = true; $('fnfRecBox').hidden = false;
+  fnfShow();
+};
+function fnfShow() {
+  const box = $('fnfChips');
+  box.innerHTML = '';
+  fnf.items.forEach((it, i) => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (it.audio ? ' ok' : ''); b.setAttribute('aria-selected', i === fnf.cur);
+    b.textContent = it.say;
+    b.onclick = () => { if (rec1) return; fnf.cur = i; fnfShow(); };
+    box.appendChild(b);
+  });
+  const it = fnf.items[fnf.cur];
+  $('fnfSay').textContent = it.say;
+  $('fnfHint').textContent = it.hint + '. Скажи один раз, ровно, на удобной высоте (не пищи и не рычи).' + (it.audio ? ` Записано: ${nn(it.root)}.` : '');
+  $('fnfRecText').textContent = it.audio ? 'Перезаписать' : 'Записать';
+  $('fnfPlay').disabled = !it.audio;
+  const done = fnf.items.filter(x => x.audio).length;
+  $('fnfBuild').disabled = done < fnf.items.length;
+  $('fnfBuild').textContent = done < fnf.items.length ? `Записано ${done} из ${fnf.items.length}` : 'Готово — собрать хроматику';
+}
+$('fnfRec').onclick = () => recordNote('fnf');
+$('fnfPlay').onclick = () => {
+  const it = fnf.items[fnf.cur];
+  if (!it.audio) return;
+  const ctx = ac(), b = new AudioBuffer({ numberOfChannels: 1, length: it.audio.length, sampleRate: SR }), s = ctx.createBufferSource();
+  b.copyToChannel(it.audio, 0); s.buffer = b; s.connect(master); s.start();
+};
+/* Слог записан: обрезаем тишину, ищем высоту и подтягиваем ровно на ближайшую ноту */
+function fnfTake(x) {
+  const z0 = { audio: [x], sr: SR, ls: 0, le: 0 };
+  trimLead(z0);
+  let a = z0.audio[0];
+  if (a.length < SR * 0.08 || peakOf([a]) < 0.01) { $('fnfMsg').textContent = 'Слишком тихо или коротко — скажи ещё раз чуть громче.'; $('fnfMsg').className = 'msg err'; return; }
+  const g = 0.9 / peakOf([a]);
+  a = a.map(v => v * g);
+  const f = detectHz(a, SR);
+  let root = 60, note = 'высоту не расслышал, считаю C5';
+  if (f) {
+    const mf = 69 + 12 * Math.log2(f / 440);
+    root = clamp(Math.round(mf), 0, 127);
+    const cents = (mf - root) * 100;
+    if (Math.abs(cents) > 3) a = resample(a, 2 ** (-cents / 1200));
+    note = `${nn(root)}${Math.abs(cents) > 3 ? `, подтянул на ${Math.round(-cents)} ц` : ''}`;
+  }
+  const it = fnf.items[fnf.cur];
+  it.audio = a; it.root = root;
+  $('fnfMsg').className = 'msg'; $('fnfMsg').textContent = `«${it.say}» записан (${note}).`;
+  const next = fnf.items.findIndex((q, i) => !q.audio && i > fnf.cur);
+  const any = next >= 0 ? next : fnf.items.findIndex(q => !q.audio);
+  if (any >= 0) fnf.cur = any;
+  fnfShow();
+  const c = ac(), b = new AudioBuffer({ numberOfChannels: 1, length: a.length, sampleRate: SR }), s = c.createBufferSource();
+  b.copyToChannel(a, 0); s.buffer = b; s.connect(master); s.start();
+}
+$('fnfBuild').onclick = async () => {
+  if (!fnf || fnf.items.some(x => !x.audio)) return;
+  simpleLoop = false;
+  const letters = fnf.items.map(it => ({ name: it.name, root: it.root, audio: it.audio }));
+  const fresh = { name: 'FNF_' + fnf.name, preamble: null, countAt: 0x4A, head: null, tail: [], zones: [], transpose: 0, tune: 0, letters, cur: 0, mix: true, pitchOn: true, loopOn: false, over: {}, fnfName: fnf.name };
+  $('rngLo').value = fnf.lo; $('rngHi').value = fnf.hi;
+  fileName = 'FNF ' + fnf.name;
+  $('fnf').hidden = true; $('fnfCta').hidden = false;
+  if (inst) { pushUndo(); Object.assign(inst, fresh); $('empty').hidden = true; $('ed').hidden = false; } else setInst(fresh);
+  await rebuild();
+  kbLo = clamp(Math.floor(fnf.lo / 12) * 12, 0, 108); buildKb();
+  msg(`Готово! ${letters.length} слогов стоят на нотах ${nn(fnf.lo)}–${nn(fnf.hi)} по очереди, каждый подогнан по высоте. Жми клавиши или «Собрать общий .dwp» / «Хроматика .wav».`);
+};
+$('saveChromWav').onclick = async () => {
+  if (!inst || !inst.zones.some(hasAudio)) return;
+  const [lo, hi] = inst.letters && inst.letters.length ? range() : keySpan();
+  $('chLo').value = lo; $('chHi').value = hi;
+  busy(true, 'Собираю хроматику…'); await tick();
+  const { buf } = await renderChromatic();
+  busy(false);
+  const nm = DW.safe(inst.fnfName ? inst.fnfName : inst.name) || 'Chromatic';
+  await saveFile(`${nm}_chromatic.wav`, DW.wav([buf.getChannelData(0), buf.getChannelData(1)], SR, null), false);
+};
+
 let rt = 0;
 window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (inst) { buildKb(); drawWave(); } }, 150); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && inst) allOff(); });
 
-window.__studio = { useNote, get inst() { return inst; }, openBytes, insertSound, setIns, findLoop, detectNote, resample, build, noteOn, noteOff, get sel() { return sel; }, set sel(v) { sel = v; refreshZone(); } };
+window.__studio = { fnfTake, get fnf() { return fnf; }, useNote, get inst() { return inst; }, openBytes, insertSound, setIns, findLoop, detectNote, resample, build, noteOn, noteOff, get sel() { return sel; }, set sel(v) { sel = v; refreshZone(); } };
 restore();
