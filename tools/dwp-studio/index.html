@@ -151,8 +151,13 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
           <li>Нажми ноту на клавиатуре ниже: выбрана <b id="nkName">C5</b></li>
           <li>Что заменить:
             <div class="radio" role="radiogroup" aria-label="Что заменить" style="margin-top:6px">
-              <label><input type="radio" name="nScope" value="group" checked><span>Эту ноту и все ноты с таким же звуком<small id="grpInfo"></small></span></label>
+              <label><input type="radio" name="nScope" value="oct" checked><span>Эту ноту во всех октавах<small>Записал C0 — меняются C1, C2, C3…, каждая со своим питчем</small></span></label>
+              <label><input type="radio" name="nScope" value="group"><span>Все ноты с таким же звуком<small>Ищет ноты, где стоит тот же сэмпл (по звуку и по имени)</small></span></label>
+              <label><input type="radio" name="nScope" value="all"><span>Все ноты<small>Твоя запись на всей клавиатуре, каждая нота со своим питчем</small></span></label>
               <label><input type="radio" name="nScope" value="one"><span>Только эту ноту</span></label>
+            </div>
+            <div class="note" id="grpInfo" style="margin-top:6px;color:var(--acc)"></div>
+            <div>
             </div>
             <label class="chk" id="fitRow" style="margin-top:6px"><input type="checkbox" id="fitLen" checked> <span>Длина как у оригинала <span class="note" id="fitDur"></span></span></label>
           </li>

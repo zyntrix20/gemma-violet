@@ -1098,16 +1098,17 @@ function range() {
 function buildZones(pick, lo, hi, prefix) {
   const prep = new Map(), like = inst.zones[0] || null, made = [];
   const srcOf = L => {
-    if (!prep.has(L)) {
-      if (simpleLoop) { const t = { audio: [L.audio], sr: SR, ls: 0, le: 0, loop: 2 }; autoLoopZone(t, 20); prep.set(L, [t.audio[0], t.ls, t.le]); }
-      else prep.set(L, [L.audio, 0, 0]);
+    const key = L.audio;
+    if (!prep.has(key)) {
+      if (simpleLoop) { const t = { audio: [L.audio], sr: SR, ls: 0, le: 0, loop: 2 }; autoLoopZone(t, 20); prep.set(key, [t.audio[0], t.ls, t.le]); }
+      else prep.set(key, [L.audio, 0, 0]);
     }
-    return prep.get(L);
+    return prep.get(key);
   };
   const over = inst.over || {};
   for (let m = lo; m <= hi; m++) {
     let L = pick(m);
-    if (over[m]) L = { name: 'note', root: m, audio: over[m] };
+    if (over[m]) L = over[m].audio ? { name: 'note', root: over[m].root, audio: over[m].audio, key: over[m] } : { name: 'note', root: m, audio: over[m] };
     const [src, ls, le] = srcOf(L), ratio = pitchOn() ? 2 ** ((m - L.root) / 12) : 1, z = DW.newZone(like);
     z.audio = [ratio === 1 ? src : resample(src, ratio)]; z.sr = SR;
     const n = z.audio[0].length;
@@ -1240,12 +1241,12 @@ function setNoteKey(m) {
   noteKey = clamp(m, 0, 127);
   if (!inst) return;
   $('nkName').textContent = nn(noteKey);
-  const own = !!(inst.letters && inst.letters.length), g = own ? groupFor(noteKey) : [...new Set(groupZones(noteKey).map(z => z.root))].sort((p, q) => p - q);
+  const own = !!(inst.letters && inst.letters.length), g = groupFor(noteKey);
   $('resetNote').hidden = !(own && inst.over && inst.over[noteKey]);
   $('fitRow').hidden = own;
   const lim = recLimit();
   $('fitDur').textContent = lim ? `(${lim.toFixed(2)} с — запись сама остановится)` : '';
-  $('grpInfo').textContent = g.length > 1 ? `Заменит ${g.length} нот: ${g.slice(0, 8).map(nn).join(', ')}${g.length > 8 ? '…' : ''} — каждую со своим питчем.` : 'У этого звука только эта нота.';
+  $('grpInfo').textContent = !zoneAt(noteKey) && !own ? 'На этой клавише нет звука — выбери другую.' : g.length > 1 ? `Поменяются ${g.length} нот: ${g.slice(0, 10).map(nn).join(', ')}${g.length > 10 ? '…' : ''} (подсвечены на клавиатуре).` : `Поменяется только ${nn(noteKey)}.`;
   $('recNoteText').textContent = 'Записать на ' + nn(noteKey);
   markKeys();
 }
@@ -1261,33 +1262,81 @@ function setPitch(on) {
 }
 $('pitchOn').onclick = () => setPitch(true);
 $('pitchOff').onclick = () => setPitch(false);
-const noteScope = () => (document.querySelector('input[name=nScope]:checked') || {}).value || 'group';
+const noteScope = () => (document.querySelector('input[name=nScope]:checked') || {}).value || 'oct';
 document.querySelectorAll('input[name=nScope]').forEach(r => r.onchange = () => setNoteKey(noteKey));
 $('fitLen').onchange = () => setNoteKey(noteKey);
 /* Зона, которая звучит на клавише m */
 const zoneAt = m => inst.zones.find(z => hasAudio(z) && m >= z.lo && m <= z.hi && 100 >= z.vlo && 100 <= z.vhi) || inst.zones.find(z => hasAudio(z) && m >= z.lo && m <= z.hi);
 /* «Тот же звук»: зоны с одинаковым именем без ноты на конце (FNF_A_C3, FNF_A_C4 …) или с одним и тем же сэмплом */
+/* Отпечаток звука: длина, приведённая к одной высоте, и форма громкости.
+   Сэмплы, сделанные из одной записи с разным питчем, дают почти одинаковый отпечаток. */
+const printCache = new WeakMap();
+function soundPrint(z) {
+  const a = z.audio[0];
+  let p = printCache.get(a);
+  if (!p) {
+    let end = a.length; const pk = peakOf([a]) || 1;
+    while (end > 1 && Math.abs(a[end - 1]) < pk * 0.01) end--;
+    const N = 24, env = new Float32Array(N);
+    for (let k = 0; k < N; k++) { let s = 0; const f = Math.floor(k * end / N), t = Math.max(f + 1, Math.floor((k + 1) * end / N)); for (let i = f; i < t; i++) s += a[i] * a[i]; env[k] = Math.sqrt(s / (t - f)); }
+    const mx = Math.max(...env) || 1;
+    p = { len: end / z.sr, env: env.map(v => v / mx) };
+    printCache.set(a, p);
+  }
+  return { dur: p.len * 2 ** ((z.root - 60) * z.kt / 100 / 12), env: p.env };
+}
+function sameSound(a, b) {
+  if (a.audio === b.audio) return true;
+  const p = soundPrint(a), q = soundPrint(b);
+  if (Math.abs(p.dur - q.dur) / Math.max(p.dur, q.dur) > 0.06) return false;
+  let d = 0;
+  for (let k = 0; k < p.env.length; k++) d += Math.abs(p.env[k] - q.env[k]);
+  return d / p.env.length < 0.08;
+}
 const stem = n => (n || '').replace(/[_\s-]+([A-G](#|s|b)?-?\d{1,2})([_\s-]+\d{1,3})?$/i, '');
+/* пределы, где у инструмента есть ноты */
+function keySpan() {
+  const zs = inst.zones.filter(hasAudio);
+  if (!zs.length) return [0, 127];
+  const roots = zs.map(z => z.root);
+  let lo = Math.min(...roots), hi = Math.max(...roots);
+  if (lo === hi) { lo = Math.max(0, lo - 24); hi = Math.min(127, hi + 24); }
+  return [lo, hi];
+}
+/* клавиши, на которые встанет запись (для «эта нота» и «во всех октавах»), или зоны целиком */
+function scopeKeys(m) {
+  const sc = noteScope();
+  if (sc === 'one') return [m];
+  if (sc === 'oct') { const [lo, hi] = keySpan(), r = []; for (let k = m % 12; k <= 127; k += 12) if ((k >= lo && k <= hi) || k === m) r.push(k); return r.filter(k => zoneAt(k)); }
+  return null;
+}
 function groupZones(m) {
   const z = zoneAt(m);
   if (!z) return [];
-  if (noteScope() === 'one') return [z];
-  const st = stem(z.name);
-  const hasNote = st !== (z.name || '');
-  return inst.zones.filter(q => hasAudio(q) && (q === z || q.audio === z.audio || (hasNote && stem(q.name) === st)));
+  const sc = noteScope();
+  if (sc === 'one' || sc === 'oct') return [...new Set(scopeKeys(m).map(zoneAt).filter(Boolean))];
+  if (sc === 'all') return inst.zones.filter(hasAudio);
+  const st = stem(z.name), byName = st !== (z.name || '') ? inst.zones.filter(q => hasAudio(q) && stem(q.name) === st) : [];
+  const bySound = inst.zones.filter(q => hasAudio(q) && sameSound(q, z));
+  const all = new Set([z, ...byName, ...bySound]);
+  return inst.zones.filter(q => all.has(q));
 }
-/* клавиши, которые поменяются */
+/* какие клавиши поменяются (для подсветки и подсказки) */
 function groupFor(m) {
   if (!inst) return [];
+  const sc = noteScope();
   if (inst.letters && inst.letters.length) {
-    if (noteScope() === 'one') return [m];
-    const [lo, hi] = range(), pick = inst.mix ? mixPick(lo) : () => curL(), L = pick(m), r = [];
+    const [lo, hi] = range(), r = [];
+    if (sc === 'one') return [m];
+    if (sc === 'oct') { for (let k = lo; k <= hi; k++) if ((k - m) % 12 === 0) r.push(k); return r.length ? r : [m]; }
+    if (sc === 'all') { for (let k = lo; k <= hi; k++) r.push(k); return r; }
+    const pick = inst.mix ? mixPick(lo) : () => curL(), L = pick(m);
     for (let k = lo; k <= hi; k++) if (pick(k) === L && !(inst.over && inst.over[k])) r.push(k);
     return r.length ? r : [m];
   }
-  const keys = new Set();
-  for (const z of groupZones(m)) for (let k = z.lo; k <= z.hi; k++) keys.add(k);
-  return [...keys].sort((a, b) => a - b);
+  const ks = scopeKeys(m);
+  if (ks) return ks;
+  return [...new Set(groupZones(m).map(z => z.root))].sort((a, b) => a - b);
 }
 /* сколько секунд можно записать, чтобы попасть в длину оригинала */
 function recLimit() {
@@ -1303,44 +1352,53 @@ function fitTo(a, n) {
   if (a.length >= n) for (let i = 0; i < f; i++) o[n - f + i] *= 1 - i / f;
   return o;
 }
+/* Выделяет клавишу k в отдельную зону (если зона покрывала несколько клавиш) */
+function isolateKey(k) {
+  const old = zoneAt(k);
+  if (!old) return null;
+  if (old.lo === k && old.hi === k) return old;
+  const i = inst.zones.indexOf(old), parts = [], cp = o => ({ ...old, env: old.env.slice(), filter: { ...old.filter }, ...o });
+  if (old.lo < k) parts.push(cp({ hi: k - 1 }));
+  const z = cp({ lo: k, hi: k, name: (old.name || 'Zone') + '_' + nn(k).replace('#', 's') });
+  parts.push(z);
+  if (old.hi > k) parts.push(cp({ lo: k + 1 }));
+  inst.zones.splice(i, 1, ...parts);
+  return z;
+}
 async function replaceNote(audio) {
-  const m = noteKey;
+  const m = noteKey, sc = noteScope();
   pushUndo();
   if (inst.letters && inst.letters.length) {
-    if (noteScope() === 'one') inst.over = { ...(inst.over || {}), [m]: audio };
-    else {
+    if (sc === 'group') {
       const [lo] = range(), L = inst.mix ? mixPick(lo)(m) : curL();
       L.audio = audio; L.root = m;
+    } else {
+      const o = { ...(inst.over || {}) }, rec = { audio, root: m };
+      for (const k of groupFor(m)) o[k] = rec;
+      inst.over = o;
     }
     await rebuild();
-    msg(noteScope() === 'one' ? `Нота ${nn(m)} перезаписана.` : `Звук заменён на всех его нотах, у каждой свой питч.`);
+    const n = groupFor(m).length;
+    msg(n > 1 || sc === 'group' ? `Готово: запись стоит на ${n} нотах, у каждой свой питч.` : `Нота ${nn(m)} перезаписана.`);
   } else {
-    const fit = $('fitLen').checked, grp = groupZones(m);
-    if (!grp.length) { msg('На этой клавише нет звука.', true); return; }
-    const one = noteScope() === 'one' && (grp[0].lo !== m || grp[0].hi !== m);
-    let targets_ = grp;
-    if (one) {
-      // зона покрывала несколько клавиш: выделяем из неё только эту
-      const old = grp[0], i = inst.zones.indexOf(old), parts = [];
-      const z = { ...old, env: old.env.slice(), filter: { ...old.filter }, lo: m, hi: m, name: (old.name || 'Zone') + '_' + nn(m).replace('#', 's') };
-      if (old.lo < m) parts.push({ ...old, env: old.env.slice(), filter: { ...old.filter }, hi: m - 1 });
-      parts.push(z);
-      if (old.hi > m) parts.push({ ...old, env: old.env.slice(), filter: { ...old.filter }, lo: m + 1 });
-      inst.zones.splice(i, 1, ...parts);
-      targets_ = [z];
-    }
+    const fit = $('fitLen').checked;
+    const ks = scopeKeys(m);
+    const targets_ = ks ? ks.map(isolateKey).filter(Boolean) : groupZones(m);
+    if (!targets_.length) { msg('На этой клавише нет звука — выбери другую.', true); return; }
     for (const z of targets_) {
       const ratio = pitchOn() ? 2 ** ((z.root - m) * z.kt / 100 / 12) : 1;
       let a = ratio === 1 ? audio : resample(audio, ratio);
-      if (fit) a = fitTo(a, z.audio[0].length);
       if (z.sr !== SR) a = resample(a, SR / z.sr);
+      if (fit) a = fitTo(a, z.audio[0].length);
       z.audio = [a];
       if (!fit) { z.loop = simpleLoop ? 2 : 0; z.ls = 0; z.le = 0; if (simpleLoop) autoLoopZone(z, 20); }
       else { z.ls = Math.min(z.ls, a.length); z.le = Math.min(z.le, a.length); }
     }
+    inst.zones.sort((p, q) => p.lo - q.lo);
     sel = inst.zones.indexOf(targets_[0]);
     touched(); refresh();
-    msg(targets_.length > 1 ? `Заменено ${targets_.length} зон с этим звуком: ${nn(m)} и остальные, каждая со своим питчем${fit ? ', длина как у оригинала' : ''}.` : `Нота ${nn(m)} перезаписана${fit ? ', длина как у оригинала' : ''}.`);
+    const notes = targets_.map(z => nn(z.lo === z.hi ? z.lo : z.root));
+    msg(`Готово: запись стоит на ${targets_.length} нот${targets_.length === 1 ? 'е' : 'ах'} (${notes.slice(0, 10).join(', ')}${notes.length > 10 ? '…' : ''}), у каждой свой питч${fit ? ', длина как у оригинала' : ''}.`);
   }
   setNoteKey(m);
   setTimeout(() => noteOn(m), 50); setTimeout(() => noteOff(m), 900);
