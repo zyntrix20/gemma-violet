@@ -8,6 +8,7 @@
 /* Сэмплер для программ DirectWave: тёмная панель, жёлтый акцент для нот, бирюзовый для лупа. */
 :root{color-scheme:dark;--bg:#0f1013;--panel:#181a20;--panel2:#22252d;--line:#30343f;--ink:#f3f4f7;--dim:#a3a8b6;--acc:#ffb020;--loop:#3ee0c5;--bad:#ff7a7a}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0;background:var(--bg)}
 body{color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden;-webkit-tap-highlight-color:transparent}
 h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.01em}
@@ -102,6 +103,7 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
 .chip{min-height:42px;min-width:48px;padding:4px 14px;border-radius:21px;font-size:18px;font-weight:800}
 .chip[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:#1b1300}
 .chip.add{font-size:14px;font-weight:600}
+.notebox{margin-top:12px;padding:10px;border:1px dashed var(--line);border-radius:12px}
 .busy{position:fixed;inset:0;background:#000a;z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;font-weight:600}
 .busy.show{display:flex}
 .busy .bar{width:200px}
@@ -139,26 +141,38 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
 
   <div id="ed" hidden>
     <div class="card simple">
-      <div class="chips" id="letters" role="tablist" aria-label="Буквы"></div>
-      <div class="grid2" style="margin-top:10px">
-        <div class="ctl"><label for="curNote">Голос записан на ноте</label><select id="curNote"></select></div>
+      <div class="grid2">
         <div class="ctl"><label>Луп</label><div class="seg" role="group" aria-label="Луп"><button id="loopOff" aria-pressed="true">Без лупа</button><button id="loopOn" aria-pressed="false">С лупом</button></div></div>
+        <div class="ctl"><label>Питч по нотам</label><div class="seg" role="group" aria-label="Питч"><button id="pitchOn" aria-pressed="true">Вкл</button><button id="pitchOff" aria-pressed="false">Выкл</button></div></div>
       </div>
-      <div class="row" style="margin-top:10px">
-        <button class="rec2" id="recAgain"><span class="dot"></span><span id="recAgainText">Перезаписать</span></button>
-        <button id="delLetter">Удалить голос</button>
+      <div id="lettersBlock">
+        <div class="chips" id="letters" role="tablist" aria-label="Голоса" style="margin-top:12px"></div>
+        <div class="grid2" style="margin-top:10px">
+          <div class="ctl"><label for="curNote">Голос записан на ноте</label><select id="curNote"></select></div>
+          <div class="ctl"><label>&nbsp;</label><div class="row"><button class="rec2" id="recAgain"><span class="dot"></span><span id="recAgainText">Перезаписать голос</span></button></div></div>
+        </div>
+        <div class="grid2" style="margin-top:8px">
+          <div class="ctl"><label for="rngLo">Ноты от</label><select id="rngLo"></select></div>
+          <div class="ctl"><label for="rngHi">до</label><select id="rngHi"></select></div>
+        </div>
+        <div class="row" style="margin-top:10px;justify-content:space-between">
+          <span class="note">На клавиатуре играет:</span>
+          <div class="seg" role="group" aria-label="Что играет"><button id="mixOne" aria-pressed="true">Этот голос</button><button id="mixAll" aria-pressed="false">Все вместе</button></div>
+        </div>
+        <div class="note" id="orderInfo" style="margin-top:6px"></div>
+        <div class="row" style="margin-top:8px"><button class="sm" id="delLetter">Удалить голос</button></div>
+      </div>
+      <div class="big" id="simpleInfo"></div>
+      <div class="notebox">
+        <h2>Перезаписать одну ноту</h2>
+        <div class="note" id="noteHelp">Нажми клавишу на клавиатуре ниже — она обведётся красным. Потом «Записать». Новая запись заменит только эту ноту, остальные останутся.</div>
+        <div class="row" style="margin-top:8px">
+          <button class="rec2" id="recNote"><span class="dot"></span><span id="recNoteText">Записать на C5</span></button>
+          <button id="playNote">▶ Послушать</button>
+          <button class="sm" id="resetNote" hidden>Вернуть голос на эту ноту</button>
+        </div>
       </div>
       <div class="meter" id="meterSmall"><i></i></div>
-      <div class="big" id="simpleInfo"></div>
-      <div class="grid2" style="margin-top:8px">
-        <div class="ctl"><label for="rngLo">Ноты от</label><select id="rngLo"></select></div>
-        <div class="ctl"><label for="rngHi">до</label><select id="rngHi"></select></div>
-      </div>
-      <div class="row" style="margin-top:10px;justify-content:space-between">
-        <span class="note">На клавиатуре играет:</span>
-        <div class="seg" role="group" aria-label="Что играет"><button id="mixOne" aria-pressed="true">Этот голос</button><button id="mixAll" aria-pressed="false">Все вместе</button></div>
-      </div>
-      <div class="note" id="orderInfo" style="margin-top:6px"></div>
       <div class="row" style="margin-top:10px">
         <button class="main" id="saveMix">Собрать общий .dwp</button>
         <button id="simpleSave">.dwp только этого голоса</button>

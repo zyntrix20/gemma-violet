@@ -370,6 +370,7 @@ function noteOn(key) {
   if (!inst) return;
   const ctx = ac();
   noteOff(key, true);
+  if (key >= 0) setNoteKey(key);
   const zs = zonesFor(key);
   const vs = zs.map(z => startZone(ctx, master, z, key, ctx.currentTime + 0.005));
   voices.set(key, vs);
@@ -416,6 +417,7 @@ function markKeys() {
   for (const el of kbKeys) {
     const m = +el.dataset.m;
     el.classList.toggle('on', voices.has(m));
+    el.classList.toggle('tgt', m === noteKey);
     el.classList.toggle('root', curL() ? curL().root === m : inst.zones.some(q => q.root === m && hasAudio(q)));
   }
 }
@@ -624,7 +626,14 @@ function refresh() {
   $('zCount').textContent = `${inst.zones.length} шт.`;
   sel = clamp(sel, 0, Math.max(0, inst.zones.length - 1));
   refreshZone();
+  const own = !!(inst.letters && inst.letters.length);
+  $('lettersBlock').hidden = !own && !!inst.zones.length;
+  $('saveMix').hidden = !own; $('simpleSave').textContent = own ? $('simpleSave').textContent : 'Сохранить .dwp';
+  $('pitchOn').setAttribute('aria-pressed', pitchOn()); $('pitchOff').setAttribute('aria-pressed', !pitchOn());
+  $('loopOff').setAttribute('aria-pressed', !simpleLoop); $('loopOn').setAttribute('aria-pressed', simpleLoop);
+  setNoteKey(noteKey);
   showLetters();
+  if (!own) $('simpleInfo').innerHTML = inst.zones.length ? `Открыт <b>${esc(fileName || inst.name)}</b>: ${inst.zones.length} зон. Нажимай клавиши, чтобы слушать. Чтобы заменить ноту своим голосом — выбери клавишу и «Записать».` : 'Нажми «+ голос», чтобы записать.';
   if (!inst.letters && !$('simpleInfo').innerHTML) $('simpleInfo').textContent = inst.zones.length > 1 ? `Открыто ${inst.zones.length} зон. Жми клавиши. «Перезаписать ноту» поставит твою ноту во все зоны с нужной высотой.` : 'Жми клавиши — тон меняется сам.';
 }
 function listZones() {
@@ -1033,9 +1042,13 @@ $('demoBtn').onclick = () => {
 
 /* ---------- простой режим: записал одну ноту — играет вся клавиатура ---------- */
 let rec1 = null;
-async function recordNote() {
+let recMode = 'letter';
+async function recordNote(mode) {
   if (rec1) { rec1.stop(); return; }
-  const big = !inst, btn = big ? $('recBig') : $('recAgain'), txt = big ? $('recBigText') : $('recAgainText'), meter = (big ? $('meterBig') : $('meterSmall')).firstElementChild;
+  recMode = mode || (inst ? 'letter' : 'letter');
+  const big = !inst, btn = big ? $('recBig') : recMode === 'note' ? $('recNote') : $('recAgain');
+  const txt = big ? $('recBigText') : recMode === 'note' ? $('recNoteText') : $('recAgainText'), meter = (big ? $('meterBig') : $('meterSmall')).firstElementChild;
+  const label = txt.textContent;
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
@@ -1058,7 +1071,7 @@ async function recordNote() {
     cancelAnimationFrame(raf); meter.style.width = '0';
     stream.getTracks().forEach(t => t.stop()); srcN.disconnect();
     rec1 = null; btn.classList.remove('live');
-    txt.textContent = big ? 'Записать' : 'Перезаписать';
+    txt.textContent = label;
     try {
       const chs = await decodeAt(new Uint8Array(await new Blob(parts).arrayBuffer()), SR);
       useNote(mono(chs));
@@ -1086,16 +1099,20 @@ function buildZones(pick, lo, hi, prefix) {
     }
     return prep.get(L);
   };
+  const over = inst.over || {};
   for (let m = lo; m <= hi; m++) {
-    const L = pick(m), [src, ls, le] = srcOf(L), ratio = 2 ** ((m - L.root) / 12), z = DW.newZone(like);
+    let L = pick(m);
+    if (over[m]) L = { name: 'note', root: m, audio: over[m] };
+    const [src, ls, le] = srcOf(L), ratio = pitchOn() ? 2 ** ((m - L.root) / 12) : 1, z = DW.newZone(like);
     z.audio = [ratio === 1 ? src : resample(src, ratio)]; z.sr = SR;
     const n = z.audio[0].length;
-    Object.assign(z, { root: m, lo: m, hi: m, semi: 0, fine: 0, kt: 100, loop: simpleLoop ? 2 : 0 });
+    Object.assign(z, { root: m, lo: m, hi: m, semi: 0, fine: 0, kt: pitchOn() ? 100 : 0, loop: simpleLoop ? 2 : 0 });
     z.ls = simpleLoop ? clamp(Math.round(ls / ratio), 0, n) : 0; z.le = simpleLoop ? clamp(Math.round(le / ratio), z.ls, n) : 0;
-    z.name = `${prefix}_${tr(L.name)}_${nn(m).replace('#', 's')}`;
+    z.name = `${prefix}_${over[m] ? 'Rec' : tr(L.name)}_${nn(m).replace('#', 's')}`;
     made.push(z);
   }
   made[0].lo = 0; made[made.length - 1].hi = 127;
+  if (!pitchOn()) { made[0].lo = made[0].root; made[made.length - 1].hi = made[made.length - 1].root; }
   return made;
 }
 function letterZones(L) { let [lo, hi] = range(); lo = Math.min(lo, L.root); hi = Math.max(hi, L.root); return buildZones(() => L, lo, hi, 'Chromatic'); }
@@ -1152,6 +1169,7 @@ async function useNote(x) {
   const a = z0.audio[0];
   if (a.length < SR * 0.08 || peakOf([a]) < 0.01) { msg('Слишком тихо или коротко. Подойди ближе и запиши ещё раз.', true); pendingLetter = null; return; }
   const g = 0.9 / peakOf([a]), audio = a.map(v => v * g);
+  if (recMode === 'note' && inst) { await replaceNote(audio); return; }
   if (!inst || !inst.letters) {
     const name = pendingLetter ? pendingLetter.name : (($('startName').value || 'а').trim().slice(0, 12) || 'а'), root = pendingLetter ? pendingLetter.root : +$('startNote').value;
     fileName = 'Хроматика';
@@ -1184,8 +1202,8 @@ $('delLetter').onclick = () => {
   pushUndo(); inst.letters.splice(inst.cur, 1); inst.cur = Math.max(0, inst.cur - 1);
   rebuild();
 };
-$('recBig').onclick = () => recordNote();
-$('recAgain').onclick = () => recordNote();
+$('recBig').onclick = () => recordNote('letter');
+$('recAgain').onclick = () => recordNote('letter');
 async function saveZones(name, zones) {
   busy(true, 'Собираю .dwp…'); await tick();
   try {
@@ -1194,7 +1212,7 @@ async function saveZones(name, zones) {
   } catch (e) { msg('Ошибка: ' + (e.message || e), true); }
   busy(false);
 }
-$('simpleSave').onclick = async () => { const L = curL(); if (!L) return saveDwp(); busy(true, 'Готовлю…'); await tick(); await saveZones('Chromatic_' + tr(L.name), letterZones(L)); };
+$('simpleSave').onclick = async () => { const L = curL(); if (!L || !(inst.letters && inst.letters.length)) return saveDwp(); busy(true, 'Готовлю…'); await tick(); await saveZones('Chromatic_' + tr(L.name), letterZones(L)); };
 $('saveMix').onclick = async () => {
   if (!inst.letters || !inst.letters.length) return saveDwp();
   busy(true, 'Собираю все голоса…'); await tick();
@@ -1209,6 +1227,61 @@ $('advBtn').onclick = () => {
   $('advBtn').textContent = open ? 'Скрыть расширенные настройки ▴' : 'Расширенные настройки ▾';
   if (open) { drawWave(); }
 };
+
+/* ---------- питч вкл/выкл и перезапись одной ноты ---------- */
+const pitchOn = () => !inst || inst.pitchOn !== false;
+let noteKey = 60;
+function setNoteKey(m) {
+  noteKey = clamp(m, 0, 127);
+  $('recNoteText').textContent = 'Записать на ' + nn(noteKey);
+  $('resetNote').hidden = !(inst && inst.letters && inst.over && inst.over[noteKey]);
+  markKeys();
+}
+function setPitch(on) {
+  if (!inst) return;
+  pushUndo();
+  inst.pitchOn = on;
+  $('pitchOn').setAttribute('aria-pressed', on); $('pitchOff').setAttribute('aria-pressed', !on);
+  if (inst.letters && inst.letters.length) { rebuild(); return; }
+  for (const z of inst.zones) z.kt = on ? 100 : 0;
+  touched(); refresh();
+  msg(on ? 'Питч включён: на каждой ноте своя высота.' : 'Питч выключен: на всех нотах звук повторяется без изменения высоты.');
+}
+$('pitchOn').onclick = () => setPitch(true);
+$('pitchOff').onclick = () => setPitch(false);
+/* Своя запись на одну клавишу. В своём .dwp зона, которая покрывала клавишу, делится:
+   слева и справа остаётся старый звук, на клавише — новая запись. */
+async function replaceNote(audio) {
+  const m = noteKey;
+  pushUndo();
+  if (inst.letters && inst.letters.length) {
+    inst.over = { ...(inst.over || {}), [m]: audio };
+    await rebuild();
+  } else {
+    const i = inst.zones.findIndex(z => m >= z.lo && m <= z.hi && 100 >= z.vlo && 100 <= z.vhi);
+    const old = i >= 0 ? inst.zones[i] : null;
+    const z = DW.newZone(old || inst.zones[0] || null);
+    Object.assign(z, { audio: [audio], sr: SR, root: m, lo: m, hi: m, semi: 0, fine: 0, kt: pitchOn() ? 100 : 0, vlo: old ? old.vlo : 0, vhi: old ? old.vhi : 127, name: 'Rec_' + nn(m).replace('#', 's') });
+    z.loop = simpleLoop ? 2 : 0; z.ls = 0; z.le = 0;
+    if (simpleLoop) autoLoopZone(z, 20);
+    if (old) {
+      const parts = [];
+      if (old.lo < m) { const a = { ...old, env: old.env.slice(), filter: { ...old.filter }, hi: m - 1 }; parts.push(a); }
+      parts.push(z);
+      if (old.hi > m) { const b = { ...old, env: old.env.slice(), filter: { ...old.filter }, lo: m + 1, name: (old.name || 'Zone') + '_b' }; parts.push(b); }
+      inst.zones.splice(i, 1, ...parts);
+    } else inst.zones.push(z);
+    inst.zones.sort((p, q) => p.lo - q.lo);
+    sel = inst.zones.indexOf(z);
+    touched(); refresh();
+  }
+  msg(`Нота ${nn(m)} перезаписана. Остальные ноты не тронуты.`);
+  setNoteKey(m);
+  setTimeout(() => noteOn(m), 50); setTimeout(() => noteOff(m), 700);
+}
+$('recNote').onclick = () => recordNote('note');
+$('playNote').onclick = () => { noteOn(noteKey); setTimeout(() => noteOff(noteKey), 900); };
+$('resetNote').onclick = () => { if (!inst.over || !inst.over[noteKey]) return; pushUndo(); const o = { ...inst.over }; delete o[noteKey]; inst.over = o; rebuild().then(() => setNoteKey(noteKey)); };
 
 let rt = 0;
 window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (inst) { buildKb(); drawWave(); } }, 150); });
