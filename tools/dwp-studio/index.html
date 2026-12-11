@@ -146,7 +146,13 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
         <div class="ctl"><label for="fnfPreset">Какие слоги</label><select id="fnfPreset"></select></div>
       </div>
       <div class="ctl" id="fnfCustomRow" hidden style="margin-top:8px"><label for="fnfCustom" id="fnfCustomLabel">Свои слоги через пробел</label><input type="text" id="fnfCustom" value="ба бо би" autocomplete="off"></div>
-      <div class="grid2" style="margin-top:8px">
+      <div class="ctl" style="margin-top:8px"><label for="fnfRange">Диапазон питча</label><select id="fnfRange">
+        <option value="voice">★ Под мой голос: ±1 октава (25 нот, как обычная хроматика)</option>
+        <option value="small">Меньше питча: ±7 полутонов (15 нот)</option>
+        <option value="bf">Как у Boyfriend: C3–F#5 (31 нота)</option>
+        <option value="manual">Сам выберу ноты</option>
+      </select></div>
+      <div class="grid2" id="fnfManual" hidden style="margin-top:8px">
         <div class="ctl"><label for="fnfLo">Ноты от</label><select id="fnfLo"></select></div>
         <div class="ctl"><label for="fnfHi">до</label><select id="fnfHi"></select></div>
       </div>

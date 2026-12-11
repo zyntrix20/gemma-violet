@@ -1183,7 +1183,7 @@ async function useNote(x) {
     const name = pendingLetter ? pendingLetter.name : (($('startName').value || 'а').trim().slice(0, 12) || 'а'), root = pendingLetter ? pendingLetter.root : +$('startNote').value;
     fileName = 'Хроматика';
     const fresh = { name: 'Chromatic', preamble: null, countAt: 0x4A, head: null, tail: [], zones: [], transpose: 0, tune: 0, letters: [{ name, root, audio }], cur: 0 };
-    if (!inst) { $('rngLo').value = clamp(root - 12, 0, 127); $('rngHi').value = clamp(root + 24, 0, 127); setInst(fresh); }
+    if (!inst) { $('rngLo').value = clamp(root - 12, 0, 127); $('rngHi').value = clamp(root + 12, 0, 127); setInst(fresh); }
     else { pushUndo(); Object.assign(inst, fresh); }
   } else if (pendingLetter) {
     pushUndo();
@@ -1445,7 +1445,8 @@ function wordLetters(w) {
 let fnf = null;
 $('fnfPreset').innerHTML = FNF_PRESETS.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
 for (const id of ['fnfLo', 'fnfHi']) $(id).innerHTML = noteOptions();
-$('fnfLo').value = 48; $('fnfHi').value = 78; // 31 нота, как диапазон хроматики Boyfriend
+$('fnfLo').value = 36; $('fnfHi').value = 66; // C3–F#5 (как в FL: C5 = MIDI 60)
+const FNF_SPAN = { voice: 12, small: 7 };
 function fnfItems() {
   const p = FNF_PRESETS.find(x => x.id === $('fnfPreset').value);
   if (p.items) return p.items.map(([name, say, hint]) => ({ name, say, hint }));
@@ -1461,12 +1462,20 @@ function fnfPlan() {
   $('fnfCustomRow').hidden = pid !== 'custom' && pid !== 'word';
   $('fnfCustomLabel').textContent = pid === 'word' ? 'Слово (каждая буква — отдельная запись)' : 'Свои слоги через пробел';
   if (pid === 'word' && /\s/.test($('fnfCustom').value)) $('fnfCustom').value = $('fnfName').value;
+  const rm = $('fnfRange').value;
+  $('fnfManual').hidden = rm !== 'manual';
+  if (rm === 'bf') { $('fnfLo').value = 36; $('fnfHi').value = 66; }
   const it = fnfItems(), lo = +$('fnfLo').value, hi = +$('fnfHi').value, seq = [];
   if (!it.length) { $('fnfPlan').textContent = 'Впиши хотя бы один слог.'; return; }
+  if (FNF_SPAN[rm]) {
+    const sp = FNF_SPAN[rm];
+    $('fnfPlan').innerHTML = `Запишешь <b>${it.length}</b> ${it[0].label ? 'букв' : 'слог(ов)'} по одному разу, обычным голосом. Приложение услышит твою высоту и поставит буквы по очереди на ${2 * sp + 1} нот вокруг неё: максимум на ${sp} полутонов ниже и выше, чтобы голос не пищал и не хрипел. Каждая буква подгоняется под свою ноту.`;
+    return;
+  }
   for (let m = lo; m < lo + Math.min(hi - lo + 1, it.length + 2, 14); m++) seq.push(`${nn(m)} — ${it[(m - lo) % it.length].label || it[(m - lo) % it.length].say}`);
   $('fnfPlan').innerHTML = `Запишешь <b>${it.length}</b> ${it[0].label ? 'букв' : 'слог(ов)'} по одному разу. Они встанут на ноты ${nn(lo)}–${nn(hi)} (${hi - lo + 1} шт.) по очереди: ${seq.join(', ')}… ${it[0].label ? 'Каждая буква подгоняется' : 'Каждый слог подгоняется'} под высоту своей ноты.`;
 }
-['fnfPreset', 'fnfLo', 'fnfHi'].forEach(id => $(id).onchange = fnfPlan);
+['fnfPreset', 'fnfRange', 'fnfLo', 'fnfHi'].forEach(id => $(id).onchange = fnfPlan);
 $('fnfCustom').oninput = fnfPlan;
 $('fnfName').oninput = () => { if ($('fnfPreset').value === 'word') { $('fnfCustom').value = $('fnfName').value; fnfPlan(); } };
 $('fnfStart').onclick = () => { $('fnf').hidden = false; $('fnfCta').hidden = true; $('empty').hidden = true; $('ed').hidden = true; $('fnfSetup').hidden = false; $('fnfRecBox').hidden = true; fnfPlan(); $('fnf').scrollIntoView({ block: 'start' }); };
@@ -1536,6 +1545,11 @@ $('fnfBuild').onclick = async () => {
   if (!fnf || fnf.items.some(x => !x.audio)) return;
   simpleLoop = false;
   const letters = fnf.items.map(it => ({ name: it.name, root: it.root, audio: it.audio }));
+  const sp = FNF_SPAN[$('fnfRange').value];
+  if (sp) { // диапазон вокруг средней высоты записей
+    const rs = letters.map(l => l.root).sort((a, b) => a - b), mid = rs[rs.length >> 1];
+    fnf.lo = clamp(mid - sp, 0, 127); fnf.hi = clamp(mid + sp, 0, 127);
+  }
   if (fnf.lo + letters.length - 1 > fnf.hi) fnf.hi = Math.min(127, fnf.lo + letters.length - 1); // каждой букве — хотя бы одна нота
   const fresh = { name: 'FNF_' + fnf.name, preamble: null, countAt: 0x4A, head: null, tail: [], zones: [], transpose: 0, tune: 0, letters, cur: 0, mix: true, pitchOn: true, loopOn: false, over: {}, fnfName: fnf.name };
   $('rngLo').value = fnf.lo; $('rngHi').value = fnf.hi;
