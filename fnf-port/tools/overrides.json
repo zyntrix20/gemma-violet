@@ -1,0 +1,7 @@
+{
+  "no-phone-zone": {
+    "named": {
+      "aika": {"char": "aika_hypno", "x": 1001, "y": 583, "player": true, "z": 1000}
+    }
+  }
+}

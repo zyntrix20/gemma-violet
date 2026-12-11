@@ -1,0 +1,22 @@
+import funkin.play.event.SongEvent;
+import funkin.data.song.SongData.SongEventData;
+
+/**
+ * Carrier for every Codename event of the Bikini Horrors port.
+ * The work is done by the BHCore module (onSongEvent); this class only registers the
+ * kind so the game knows it and keeps old events (processOldEvents) after a lag spike.
+ */
+class BHEvent extends SongEvent
+{
+  public function new()
+  {
+    super('BHEvent', {processOldEvents: true});
+  }
+
+  public override function handleEvent(data:SongEventData):Void {}
+
+  public override function getTitle():String
+  {
+    return 'Bikini Horrors (Codename event)';
+  }
+}
