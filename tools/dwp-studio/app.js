@@ -412,12 +412,15 @@ function keyAt(x, y) {
   const el = document.elementFromPoint(x, y);
   return el && el.dataset && el.dataset.m !== undefined ? +el.dataset.m : null;
 }
+let grpKeys = new Set();
 function markKeys() {
+  grpKeys = new Set(inst ? groupFor(noteKey) : []);
   const z = Z();
   for (const el of kbKeys) {
     const m = +el.dataset.m;
     el.classList.toggle('on', voices.has(m));
     el.classList.toggle('tgt', m === noteKey);
+    el.classList.toggle('grp', grpKeys.has(m) && m !== noteKey);
     el.classList.toggle('root', curL() ? curL().root === m : inst.zones.some(q => q.root === m && hasAudio(q)));
   }
 }
@@ -628,12 +631,13 @@ function refresh() {
   refreshZone();
   const own = !!(inst.letters && inst.letters.length);
   $('lettersBlock').hidden = !own && !!inst.zones.length;
-  $('saveMix').hidden = !own; $('simpleSave').textContent = own ? $('simpleSave').textContent : 'Сохранить .dwp';
+  $('saveMix').hidden = !own; $('simpleSave').className = own ? '' : 'main';
+  if (!own) $('simpleSave').textContent = 'Сохранить .dwp';
   $('pitchOn').setAttribute('aria-pressed', pitchOn()); $('pitchOff').setAttribute('aria-pressed', !pitchOn());
   $('loopOff').setAttribute('aria-pressed', !simpleLoop); $('loopOn').setAttribute('aria-pressed', simpleLoop);
   setNoteKey(noteKey);
   showLetters();
-  if (!own) $('simpleInfo').innerHTML = inst.zones.length ? `Открыт <b>${esc(fileName || inst.name)}</b>: ${inst.zones.length} зон. Нажимай клавиши, чтобы слушать. Чтобы заменить ноту своим голосом — выбери клавишу и «Записать».` : 'Нажми «+ голос», чтобы записать.';
+  if (!own) $('simpleInfo').innerHTML = inst.zones.length ? `Открыт <b>${esc(fileName || inst.name)}</b> (${inst.zones.length} зон). Нажимай клавиши, чтобы слушать.` : 'Нажми «+ голос», чтобы записать.';
   if (!inst.letters && !$('simpleInfo').innerHTML) $('simpleInfo').textContent = inst.zones.length > 1 ? `Открыто ${inst.zones.length} зон. Жми клавиши. «Перезаписать ноту» поставит твою ноту во все зоны с нужной высотой.` : 'Жми клавиши — тон меняется сам.';
 }
 function listZones() {
@@ -1049,6 +1053,7 @@ async function recordNote(mode) {
   const big = !inst, btn = big ? $('recBig') : recMode === 'note' ? $('recNote') : $('recAgain');
   const txt = big ? $('recBigText') : recMode === 'note' ? $('recNoteText') : $('recAgainText'), meter = (big ? $('meterBig') : $('meterSmall')).firstElementChild;
   const label = txt.textContent;
+  const maxMs = recMode === 'note' && recLimit() ? recLimit() * 1000 + 700 : 10000;
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
@@ -1064,7 +1069,7 @@ async function recordNote(mode) {
     let p = 0; for (const v of buf) p = Math.max(p, Math.abs(v));
     meter.style.width = Math.min(100, p * 140) + '%';
     txt.textContent = `Стоп ${((Date.now() - t0) / 1000).toFixed(1)} с`;
-    if (Date.now() - t0 > 10000) { rec1 && rec1.stop(); return; }
+    if (Date.now() - t0 > maxMs) { rec1 && rec1.stop(); return; }
     raf = requestAnimationFrame(loop);
   };
   mr.onstop = async () => {
@@ -1233,51 +1238,100 @@ const pitchOn = () => !inst || inst.pitchOn !== false;
 let noteKey = 60;
 function setNoteKey(m) {
   noteKey = clamp(m, 0, 127);
+  if (!inst) return;
+  $('nkName').textContent = nn(noteKey);
+  const own = !!(inst.letters && inst.letters.length), g = own ? groupFor(noteKey) : [...new Set(groupZones(noteKey).map(z => z.root))].sort((p, q) => p - q);
+  $('resetNote').hidden = !(own && inst.over && inst.over[noteKey]);
+  $('fitRow').hidden = own;
+  const lim = recLimit();
+  $('fitDur').textContent = lim ? `(${lim.toFixed(2)} с — запись сама остановится)` : '';
+  $('grpInfo').textContent = g.length > 1 ? `Заменит ${g.length} нот: ${g.slice(0, 8).map(nn).join(', ')}${g.length > 8 ? '…' : ''} — каждую со своим питчем.` : 'У этого звука только эта нота.';
   $('recNoteText').textContent = 'Записать на ' + nn(noteKey);
-  $('resetNote').hidden = !(inst && inst.letters && inst.over && inst.over[noteKey]);
   markKeys();
 }
-function setPitch(on) {
-  if (!inst) return;
-  pushUndo();
-  inst.pitchOn = on;
-  $('pitchOn').setAttribute('aria-pressed', on); $('pitchOff').setAttribute('aria-pressed', !on);
-  if (inst.letters && inst.letters.length) { rebuild(); return; }
-  for (const z of inst.zones) z.kt = on ? 100 : 0;
-  touched(); refresh();
-  msg(on ? 'Питч включён: на каждой ноте своя высота.' : 'Питч выключен: на всех нотах звук повторяется без изменения высоты.');
+const noteScope = () => (document.querySelector('input[name=nScope]:checked') || {}).value || 'group';
+document.querySelectorAll('input[name=nScope]').forEach(r => r.onchange = () => setNoteKey(noteKey));
+$('fitLen').onchange = () => setNoteKey(noteKey);
+/* Зона, которая звучит на клавише m */
+const zoneAt = m => inst.zones.find(z => hasAudio(z) && m >= z.lo && m <= z.hi && 100 >= z.vlo && 100 <= z.vhi) || inst.zones.find(z => hasAudio(z) && m >= z.lo && m <= z.hi);
+/* «Тот же звук»: зоны с одинаковым именем без ноты на конце (FNF_A_C3, FNF_A_C4 …) или с одним и тем же сэмплом */
+const stem = n => (n || '').replace(/[_\s-]+([A-G](#|s|b)?-?\d{1,2})([_\s-]+\d{1,3})?$/i, '');
+function groupZones(m) {
+  const z = zoneAt(m);
+  if (!z) return [];
+  if (noteScope() === 'one') return [z];
+  const st = stem(z.name);
+  const hasNote = st !== (z.name || '');
+  return inst.zones.filter(q => hasAudio(q) && (q === z || q.audio === z.audio || (hasNote && stem(q.name) === st)));
 }
-$('pitchOn').onclick = () => setPitch(true);
-$('pitchOff').onclick = () => setPitch(false);
-/* Своя запись на одну клавишу. В своём .dwp зона, которая покрывала клавишу, делится:
-   слева и справа остаётся старый звук, на клавише — новая запись. */
+/* клавиши, которые поменяются */
+function groupFor(m) {
+  if (!inst) return [];
+  if (inst.letters && inst.letters.length) {
+    if (noteScope() === 'one') return [m];
+    const [lo, hi] = range(), pick = inst.mix ? mixPick(lo) : () => curL(), L = pick(m), r = [];
+    for (let k = lo; k <= hi; k++) if (pick(k) === L && !(inst.over && inst.over[k])) r.push(k);
+    return r.length ? r : [m];
+  }
+  const keys = new Set();
+  for (const z of groupZones(m)) for (let k = z.lo; k <= z.hi; k++) keys.add(k);
+  return [...keys].sort((a, b) => a - b);
+}
+/* сколько секунд можно записать, чтобы попасть в длину оригинала */
+function recLimit() {
+  if (!inst || (inst.letters && inst.letters.length) || !$('fitLen').checked) return 0;
+  const z = zoneAt(noteKey);
+  if (!z) return 0;
+  return z.audio[0].length / z.sr / 2 ** ((noteKey - z.root) * z.kt / 100 / 12);
+}
+function fitTo(a, n) {
+  const o = new Float32Array(n);
+  o.set(a.subarray(0, n));
+  const f = Math.min(Math.round(SR * 0.012), a.length, n);
+  if (a.length >= n) for (let i = 0; i < f; i++) o[n - f + i] *= 1 - i / f;
+  return o;
+}
 async function replaceNote(audio) {
   const m = noteKey;
   pushUndo();
   if (inst.letters && inst.letters.length) {
-    inst.over = { ...(inst.over || {}), [m]: audio };
+    if (noteScope() === 'one') inst.over = { ...(inst.over || {}), [m]: audio };
+    else {
+      const [lo] = range(), L = inst.mix ? mixPick(lo)(m) : curL();
+      L.audio = audio; L.root = m;
+    }
     await rebuild();
+    msg(noteScope() === 'one' ? `Нота ${nn(m)} перезаписана.` : `Звук заменён на всех его нотах, у каждой свой питч.`);
   } else {
-    const i = inst.zones.findIndex(z => m >= z.lo && m <= z.hi && 100 >= z.vlo && 100 <= z.vhi);
-    const old = i >= 0 ? inst.zones[i] : null;
-    const z = DW.newZone(old || inst.zones[0] || null);
-    Object.assign(z, { audio: [audio], sr: SR, root: m, lo: m, hi: m, semi: 0, fine: 0, kt: pitchOn() ? 100 : 0, vlo: old ? old.vlo : 0, vhi: old ? old.vhi : 127, name: 'Rec_' + nn(m).replace('#', 's') });
-    z.loop = simpleLoop ? 2 : 0; z.ls = 0; z.le = 0;
-    if (simpleLoop) autoLoopZone(z, 20);
-    if (old) {
-      const parts = [];
-      if (old.lo < m) { const a = { ...old, env: old.env.slice(), filter: { ...old.filter }, hi: m - 1 }; parts.push(a); }
+    const fit = $('fitLen').checked, grp = groupZones(m);
+    if (!grp.length) { msg('На этой клавише нет звука.', true); return; }
+    const one = noteScope() === 'one' && (grp[0].lo !== m || grp[0].hi !== m);
+    let targets_ = grp;
+    if (one) {
+      // зона покрывала несколько клавиш: выделяем из неё только эту
+      const old = grp[0], i = inst.zones.indexOf(old), parts = [];
+      const z = { ...old, env: old.env.slice(), filter: { ...old.filter }, lo: m, hi: m, name: (old.name || 'Zone') + '_' + nn(m).replace('#', 's') };
+      if (old.lo < m) parts.push({ ...old, env: old.env.slice(), filter: { ...old.filter }, hi: m - 1 });
       parts.push(z);
-      if (old.hi > m) { const b = { ...old, env: old.env.slice(), filter: { ...old.filter }, lo: m + 1, name: (old.name || 'Zone') + '_b' }; parts.push(b); }
+      if (old.hi > m) parts.push({ ...old, env: old.env.slice(), filter: { ...old.filter }, lo: m + 1 });
       inst.zones.splice(i, 1, ...parts);
-    } else inst.zones.push(z);
-    inst.zones.sort((p, q) => p.lo - q.lo);
-    sel = inst.zones.indexOf(z);
+      targets_ = [z];
+    }
+    for (const z of targets_) {
+      const ratio = pitchOn() ? 2 ** ((z.root - m) * z.kt / 100 / 12) : 1;
+      let a = ratio === 1 ? audio : resample(audio, ratio);
+      if (fit) a = fitTo(a, z.audio[0].length);
+      if (z.sr !== SR) a = resample(a, SR / z.sr);
+      z.audio = [a];
+      if (!fit) { z.loop = simpleLoop ? 2 : 0; z.ls = 0; z.le = 0; if (simpleLoop) autoLoopZone(z, 20); }
+      else { z.ls = Math.min(z.ls, a.length); z.le = Math.min(z.le, a.length); }
+    }
+    sel = inst.zones.indexOf(targets_[0]);
     touched(); refresh();
+    msg(targets_.length > 1 ? `Заменено ${targets_.length} зон с этим звуком: ${nn(m)} и остальные, каждая со своим питчем${fit ? ', длина как у оригинала' : ''}.` : `Нота ${nn(m)} перезаписана${fit ? ', длина как у оригинала' : ''}.`);
   }
-  msg(`Нота ${nn(m)} перезаписана. Остальные ноты не тронуты.`);
   setNoteKey(m);
-  setTimeout(() => noteOn(m), 50); setTimeout(() => noteOff(m), 700);
+  setTimeout(() => noteOn(m), 50); setTimeout(() => noteOff(m), 900);
 }
 $('recNote').onclick = () => recordNote('note');
 $('playNote').onclick = () => { noteOn(noteKey); setTimeout(() => noteOff(noteKey), 900); };
