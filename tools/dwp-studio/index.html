@@ -47,6 +47,7 @@ label{font-size:13px;color:var(--dim)}
 .key.b{height:60%;background:#2a2d36;z-index:2}
 .key.on.w{background:var(--acc)}.key.on.b{background:#c98400}
 .key.root.w{box-shadow:inset 0 -6px 0 var(--loop)}.key.root.b{box-shadow:inset 0 -5px 0 var(--loop)}
+.key.tgt{outline:3px solid var(--bad);outline-offset:-3px}
 .key span{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:11px;color:#4b5060;font-weight:700;pointer-events:none}
 .kbbar{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
 .kbbar .sp{flex:1}
@@ -86,6 +87,17 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
 .cols{display:grid;grid-template-columns:minmax(0,1fr);gap:0 12px}
 @media(min-width:900px){.cols{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}.kb{height:170px}}
 @media(max-width:420px){.grid4{grid-template-columns:1fr 1fr}}
+.bigrec{width:170px;height:170px;border-radius:50%;background:#2a1416;border:3px solid var(--bad);color:var(--ink);flex-direction:column;font-size:16px;margin:6px auto 0;display:flex}
+.bigrec .dot,.rec2 .dot{width:34px;height:34px;border-radius:50%;background:var(--bad);display:block}
+.rec2 .dot{width:14px;height:14px}
+.bigrec.live .dot,.rec2.live .dot{border-radius:6px;animation:pulse 1s infinite}
+.bigrec.live,.rec2.live{border-color:#fff}
+@keyframes pulse{50%{opacity:.4}}
+.meter{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden;margin:12px auto 0;max-width:260px}
+.meter i{display:block;height:100%;width:0;background:var(--loop)}
+.simple .big{font-size:15px;margin-top:8px}
+.simple .big b{color:var(--acc);font-size:20px}
+.simple .meter{max-width:none;margin-top:8px}
 .busy{position:fixed;inset:0;background:#000a;z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;font-weight:600}
 .busy.show{display:flex}
 .busy .bar{width:200px}
@@ -105,20 +117,35 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
 
 <div class="wrap">
   <div class="card empty" id="empty">
-    <h2>Открой свой .dwp</h2>
-    <p>Программа DirectWave из FL Studio (или ZIP из FL Studio Mobile). Потом меняй звучание, лупы и хроматику прямо здесь и сохрани новый .dwp. Можно начать и с одного звука: он сам разложится по всем нотам.</p>
-    <div class="row">
-      <button class="main" id="openBig">Открыть .dwp / ZIP</button>
-      <button id="fromSound">Начать с одного звука</button>
-      <button id="demoBtn">Демо-звук</button>
+    <h2 style="font-size:22px">Запиши ноту</h2>
+    <p>Выбери ноту, которую записываешь (например C0), запиши звук и нажми «Стоп». Приложение само вставит его в C1, C2, C3… и все ноты между ними — каждую со своим питчем.</p>
+    <div class="ctl" style="max-width:220px;margin:0 auto 12px"><label for="startNote">Записываю на клавишу</label><select id="startNote"></select></div>
+    <button class="bigrec" id="recBig"><span class="dot"></span><span id="recBigText">Записать ноту</span></button>
+    <div class="meter" id="meterBig"><i></i></div>
+    <div class="row" style="margin-top:14px">
+      <button class="sm" id="fromSound">или выбрать звук из файла</button>
+      <button class="sm" id="openBig">открыть .dwp</button>
+      <button class="sm" id="demoBtn">демо</button>
     </div>
     <div class="msg" id="emptyMsg"></div>
   </div>
 
   <div id="ed" hidden>
-    <div class="cols">
-    <div>
-      <div class="card">
+    <div class="card simple">
+      <div class="row">
+        <button class="rec2" id="recAgain"><span class="dot"></span><span id="recAgainText">Записать на C5</span></button>
+        <button id="simpleLoop" aria-pressed="true">Луп: вкл</button>
+        <button class="main" id="simpleSave">Сохранить .dwp</button>
+      </div>
+      <div class="grid2" style="margin-top:8px">
+        <div class="ctl"><label for="rngLo">Вставлять в ноты от</label><select id="rngLo"></select></div>
+        <div class="ctl"><label for="rngHi">до</label><select id="rngHi"></select></div>
+      </div>
+      <div class="row" style="margin-top:8px"><button class="sm" id="delRec">Удалить запись с выбранной клавиши</button></div>
+      <div class="meter" id="meterSmall"><i></i></div>
+      <div class="big" id="simpleInfo"></div>
+    </div>
+    <div class="card">
         <div class="kbbar">
           <button class="sm" id="octDn" aria-label="Октава ниже">◀</button>
           <span class="note" id="kbRange"></span>
@@ -130,8 +157,11 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
           <canvas class="strip" id="strip" aria-label="Карта зон: какая зона на какой клавише"></canvas>
           <div class="kb" id="kb" role="group" aria-label="Клавиатура"></div>
         </div>
-        <div class="note" style="margin-top:6px">Цветная полоса — зоны, бирюзовая метка — корневая нота. C5 — средняя «до», как в FL Studio.</div>
-      </div>
+    </div>
+    <button class="sm" id="advBtn" style="margin-top:10px;width:100%">Расширенные настройки ▾</button>
+    <div id="adv" hidden>
+    <div class="cols">
+    <div>
 
       <div class="card">
         <div class="zsel">
@@ -304,6 +334,7 @@ details.card>summary small{color:var(--dim);font-weight:500;font-size:12px;flex:
           <div class="note">.dwp сохраняется одним файлом, звук внутри. ZIP — .dwp и папка с WAV, если нужен вариант с отдельными файлами.</div>
         </div>
       </div>
+    </div>
     </div>
     </div>
     <div class="msg" id="msg" role="status" aria-live="polite"></div>

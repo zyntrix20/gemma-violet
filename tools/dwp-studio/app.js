@@ -30,7 +30,7 @@ function busy(on, text, frac) {
 /* ---------- отмена ---------- */
 function snap() {
   return {
-    name: inst.name, transpose: inst.transpose, tune: inst.tune, sel,
+    name: inst.name, transpose: inst.transpose, tune: inst.tune, sel, recs: inst.recs ? inst.recs.slice() : undefined,
     zones: inst.zones.map(z => ({ ...z, env: z.env.slice(), filter: { ...z.filter } }))
   };
 }
@@ -43,7 +43,7 @@ function pushUndo() {
 function doUndo() {
   const s = undo.pop();
   if (!s) return;
-  inst.name = s.name; inst.transpose = s.transpose; inst.tune = s.tune;
+  inst.name = s.name; inst.transpose = s.transpose; inst.tune = s.tune; inst.recs = s.recs;
   inst.zones = s.zones.map(z => ({ ...z, env: z.env.slice(), filter: { ...z.filter } }));
   sel = Math.min(s.sel, inst.zones.length - 1);
   $('undoBtn').disabled = !undo.length;
@@ -370,6 +370,7 @@ function noteOn(key) {
   if (!inst) return;
   const ctx = ac();
   noteOff(key, true);
+  if (key >= 0) setTarget(key);
   const zs = zonesFor(key);
   const vs = zs.map(z => startZone(ctx, master, z, key, ctx.currentTime + 0.005));
   voices.set(key, vs);
@@ -416,7 +417,8 @@ function markKeys() {
   for (const el of kbKeys) {
     const m = +el.dataset.m;
     el.classList.toggle('on', voices.has(m));
-    el.classList.toggle('root', !!z && m === z.root);
+    el.classList.toggle('root', inst.recs ? inst.recs.some(r => r.root === m) : inst.zones.some(q => q.root === m && hasAudio(q)));
+    el.classList.toggle('tgt', m === target);
   }
 }
 const ptr = new Map();
@@ -624,6 +626,8 @@ function refresh() {
   $('zCount').textContent = `${inst.zones.length} шт.`;
   sel = clamp(sel, 0, Math.max(0, inst.zones.length - 1));
   refreshZone();
+  if (inst.zones.length) { setTarget(target); }
+  if (!$('simpleInfo').innerHTML) $('simpleInfo').textContent = inst.zones.length > 1 ? `Открыто ${inst.zones.length} зон. Жми клавиши. «Перезаписать ноту» поставит твою ноту во все зоны с нужной высотой.` : 'Жми клавиши — тон меняется сам.';
 }
 function listZones() {
   const box = $('zlist');
@@ -1029,9 +1033,146 @@ $('demoBtn').onclick = () => {
   startFromSound('Demo.wav', { chs: [a], sr: SR, loop: null, root: 60 });
 };
 
+/* ---------- простой режим: записал одну ноту — играет вся клавиатура ---------- */
+let rec1 = null;
+async function recordNote() {
+  if (rec1) { rec1.stop(); return; }
+  const big = !inst, btn = big ? $('recBig') : $('recAgain'), txt = big ? $('recBigText') : $('recAgainText'), meter = (big ? $('meterBig') : $('meterSmall')).firstElementChild;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) { msg('Нет доступа к микрофону. Разреши его в настройках телефона.', true); return; }
+  allOff();
+  const ctx = ac(), srcN = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser();
+  an.fftSize = 1024; srcN.connect(an);
+  const mr = new MediaRecorder(stream), parts = [], t0 = Date.now(), buf = new Float32Array(an.fftSize);
+  mr.ondataavailable = e => e.data.size && parts.push(e.data);
+  let raf = 0;
+  const loop = () => {
+    an.getFloatTimeDomainData(buf);
+    let p = 0; for (const v of buf) p = Math.max(p, Math.abs(v));
+    meter.style.width = Math.min(100, p * 140) + '%';
+    txt.textContent = `Стоп ${((Date.now() - t0) / 1000).toFixed(1)} с`;
+    if (Date.now() - t0 > 10000) { rec1 && rec1.stop(); return; }
+    raf = requestAnimationFrame(loop);
+  };
+  mr.onstop = async () => {
+    cancelAnimationFrame(raf); meter.style.width = '0';
+    stream.getTracks().forEach(t => t.stop()); srcN.disconnect();
+    rec1 = null; btn.classList.remove('live');
+    txt.textContent = big ? 'Записать ноту' : 'Записать на ' + nn(target);
+    try {
+      const chs = await decodeAt(new Uint8Array(await new Blob(parts).arrayBuffer()), SR);
+      useNote(mono(chs));
+    } catch (e) { msg('Запись не прочиталась, попробуй ещё раз.', true); }
+  };
+  rec1 = mr; mr.start(); btn.classList.add('live'); loop();
+}
+let target = 60; // клавиша, на которую записываем
+function setTarget(m) {
+  target = clamp(m, 0, 127);
+  $('recAgainText').textContent = 'Записать на ' + nn(target);
+  if ($('startNote').value != target) $('startNote').value = target;
+  markKeys();
+}
+/* Записи (inst.recs) — исходники. Из них строится хроматика: на каждую ноту диапазона
+   свой сэмпл — ближайшая запись, пересчитанная на нужный питч. */
+function splitRanges() {
+  const zs = inst.zones.filter(hasAudio).sort((a, b) => a.root - b.root);
+  const roots = [...new Set(zs.map(z => z.root))];
+  for (const z of zs) {
+    const i = roots.indexOf(z.root);
+    z.lo = i === 0 ? 0 : Math.floor((roots[i - 1] + z.root) / 2) + 1;
+    z.hi = i === roots.length - 1 ? 127 : Math.floor((z.root + roots[i + 1]) / 2);
+  }
+  inst.zones.sort((a, b) => a.root - b.root);
+}
+async function rebuild() {
+  const recs = inst.recs || [];
+  if (!recs.length) { inst.zones = []; refresh(); infoRecs(); return; }
+  let lo = +$('rngLo').value, hi = +$('rngHi').value;
+  if (lo > hi) [lo, hi] = [hi, lo];
+  for (const r of recs) { lo = Math.min(lo, r.root); hi = Math.max(hi, r.root); }
+  const like = inst.zones[0] || null, made = [];
+  for (let m = lo; m <= hi; m++) {
+    if ((m - lo) % 6 === 0) { busy(true, `Вставляю в ${nn(m)}…`, (m - lo) / (hi - lo + 1)); await tick(); }
+    const r = recs.reduce((b, q) => Math.abs(q.root - m) < Math.abs(b.root - m) ? q : b);
+    const ratio = 2 ** ((m - r.root) / 12), z = DW.newZone(like);
+    z.audio = [ratio === 1 ? r.audio : resample(r.audio, ratio)]; z.sr = SR;
+    const n = z.audio[0].length;
+    z.root = m; z.lo = m; z.hi = m; z.semi = 0; z.fine = 0; z.kt = 100;
+    z.loop = simpleLoop && r.le > r.ls ? 2 : 0;
+    z.ls = clamp(Math.round(r.ls / ratio), 0, n); z.le = clamp(Math.round(r.le / ratio), z.ls, n);
+    z.name = 'MyVoice_' + nn(m).replace('#', 's');
+    made.push(z);
+  }
+  made[0].lo = 0; made[made.length - 1].hi = 127;
+  busy(false);
+  inst.zones = made; sel = made.findIndex(z => z.root === target); if (sel < 0) sel = 0;
+  touched(); refresh(); infoRecs();
+}
+async function useNote(x) {
+  const z0 = { audio: [x], sr: SR, ls: 0, le: 0 };
+  trimLead(z0);
+  const a = z0.audio[0];
+  if (a.length < SR * 0.1 || peakOf([a]) < 0.01) { msg('Слишком тихо или коротко. Подойди ближе и запиши ещё раз.', true); return; }
+  const g = 0.9 / peakOf([a]), rec = { root: target, audio: a.map(v => v * g), ls: 0, le: 0, loop: 2, sr: SR };
+  const tmp = { audio: [rec.audio], sr: SR, ls: 0, le: 0, loop: 2 };
+  autoLoopZone(tmp, 20);
+  rec.audio = tmp.audio[0]; rec.ls = tmp.ls; rec.le = tmp.le;
+  if (!inst) {
+    fileName = 'Мои ноты';
+    setInst({ name: 'MyVoice', preamble: null, countAt: 0x4A, head: null, tail: [], zones: [], transpose: 0, tune: 0, recs: [] });
+    $('rngLo').value = target; $('rngHi').value = clamp(target + 35, 0, 127);
+  } else {
+    pushUndo();
+    if (!inst.recs && inst.zones.length) { $('rngLo').value = Math.min(...inst.zones.map(z => z.root)); $('rngHi').value = Math.max(...inst.zones.map(z => z.root)); }
+  }
+  inst.recs = (inst.recs || []).filter(r => r.root !== target).concat([rec]);
+  await rebuild();
+  msg('');
+  if (target < kbLo || target >= kbLo + kbKeys.length) { kbLo = clamp(Math.floor(target / 12) * 12, 0, 108); buildKb(); }
+  setTimeout(() => noteOn(target), 50); setTimeout(() => noteOff(target), 700);
+}
+function infoRecs() {
+  const rs = (inst.recs || []).map(r => nn(r.root)), zs = inst.zones;
+  $('simpleInfo').innerHTML = rs.length && zs.length
+    ? `Запись на <b>${rs.join(', ')}</b> вставлена в ноты ${nn(zs[0].root)}–${nn(zs[zs.length - 1].root)} (${zs.length} шт.), каждая со своим питчем. Можно записать ещё одну ноту: нажми клавишу и «Записать».`
+    : 'Нажми клавишу и запиши на неё звук.';
+}
+for (const id of ['rngLo', 'rngHi']) { $(id).innerHTML = noteOptions(); $(id).onchange = () => { if (inst && inst.recs && inst.recs.length) { pushUndo(); rebuild(); } }; }
+$('rngLo').value = 24; $('rngHi').value = 84;
+$('startNote').innerHTML = noteOptions();
+$('startNote').value = 60;
+$('startNote').onchange = () => setTarget(+$('startNote').value);
+$('delRec').onclick = () => {
+  if (!inst.recs || !inst.recs.some(r => r.root === target)) { msg('На ' + nn(target) + ' нет записи. Выбери клавишу с записью.'); return; }
+  pushUndo(); inst.recs = inst.recs.filter(r => r.root !== target); rebuild();
+};
+let simpleLoop = true;
+$('recBig').onclick = () => { setTarget(+$('startNote').value); recordNote(); };
+$('recAgain').onclick = recordNote;
+$('simpleLoop').onclick = () => {
+  simpleLoop = !simpleLoop;
+  $('simpleLoop').textContent = 'Луп: ' + (simpleLoop ? 'вкл' : 'выкл');
+  $('simpleLoop').setAttribute('aria-pressed', simpleLoop);
+  if (!inst) return;
+  pushUndo();
+  for (const z of inst.zones) { if (simpleLoop) { z.loop = 2; if (z.le - z.ls < 16) autoLoopZone(z, 20); } else z.loop = 0; }
+  if (inst.recs && inst.recs.length) { rebuild(); return; }
+  touched(); refresh();
+};
+$('simpleSave').onclick = () => saveDwp();
+$('advBtn').onclick = () => {
+  const open = $('adv').hidden;
+  $('adv').hidden = !open;
+  $('advBtn').textContent = open ? 'Скрыть расширенные настройки ▴' : 'Расширенные настройки ▾';
+  if (open) { drawWave(); }
+};
+
 let rt = 0;
 window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (inst) { buildKb(); drawWave(); } }, 150); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && inst) allOff(); });
 
-window.__studio = { get inst() { return inst; }, openBytes, insertSound, setIns, findLoop, detectNote, resample, build, noteOn, noteOff, get sel() { return sel; }, set sel(v) { sel = v; refreshZone(); } };
+window.__studio = { useNote, get inst() { return inst; }, openBytes, insertSound, setIns, findLoop, detectNote, resample, build, noteOn, noteOff, get sel() { return sel; }, set sel(v) { sel = v; refreshZone(); } };
 restore();
