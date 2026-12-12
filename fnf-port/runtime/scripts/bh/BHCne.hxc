@@ -1,4 +1,6 @@
 import flixel.FlxBasic;
+import funkin.save.Save;
+import funkin.PlayerSettings;
 import flixel.FlxCamera;
 import flixel.FlxObject;
 import flixel.FlxSprite;
@@ -828,6 +830,10 @@ class BHCne extends Module
     {
       switch (name)
       {
+        case 'cpu':
+          return cpuStrums;
+        case 'player':
+          return playerStrums;
         case 'health':
           return ps.health;
         case 'maxHealth':
@@ -1061,6 +1067,19 @@ class BHCne extends Module
     try
     {
       if (cls == 'Assets' && f == 'exists') return args.length > 0 && Assets.exists(Std.string(args[0]));
+      if (cls == 'FunkinSave' && (f == 'getSongHighscore' || f == 'getWeekHighscore'))
+      {
+        var d:Dynamic = Save.instance.getSongScore(Std.string(args[0]), args.length > 1 ? Std.string(args[1]).toLowerCase() : 'hard');
+        var sc:Int = d == null ? 0 : d.score;
+        var acc:Float = 0;
+        var miss:Int = 0;
+        if (d != null && d.tallies != null)
+        {
+          miss = d.tallies.missed;
+          if (d.tallies.totalNotes > 0) acc = (d.tallies.sick + d.tallies.good) / d.tallies.totalNotes;
+        }
+        return {score: sc, accuracy: acc, misses: miss, date: null};
+      }
       if (cls == 'Assets' && f == 'getText')
       {
         var p:String = args.length > 0 && args[0] != null ? Std.string(args[0]) : '';
@@ -2071,6 +2090,7 @@ class BHCne extends Module
 
   public function cf(o:Dynamic, name:String):Dynamic
   {
+    if (name == 'controls') return PlayerSettings.player1.controls;
     if (o == null) return null;
     try
     {

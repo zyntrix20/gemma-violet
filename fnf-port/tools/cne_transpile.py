@@ -696,6 +696,10 @@ class Transpiler:
                 return 'bh.sc(%s, %s, [%s])' % (hx_str(base[2]), hx_str(m), self.args(params, sc))
             b = self.expr(base, sc)
             a = self.args(params, sc)
+            if m == 'makeGraphic' and len(params) >= 2:   # sizes are Int in flixel
+                rest = params[2:]
+                a = ', '.join(['Std.int(%s)' % self.expr(params[0], sc), 'Std.int(%s)' % self.expr(params[1], sc)]
+                              + [self.expr(x, sc) for x in rest])
             if m in CNE_METHODS or (m == 'setPosition' and self.is_char_expr(base, sc)):
                 return 'bh.cm(%s, %s, [%s])' % (b, hx_str(m), a)
             if self.is_shader_expr(base, sc) and m not in SHADER_NATIVE:
