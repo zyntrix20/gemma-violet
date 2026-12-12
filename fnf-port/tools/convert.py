@@ -866,8 +866,21 @@ class Converter:
                                            'carma', 'Bikini Horrors Carma', 32, 32, 8, 8, 6 * 0.65,
                                            splashes=False),
         }
+        # V-Slice reads several blocks (hold note covers, splash animations, popups) only from the style
+        # itself, not from its fallback: a style missing them crashes the game ("Could not load spritesheet").
+        # Every style therefore carries all blocks: its own, else bh-default's (note kinds), else base funkin's.
+        base = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data',
+                                           'funkin_notestyle.json'), encoding='utf-8'))['assets']
+        built = {}
         for sid, make in styles.items():
-            wjson('data/notestyles/%s.json' % sid, make())
+            data = make()
+            parents = [built['bh-default']['assets']] if sid != 'bh-default' and 'bh-default' in built else []
+            for src_assets in parents + [base]:
+                for k, v in src_assets.items():
+                    if k not in data['assets']:
+                        data['assets'][k] = json.loads(json.dumps(v))
+            built[sid] = data
+            wjson('data/notestyles/%s.json' % sid, data)
 
     def write_notekind_script(self, kinds):
         lines = ['import funkin.play.notes.notekind.NoteKind;', '']

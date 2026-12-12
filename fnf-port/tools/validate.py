@@ -216,6 +216,25 @@ def main(root):
             ap = a.get('assetPath')
             if ap and ':' not in ap and not os.path.exists(img(ap) + '.png'):
                 err('notestyle %s: %s missing %s' % (f, k, ap))
+        # V-Slice reads these without falling back to the parent style; missing ones crash the game.
+        A = d['assets']
+        for k in ('note', 'noteStrumline', 'holdNote', 'noteSplash', 'holdNoteCover',
+                  'countdownThree', 'countdownTwo', 'countdownOne', 'countdownGo',
+                  'judgementSick', 'judgementGood', 'judgementBad', 'judgementShit') + \
+                tuple('comboNumber%d' % i for i in range(10)):
+            if k not in A:
+                err('notestyle %s: no %s block' % (f, k))
+        hc = A.get('holdNoteCover', {}).get('data', {})
+        if hc.get('enabled', True):
+            for dname in ('left', 'down', 'up', 'right'):
+                dd = hc.get(dname) or {}
+                if not dd.get('assetPath') or not all((dd.get(x) or {}).get('prefix') for x in ('start', 'hold', 'end')):
+                    err('notestyle %s: holdNoteCover %s incomplete' % (f, dname))
+        sp = A.get('noteSplash', {}).get('data', {})
+        if sp.get('enabled', True):
+            for dname in ('left', 'down', 'up', 'right'):
+                if not sp.get(dname + 'Splashes'):
+                    err('notestyle %s: noteSplash %sSplashes missing' % (f, dname))
         fb = d.get('fallback')
         if fb and fb not in styles and fb not in ('funkin', 'pixel'):
             err('notestyle %s: unknown fallback %s' % (f, fb))
