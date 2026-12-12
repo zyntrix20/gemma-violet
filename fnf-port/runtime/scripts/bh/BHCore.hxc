@@ -2445,6 +2445,17 @@ class BHCore extends Module
     return null;
   }
 
+  /** Phone: keep lyrics/subtitles above the player arrows when they sit at the bottom. */
+  function textBase(def:Float, gap:Float):Float
+  {
+    var ps:Dynamic = PlayState.instance;
+    if (ps == null || ps.playerStrumline == null) return def;
+    var sy:Float = ps.playerStrumline.y;
+    if (sy < FlxG.height * 0.4) return def;
+    var top:Float = sy - gap;
+    return top < def ? top : def;
+  }
+
   function addText(group:FlxTypedGroup<FlxText>, c:Dynamic, text:String, baseY:Float, history:Bool):Void
   {
     if (group == null) return;
@@ -2605,9 +2616,9 @@ class BHCore extends Module
             vignette.alpha = val;
           });
       case 'Lyrics':
-        textEvent(lyricsGroup, lyricsCfg, p, 500, true);
+        textEvent(lyricsGroup, lyricsCfg, p, textBase(500, 170), true);
       case 'Subtitles':
-        textEvent(subsGroup, subsCfg, p, 550, false);
+        textEvent(subsGroup, subsCfg, p, textBase(550, 95), false);
       case 'Saturation Effect':
         shaderEvent('saturation', p);
       case 'Contrast Effect':

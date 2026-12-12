@@ -73,6 +73,7 @@ class BHCne extends Module
   var slWrap:Array<Dynamic> = [];
   var comboStub:Dynamic = null;
   var strumBase:Array<Dynamic> = [];
+  var songStarted:Bool = false;
   var pending:Array<Dynamic> = [];
   var owned:Array<Dynamic> = [];
   var tweens:Array<FlxTween> = [];
@@ -114,6 +115,7 @@ class BHCne extends Module
       camFilters = [];
       shaderInfo = [];
       adds = 0;
+      songStarted = false;
       G = this;
       camGame = FlxG.camera;
       camHUD = ps.camHUD;
@@ -279,7 +281,7 @@ class BHCne extends Module
       }
       lastFollowX = camFollow.x;
       lastFollowY = camFollow.y;
-      alignNotes();
+      freezeStrums();
       updateHud();
     }
     catch (e:Dynamic)
@@ -322,21 +324,8 @@ class BHCne extends Module
     try
     {
       if (core == null) return;
-      // the countdown fade-in moved the strums 10px: re-read their rest position
-      for (i in 0...strumBase.length)
-      {
-        var vs:Dynamic = slWrap[i].vs;
-        if (vs == null) continue;
-        var base:Array<Dynamic> = strumBase[i];
-        var strums:Array<Dynamic> = vs.strumlineNotes.members;
-        for (d in 0...base.length)
-        {
-          var b:Dynamic = base[d];
-          var st:Dynamic = strums[d];
-          if (b != null && st != null && b.x == st.x && Math.abs(st.y - b.y) <= 10.5) b.y = st.y;
-        }
-      }
-      callAll('onSongStart', []);
+      songStarted = true;
+    callAll('onSongStart', []);
       callAll('onStartSong', []);
       flush();
     }
@@ -588,48 +577,37 @@ class BHCne extends Module
       if (vs != null)
       {
         for (st in (vs.strumlineNotes.members:Array<Dynamic>))
-          base.push(st == null ? null : {x: st.x, y: st.y});
+        {
+          // the countdown fade-in starts the arrows 10px up and invisible
+          base.push(st == null ? null : {x: st.x, y: st.alpha == 0 ? st.y + 10 : st.y, angle: st.angle, sx: st.scale.x, sy: st.scale.y});
+        }
       }
       strumBase.push(base);
     }
   }
 
-  /** V-Slice places notes from the strumline, Codename from each strum: follow strums the scripts moved. */
-  function alignNotes():Void
+  /**
+   * Phone: the arrows stay where V-Slice put them (the touch zones follow them), whatever
+   * the scripts do with their position, angle or size. Alpha/visibility still work.
+   */
+  function freezeStrums():Void
   {
+    if (!songStarted) return;
     for (i in 0...slWrap.length)
     {
       var vs:Dynamic = slWrap[i].vs;
       if (vs == null || i >= strumBase.length) continue;
       var base:Array<Dynamic> = strumBase[i];
       var strums:Array<Dynamic> = vs.strumlineNotes.members;
-      var dxs:Array<Float> = [];
-      var dys:Array<Float> = [];
-      var any:Bool = false;
       for (d in 0...strums.length)
       {
         var st:Dynamic = strums[d];
         var b:Dynamic = d < base.length ? base[d] : null;
-        var ddx:Float = (st == null || b == null) ? 0 : st.x - b.x;
-        var ddy:Float = (st == null || b == null) ? 0 : st.y - b.y;
-        dxs.push(ddx);
-        dys.push(ddy);
-        if (ddx != 0 || ddy != 0) any = true;
-      }
-      if (!any) continue;
-      for (n in (vs.notes.members:Array<Dynamic>))
-      {
-        if (n == null || !n.alive) continue;
-        var d:Int = n.direction % dxs.length;
-        n.x += dxs[d];
-        n.y += dys[d];
-      }
-      for (h in (vs.holdNotes.members:Array<Dynamic>))
-      {
-        if (h == null || !h.alive) continue;
-        var d2:Int = h.noteDirection % dxs.length;
-        h.x += dxs[d2];
-        h.y += dys[d2];
+        if (st == null || b == null) continue;
+        if (st.x != b.x) st.x = b.x;
+        if (st.y != b.y) st.y = b.y;
+        if (st.angle != b.angle) st.angle = b.angle;
+        if (st.scale.x != b.sx || st.scale.y != b.sy) st.scale.set(b.sx, b.sy);
       }
     }
   }
@@ -694,8 +672,9 @@ class BHCne extends Module
     hudOn = false;
     if (ps.healthBarBG == null) return;
     var font:String = core.fontPath('KrabbyPatty.otf');
-    var y:Float = ps.healthBarBG.y + 30;
-    var x:Float = 390;
+    // phone: score/misses/accuracy at the top (under the health bar when V-Slice puts it there)
+    var y:Float = ps.healthBarBG.y < FlxG.height * 0.5 ? ps.healthBarBG.y + 30 : 6;
+    var x:Float = 0;
     var w:Int = Std.int(ps.healthBarBG.width - 100);
     var list:Array<FlxText> = [];
     for (i in 0...3)
@@ -718,6 +697,10 @@ class BHCne extends Module
       ps.add(t);
       list.push(t);
     }
+    var rowW:Float = x - 10;
+    var shift:Float = (FlxG.width - rowW) / 2;
+    for (t in list)
+      t.x += shift;
     accuracyTxt = list[0];
     missesTxt = list[1];
     scoreTxt = list[2];
@@ -1009,6 +992,12 @@ class BHCne extends Module
       if (cls == 'FlxEmitterMode') return f == 'CIRCLE' ? ReflectUtil.resolveEnum('flixel.effects.particles.FlxEmitter.FlxEmitterMode') : null;
       if (cls == 'Note' && f == 'swagWidth') return 112;
       if (cls == 'StrumLine' || cls == 'Strum') return null;
+      if ((cls == 'Lib' || cls == 'FlxG') && (f == 'application' || f == 'stage'))
+      {
+        var win:Dynamic = {width: FlxG.stage.stageWidth, height: FlxG.stage.stageHeight, x: 0, y: 0, title: '', fullscreen: true};
+        return f == 'application' ? {window: win} : {window: win, stageWidth: FlxG.stage.stageWidth, stageHeight: FlxG.stage.stageHeight};
+      }
+      if (cls == 'Application' && f == 'current') return {window: {width: FlxG.stage.stageWidth, height: FlxG.stage.stageHeight, x: 0, y: 0, title: ''}};
       return null;
     }
     catch (e:Dynamic)
