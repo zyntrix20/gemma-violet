@@ -92,6 +92,8 @@ class BHCore extends Module
   var shaders:StringMap<FlxRuntimeShader>;
   var shaderValues:StringMap<Float>;
   var shaderTweens:StringMap<FlxTween>;
+  var shaderFilters:StringMap<Array<Dynamic>>;
+  var mobile:Bool = true;
   var gameFilters:Array<Dynamic>;
   var hudFilters:Array<Dynamic>;
   var videos:StringMap<FunkinVideoSprite>;
@@ -235,6 +237,8 @@ class BHCore extends Module
     songId = inst.currentSong.id;
     if (noteKinds == null) noteKinds = loadJson('bh/notekinds');
     if (stageCfg == null) stageCfg = loadJson('bh/stages');
+    var conf:Dynamic = loadJson('bh/config');
+    mobile = bool(f(conf, 'mobile'), true);
     cfg = loadJson('bh/songs/' + songId);
     if (cfg == null)
     {
@@ -1459,6 +1463,14 @@ class BHCore extends Module
     return axis == 'x' ? num(ent.dx, 0) : num(ent.dy, 0);
   }
 
+  /** Props whose atlas was downscaled by the converter: scale values are divided by r. */
+  function tlR(o:Dynamic):Float
+  {
+    for (p in props)
+      if (p.prop == o) return num(f(p.meta, 'r'), 1);
+    return 1.0;
+  }
+
   function tlZf(o:Dynamic):Dynamic
   {
     for (p in props)
@@ -1479,9 +1491,9 @@ class BHCore extends Module
       case 'y':
         return (zp != null ? zp.by : o.y) - tlActorDelta(t, 'y');
       case 'scale.x':
-        return zp != null ? zp.bsx : o.scale.x;
+        return (zp != null ? zp.bsx : o.scale.x) * tlR(o);
       case 'scale.y':
-        return zp != null ? zp.bsy : o.scale.y;
+        return (zp != null ? zp.bsy : o.scale.y) * tlR(o);
       case 'scroll.x':
         return o.scroll.x;
       case 'scroll.y':
@@ -1597,13 +1609,13 @@ class BHCore extends Module
       case 'angle':
         o.angle = num(v, 0);
       case 'scale.x':
-        if (zp != null) zp.bsx = num(v, 1);
+        if (zp != null) zp.bsx = num(v, 1) / tlR(o);
         else
-          o.scale.x = num(v, 1);
+          o.scale.x = num(v, 1) / tlR(o);
       case 'scale.y':
-        if (zp != null) zp.bsy = num(v, 1);
+        if (zp != null) zp.bsy = num(v, 1) / tlR(o);
         else
-          o.scale.y = num(v, 1);
+          o.scale.y = num(v, 1) / tlR(o);
       case 'color':
         o.color = Std.int(num(v, 0));
       case 'flipX':
@@ -1803,6 +1815,7 @@ class BHCore extends Module
       {
         var v:Float = num(tlEval(f(vals, k)), 0);
         var field:String = k;
+        if (k == 'scale.x' || k == 'scale.y') v /= tlR(o);
         if (k == 'x') v += tlActorDelta(t, 'x');
         if (k == 'y') v += tlActorDelta(t, 'y');
         if (zp != null)
@@ -1997,10 +2010,29 @@ class BHCore extends Module
         tlSprites.set(op[1], s);
       case 'img':
         var s = tlSprites.get(op[1]);
-        if (s != null) s.loadGraphic(Paths.image(op[2]));
+        if (s != null)
+        {
+          s.loadGraphic(Paths.image(op[2]));
+          // atlas downscaled by the converter: draw it at its original size
+          var rr:Float = op.length > 3 && op[3] != null ? op[3] : 1.0;
+          if (rr < 0.9999)
+          {
+            s.scale.set(1 / rr, 1 / rr);
+            s.updateHitbox();
+          }
+        }
       case 'atlas':
         var s = tlSprites.get(op[1]);
-        if (s != null) s.frames = Paths.getSparrowAtlas(op[2]);
+        if (s != null)
+        {
+          s.frames = Paths.getSparrowAtlas(op[2]);
+          var rr:Float = op.length > 3 && op[3] != null ? op[3] : 1.0;
+          if (rr < 0.9999)
+          {
+            s.scale.set(1 / rr, 1 / rr);
+            s.updateHitbox();
+          }
+        }
       case 'solid':
         var s = tlSprites.get(op[1]);
         if (s != null) s.makeGraphic(Std.int(num(tlEval(op[2]), 1)), Std.int(num(tlEval(op[3]), 1)), Std.int(num(tlEval(op[4]), -1)));
@@ -2056,6 +2088,7 @@ class BHCore extends Module
     videos = new StringMap();
     gameFilters = [];
     hudFilters = [];
+    shaderFilters = new StringMap();
     lyricsGroup = null;
     subsGroup = null;
     barTop = null;
@@ -2126,9 +2159,10 @@ class BHCore extends Module
       subsGroup = new FlxTypedGroup();
       ps.add(subsGroup);
     }
-    if (used.exists('Saturation Effect')) addShader('saturation', 'bh_saturation', [['sat', 1.0], ['contrast', 1.0]]);
-    if (used.exists('Contrast Effect')) addShader('contrast', 'bh_saturation', [['sat', 1.0], ['contrast', 1.0]]);
-    if (used.exists('Bloom Effect')) addShader('bloom', 'bh_bloom', [['size', 0.0], ['brightness', 1.0], ['directions', 8.0]]);
+    // one pass for saturation + contrast (they share a shader); bloom is far too heavy for phones
+    if (used.exists('Saturation Effect') || used.exists('Contrast Effect'))
+      addShader('saturation', 'bh_saturation', [['sat', 1.0], ['contrast', 1.0]]);
+    if (used.exists('Bloom Effect') && !mobile) addShader('bloom', 'bh_bloom', [['size', 0.0], ['brightness', 1.0], ['directions', 8.0]]);
     if (camVideo == null && videos.keys().hasNext())
     {
       camVideo = new FlxCamera();
@@ -2148,10 +2182,27 @@ class BHCore extends Module
       sh.setFloat(u[0], u[1]);
     if (key == 'bloom') sh.setInt('quality', 4);
     shaders.set(key, sh);
-    gameFilters.push(new ShaderFilter(sh));
-    hudFilters.push(new ShaderFilter(sh));
-    FlxG.camera.filters = gameFilters;
-    ps.camHUD.filters = hudFilters;
+    shaderFilters.set(key, [new ShaderFilter(sh), new ShaderFilter(sh)]);
+  }
+
+  /** Cameras only get a post-process filter while the effect is not neutral (a filter costs a full-screen pass). */
+  function updateFilters():Void
+  {
+    var g:Array<Dynamic> = [];
+    var h:Array<Dynamic> = [];
+    for (key in shaders.keys())
+    {
+      var active:Bool;
+      if (key == 'saturation') active = num(shaderValues.get('sat'), 1) != 1 || num(shaderValues.get('contrast'), 1) != 1;
+      else
+        active = num(shaderValues.get(key), 1) != 1;
+      if (!active) continue;
+      var fl:Array<Dynamic> = shaderFilters.get(key);
+      g.push(fl[0]);
+      if (!mobile) h.push(fl[1]);
+    }
+    FlxG.camera.filters = g;
+    ps.camHUD.filters = h;
   }
 
   function preloadVideo(name:String):Void
@@ -2247,19 +2298,23 @@ class BHCore extends Module
 
   function setShaderValue(key:String, val:Float):Void
   {
-    shaderValues.set(key, val);
-    var sh:FlxRuntimeShader = shaders.get(key);
+    var sk:String = key == 'contrast' ? 'saturation' : key;
+    var sh:FlxRuntimeShader = shaders.get(sk);
     if (sh == null) return;
     switch (key)
     {
       case 'saturation':
+        shaderValues.set('sat', val);
         sh.setFloat('sat', val);
       case 'contrast':
+        shaderValues.set('contrast', val);
         sh.setFloat('contrast', val);
       case 'bloom':
+        shaderValues.set('bloom', val);
         sh.setFloat('size', Math.max(val - 1, 0) * 4.5);
         sh.setFloat('brightness', Math.max(val, 1));
     }
+    updateFilters();
   }
 
   function shaderEvent(key:String, p:Array<Dynamic>):Void
@@ -2272,7 +2327,8 @@ class BHCore extends Module
       setShaderValue(key, target);
       return;
     }
-    var from:Float = shaderValues.exists(key) ? shaderValues.get(key) : 1.0;
+    var vk:String = key == 'saturation' ? 'sat' : key;
+    var from:Float = shaderValues.exists(vk) ? shaderValues.get(vk) : 1.0;
     var t = FlxTween.num(from, target, stepsToSec(num(prm(p, 2, 4), 4)), {ease: getEase(prm(p, 3, 'linear'), prm(p, 4, 'In'))}, function(val:Float) {
       setShaderValue(key, val);
     });

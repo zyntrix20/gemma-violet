@@ -832,10 +832,10 @@ class ScriptCompiler:
             self.method(tgt, m, margs, env, out, e)
 
     def load_image(self, sid, key, out, e, atlas=False):
-        rk = self.ctx['image'](key, atlas)
-        if rk is None:
+        res = self.ctx['image'](key, atlas)
+        if res is None:
             raise Unsupported('missing image ' + key)
-        out.append(['atlas' if atlas else 'img', sid, rk])
+        out.append(['atlas' if atlas else 'img', sid, res[0], res[1]])
 
     def assign(self, e, env, out):
         op, lhs, rhs = e[2], e[3], e[4]

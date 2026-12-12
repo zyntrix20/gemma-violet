@@ -2,6 +2,7 @@
 import copy
 import json
 
+import media
 import script_port
 import os
 import shutil
@@ -581,7 +582,10 @@ class SongPort:
             if ref is None or (atlas and not ref.xml):
                 return None
             conv.src.need_image(ref)
-            return ref.vslice_path
+            path, r = ref.fit()
+            if r < 0.9999:
+                conv.log('[%s] timeline image %s downscaled x%.3f' % (self.folder, key, r))
+            return path, r
 
         def sound(key):
             for top in (mod, conv.src.base):
@@ -705,5 +709,4 @@ class SongPort:
         os.makedirs(out_dir, exist_ok=True)
         for src, dst in self.audio:
             d = os.path.join(out_dir, dst)
-            if not os.path.exists(d):
-                shutil.copyfile(src, d)
+            self.conv.media_jobs.append((media.audio_job, src, d))

@@ -12,12 +12,17 @@ import shutil
 import sys
 
 from PIL import Image
+Image.MAX_IMAGE_PIXELS = None   # some Codename atlases are > 100 MPix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cne_assets import (find_ci, find_ci_path, parse_xml_lenient, load_sparrow, prefix_frames,  # noqa: E402
                         image_size, fnum, fbool)
 from notestyles import sparrow_style, grid_style  # noqa: E402
 from convert_chars import CneCharacter, compute_variant, codename_camera  # noqa: E402
+
+# Largest texture side of the port. Phones guarantee 4096 and run out of memory long before that:
+# bigger atlases are downscaled and every user of them (characters, props...) compensates its scale.
+MAX_TEX = int(os.environ.get('BH_MAX_TEX', '2048'))
 
 MOD_ID = 'bikini-horrors'
 PREFIX = 'bh'
@@ -66,6 +71,19 @@ class ImageRef:
         self.rel = rel  # path relative to images/, real case, no extension
         self.vslice_path = '%s/%s' % (PREFIX, rel)
         src.need_image(self)
+        src.path_info[self.vslice_path] = (self, 1.0)
+
+    def max_side(self, factor=1.0):
+        w, h = self.size()
+        return max(w, h) * factor
+
+    def fit(self, factor=1.0):
+        """-> (path, r): the image resampled by factor*r so that it fits MAX_TEX; r<=1 is what users must undo."""
+        r = min(1.0, MAX_TEX / max(1.0, self.max_side(factor)))
+        f = factor * r
+        if abs(f - 1.0) < 1e-4:
+            return self.vslice_path, r
+        return self.scaled_copy(f), r
 
     def size(self):
         return image_size(self.png)
@@ -77,6 +95,7 @@ class ImageRef:
         key = (self.png, tag)
         if key not in self.src.scaled_jobs:
             self.src.scaled_jobs[key] = (self, ratio, rel)
+        self.src.path_info['%s/%s' % (PREFIX, rel)] = (self, ratio)
         return '%s/%s' % (PREFIX, rel)
 
 
@@ -87,6 +106,7 @@ class Source:
         self.base = os.path.join(root, 'assets')
         self.images = {}
         self.scaled_jobs = {}
+        self.path_info = {}      # runtime image path -> (ImageRef, resample factor)
         self._img_cache = {}
         self.gen_dir = tempfile.mkdtemp(prefix='bh-gen-')
 
@@ -404,6 +424,7 @@ class Converter:
         self.freeplay_icons = {}
         self.used_videos = set()  # icon id -> [character ids shown in freeplay]
         self.script_sounds = {}   # runtime key -> source file
+        self.media_jobs = []      # (fn, src, dst): audio/video re-encoded once everything is collected
         self.script_skips = []
         self.script_partial = []
         self.ast_dir = None
@@ -497,6 +518,7 @@ class Converter:
             n += 1
         death = self.char(ch.game_over_char) if with_death else None
         data, meta = compute_variant(ch, is_player, vslot_bf, slot_scale, dx, dy, death)
+        self.fit_character(data)
         ic = self.icon_id(ch.icon)
         data['healthIcon'] = {'id': ic[0], 'isPixel': False, 'flipX': False, 'scale': rnd(ic[1], 4)}
         data['name'] = ch.name
@@ -504,6 +526,30 @@ class Converter:
         self.variant_meta[vid] = meta
         self.variants[key] = vid
         return vid
+
+    def fit_character(self, data):
+        """Downscale the atlases of a character to MAX_TEX; scale and animation offsets compensate."""
+        paths = {data['assetPath']} | {a['assetPath'] for a in data['animations'] if a.get('assetPath')}
+        r = 1.0
+        for pth in paths:
+            info = self.src.path_info.get(pth)
+            if info:
+                r = min(r, MAX_TEX / max(1.0, info[0].max_side(info[1])))
+        r = min(r, 1.0)
+        if r >= 0.9999:
+            return
+        remap = {}
+        for pth in paths:
+            ref, f = self.src.path_info[pth]
+            remap[pth] = ref.scaled_copy(f * r)
+        data['assetPath'] = remap[data['assetPath']]
+        for a in data['animations']:
+            if a.get('assetPath'):
+                a['assetPath'] = remap[a['assetPath']]
+            a['offsets'] = [rnd(a['offsets'][0] * r), rnd(a['offsets'][1] * r)]
+        sc = data['scale']
+        data['scale'] = rnd(sc / r, 4)
+        self.log('texture fit: character %s downscaled x%.3f' % (data['name'], r))
 
     # -- stages ---------------------------------------------------------------
     def stage(self, name):
@@ -531,7 +577,7 @@ class Converter:
                     k += 1
                 item['vs_name'] = p['name']
                 props.append(p)
-                prop_meta.append({'name': p['name'], 'zoomfactor': item.get('zoomfactor', 1.0),
+                prop_meta.append({'name': p['name'], 'zoomfactor': item.get('zoomfactor', 1.0), 'r': item.get('r', 1.0),
                                   'visible': item.get('visible', True), 'beat': item.get('beatInfo')})
         def slot_json(nm):
             sl = st.slots[nm]
@@ -593,9 +639,11 @@ class Converter:
             x += fw0 / 2.0 * (1 - sx)
             y += fh0 / 2.0 * (1 - sy)
         out = dict(common)
-        out['assetPath'] = img.vslice_path
+        out['assetPath'], r = img.fit()
+        p['r'] = r
+        sx, sy = sx / r, sy / r
         out['position'] = [rnd(x), rnd(y)]
-        out['scale'] = [rnd(sx), rnd(sy)] if sx != sy else rnd(sx)
+        out['scale'] = [rnd(sx, 4), rnd(sy, 4)] if sx != sy else rnd(sx, 4)
         if p.get('color'):
             out['color'] = color_to_hex(p['color'])
         out['animType'] = 'sparrow'
@@ -606,7 +654,7 @@ class Converter:
         if frames:
             anims = p['anims']
             for an in anims:
-                e = {'name': an['name'], 'offsets': [rnd(an['x']), rnd(an['y'])], 'looped': bool(an['loop']),
+                e = {'name': an['name'], 'offsets': [rnd(an['x'] * r), rnd(an['y'] * r)], 'looped': bool(an['loop']),
                      'frameRate': an['fps']}
                 if an.get('allframes'):
                     pref = common_prefix([f.name for f in frames])
@@ -722,6 +770,9 @@ class Converter:
         self.write_notestyles(wjson)
         self.write_runtime(wjson)
         self.copy_images()
+        fell_back = media.run_all(self.media_jobs)
+        self.log('media: %d files re-encoded (mobile=%s), %d copied unchanged' % (
+            len(self.media_jobs) - fell_back, media.MOBILE, fell_back))
         self.write_icons()
         if self.need_dummy:
             d = os.path.join(out, 'images', PREFIX)
@@ -768,11 +819,14 @@ class Converter:
         for img in ('vignette', 'jumpscare'):
             copy('images/%s.png' % img, 'images/bh/%s.png' % img)
         for name in sorted(self.used_videos):
-            copy('videos/%s.mp4' % name, 'videos/%s.mp4' % name)
+            vp = find_ci_path(mod, 'videos/%s.mp4' % name)
+            if vp and os.path.isfile(vp):
+                self.media_jobs.append((media.video_job, vp, os.path.join(out, 'videos', name + '.mp4')))
+            else:
+                self.log('runtime asset missing: videos/%s.mp4' % name)
         for key, srcf in sorted(self.script_sounds.items()):
-            dst = os.path.join(out, 'sounds', 'bh', key + '.ogg')
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copyfile(srcf, dst)
+            self.media_jobs.append((media.audio_job, srcf, os.path.join(out, 'sounds', 'bh', key + '.ogg')))
+        wjson('data/bh/config.json', {'mobile': media.MOBILE, 'maxTexture': MAX_TEX})
         icon = find_ci_path(mod, 'images/menus/icon.png')
         if icon:
             with Image.open(icon) as im:
@@ -837,20 +891,25 @@ class Converter:
 
     def copy_images(self):
         for rel, ref in self.src.images.items():
+            if ref.max_side() > MAX_TEX:
+                continue   # only its downscaled copies are used
             dst = os.path.join(self.out, 'images', PREFIX, rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             if not os.path.exists(dst + '.png'):
                 shutil.copyfile(ref.png, dst + '.png')
             if ref.xml and not os.path.exists(dst + '.xml'):
                 shutil.copyfile(ref.xml, dst + '.xml')
-        for (png, tag), (ref, ratio, rel) in self.src.scaled_jobs.items():
+        def scale_job(job):
+            (png, tag), (ref, ratio, rel) = job
             dst = os.path.join(self.out, 'images', PREFIX, rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with Image.open(ref.png) as im:
                 im = im.convert('RGBA')
                 nw = max(1, int(round(im.width * ratio)))
                 nh = max(1, int(round(im.height * ratio)))
-                im.resize((nw, nh), Image.LANCZOS).save(dst + '.png')
+                im.resize((nw, nh), Image.LANCZOS if ratio < 1 else Image.BICUBIC).save(dst + '.png', optimize=False)
+            if not ref.xml:
+                return
             with open(ref.xml, 'rb') as f:
                 txt = f.read().decode('utf-8', errors='replace')
 
@@ -859,6 +918,10 @@ class Converter:
             txt = re.sub(r'\b(x|y|width|height|frameX|frameY|frameWidth|frameHeight)="(-?[\d.]+)"', sc, txt)
             with open(dst + '.xml', 'w', encoding='utf-8') as f:
                 f.write(txt)
+
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max(2, os.cpu_count() or 2)) as ex:
+            list(ex.map(scale_job, list(self.src.scaled_jobs.items())))
 
     def write_icons(self):
         for icon, info in self.icons.items():
@@ -904,6 +967,7 @@ def common_prefix(names):
 
 from song_port import SongPort  # noqa: E402
 import script_port  # noqa: E402
+import media  # noqa: E402
 
 
 def main():
