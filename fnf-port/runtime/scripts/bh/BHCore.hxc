@@ -119,6 +119,7 @@ class BHCore extends Module
   var tlVars:StringMap<Dynamic>;
   var tlAdds:Int = 0;
   var camLocked:Bool = false;
+  var cne:Dynamic = null;  // BHCne: the original Codename scripts (tools/cne_transpile.py)
 
   public function new()
   {
@@ -253,11 +254,14 @@ class BHCore extends Module
     setupEffects();
     setupTimeline();
     resetSongState();
+    cne = ModuleHandler.getModule('bh-cne');
+    if (cne != null) cne.setup(this);
   }
 
   function shutdown():Void
   {
     if (cfg == null) return;
+    if (cne != null) cne.shutdown();
     if (videos != null)
     {
       for (v in videos)
@@ -379,6 +383,38 @@ class BHCore extends Module
     ch.angle = num(f(a, 'angle'), 0);
     ch.zIndex = Std.int(num(f(a, 'z'), 0));
     ch.visible = false;
+  }
+
+  /** Actor of a Codename character name (or V-Slice id) in this song. */
+  function actorKeyForId(name:String):String
+  {
+    if (name == null || actorKeys == null) return null;
+    for (key in actorKeys)
+    {
+      var ent:Dynamic = actors.get(key);
+      if (f(ent.data, 'name') == name || f(ent.data, 'id') == name) return key;
+    }
+    return null;
+  }
+
+  function charIdFor(name:String):String
+  {
+    var map:Dynamic = loadJson('bh/chars');
+    var id:Dynamic = map != null ? f(map, name) : null;
+    return id != null ? id : name;
+  }
+
+  function cneCharName(ch:Dynamic):String
+  {
+    if (actorKeys != null)
+    {
+      for (key in actorKeys)
+      {
+        var ent:Dynamic = actors.get(key);
+        if (ent.char == ch) return f(ent.data, 'name');
+      }
+    }
+    return ch.characterId;
   }
 
   function actor(key:String):Dynamic
@@ -573,7 +609,9 @@ class BHCore extends Module
   {
     super.onSongRetry(event);
     if (cfg == null) return;
+    if (cne != null) cne.shutdown();
     resetSongState();
+    if (cne != null) cne.setup(this);
   }
 
   // ====================================================================
@@ -604,6 +642,11 @@ class BHCore extends Module
         var cam:Array<Dynamic> = f(ent.data, 'cam');
         tx += cam[0];
         ty += cam[1];
+        if (ent.camOff != null)
+        {
+          tx += ent.camOff.x;
+          ty += ent.camOff.y;
+        }
         n++;
       }
       if (n == 0) return;
@@ -809,6 +852,7 @@ class BHCore extends Module
       if (p.zf != 1) applyZoomFactor(p);
 
     updateTimeline();
+    if (cne != null) cne.update(elapsed);
     if (videoBack != null) videoBack.visible = currentVideo != null && currentVideo.visible;
     if (hudAlphaUsed) applyHudAlpha();
     if (coverer != null && coverer.visible)
@@ -869,6 +913,7 @@ class BHCore extends Module
       p.beat++;
       if (p.prop.animation != null && p.prop.animation.exists(name)) p.prop.animation.play(name, true);
     }
+    if (cne != null) cne.beat(event.beat);
   }
 
   public override function onStepHit(event)
@@ -880,6 +925,7 @@ class BHCore extends Module
       var ent:Dynamic = actors.get(key);
       if (!ent.native) ScriptEventDispatcher.callEvent(ent.char, event);
     }
+    if (cne != null) cne.step(event.step);
   }
 
   public override function onPause(event)
@@ -1007,6 +1053,7 @@ class BHCore extends Module
       if (f(fl, 'type') == 'Money Note') playSound('bubblepop', 0.5);
     }
     if (!mustHit && drainOn && ps.health > drainLimit) ps.health -= drainAmount;
+    if (cne != null && cne.noteHit(event, sl, mustHit, dir)) return;
 
     var length:Float = data.length;
     if (singerType != null)
@@ -1078,6 +1125,7 @@ class BHCore extends Module
     }
     var sl:Int = Std.int(num(f(cfg, 'P'), 1));
     if (fl != null) sl = Std.int(num(f(fl, 'sl'), sl));
+    if (cne != null) cne.noteMiss(event, sl, note.noteData.getDirection());
     singActors(sl, note.noteData.getDirection(), true, '', true, fl, 0);
   }
 
@@ -1091,6 +1139,7 @@ class BHCore extends Module
     if (cfg == null || event.eventData.eventKind != 'BHEvent') return;
     var v:Dynamic = event.eventData.value;
     var n:String = f(v, 'n');
+    if (cne != null && f(v, 'on') != null) cne.songEvent(f(v, 'on'), f(v, 'op'), event.eventData.time);
     switch (n)
     {
       case 'cam':
@@ -1307,6 +1356,7 @@ class BHCore extends Module
   public override function onSongStart(event)
   {
     super.onSongStart(event);
+    if (cfg != null && cne != null && PlayState.instance == ps) cne.songStart();
     if (cfg == null || tl == null || PlayState.instance != ps) return;
     tlRun(f(tl, 'start'));
   }
@@ -2218,8 +2268,21 @@ class BHCore extends Module
       g.push(fl[0]);
       if (!mobile) h.push(fl[1]);
     }
+    if (cne != null)
+    {
+      for (x in (cne.filtersFor(FlxG.camera):Array<Dynamic>))
+        g.push(x);
+      for (x in (cne.filtersFor(ps.camHUD):Array<Dynamic>))
+        h.push(x);
+    }
     FlxG.camera.filters = g;
     ps.camHUD.filters = h;
+  }
+
+  public function playVideoByName(name:String):Void
+  {
+    preloadVideo(name);
+    customEvent('VideoSprite', [name]);
   }
 
   function preloadVideo(name:String):Void

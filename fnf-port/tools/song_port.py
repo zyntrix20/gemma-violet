@@ -439,9 +439,15 @@ class SongPort:
         found_modulo = False
         unsupported = {}
 
+        orig = [None]
+
         def bh(t, evname, **kw):
             v = {'n': evname}
             v.update(kw)
+            # the original event, for the scripts' onEvent / HScript Call (BHCne)
+            if orig[0] is not None:
+                v['on'], v['op'] = orig[0]
+                orig[0] = None
             out.append({'t': round(t, 3), 'e': BH_EVENT, 'v': v})
 
         # Codename's camera starts on the first "Camera Movement" at time < 10.
@@ -451,6 +457,7 @@ class SongPort:
             p = list(ev.get('params', []) or [])
             t = fnum(ev.get('time'), 0.0)
             self.conv.used_events.add(name)
+            orig[0] = (name, p) if name not in ('Unknown', None) else None
             if name == 'Camera Movement':
                 tween = p[1] if len(p) > 1 else True
                 bh(t, 'cam', sl=int(fnum(p[0], 0)) if p else 0,
@@ -535,6 +542,9 @@ class SongPort:
                 if name == 'VideoSprite' and p:
                     self.conv.used_videos.add(str(p[0]))
                 bh(t, 'custom', name=name, p=p)
+            if orig[0] is not None:
+                bh(t, 'raw')
+        orig[0] = None
         if not found_modulo:
             out.insert(0, {'t': 0, 'e': 'SetCameraBop', 'v': {'rate': 4, 'intensity': 1.015, 'offset': 0}})
         for st, si, old, new in swaps_iter:
@@ -621,12 +631,36 @@ class SongPort:
                     scripts.append('songs/%s/scripts/%s' % (self.folder, fn))
         asts = [(r, conv.script_ast(r)) for r in scripts]
         asts = [(r, a) for r, a in asts if a is not None]
+        self.script_ids = []
         if not asts:
             return None
         props = {}
         for kind, item in self.stage.items:
             if kind == 'prop' and item.get('vs_name'):
                 props[item['name']] = item['vs_name']
+        # The original scripts run as generated modules (tools/cne_transpile.py); the timeline
+        # compiler below only handles what could not be transpiled.
+        rest = []
+        queue = list(asts)
+        seen = set()
+        while queue:
+            r, a = queue.pop(0)
+            if r in seen:
+                continue
+            seen.add(r)
+            mid = conv.transpile_script(r, a, props)
+            if mid is None:
+                rest.append((r, a))
+                continue
+            self.script_ids.append(mid)
+            for imp in sorted(conv.script_imports(r)):
+                ia = conv.script_ast(imp)
+                if ia is not None:
+                    queue.append((imp, ia))
+        self.log('scripts: %d run as modules, %d compiled to the timeline' % (len(self.script_ids), len(rest)))
+        asts = rest
+        if not asts:
+            return None
 
         def image(key, atlas):
             ref = conv.src.image(key)
@@ -658,7 +692,7 @@ class SongPort:
         for r, a in asts:
             comp.scan(a, r)
         comp.compile_all(asts)
-        for ev in self.events:
+        for ev in self.events if not self.script_ids else []:
             if ev.get('name') == 'HScript Call':
                 prm = ev.get('params') or []
                 if prm:
@@ -754,6 +788,7 @@ class SongPort:
             'stageZoom': self.stage.zoom,
         }
         cfg['timeline'] = self.build_timeline()
+        cfg['scripts'] = getattr(self, 'script_ids', [])
         wjson('data/%s/songs/%s.json' % (PREFIX, sid), cfg)
 
         out_dir = os.path.join(self.conv.out, 'songs', sid)

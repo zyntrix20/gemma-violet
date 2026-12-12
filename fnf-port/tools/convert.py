@@ -436,6 +436,12 @@ class Converter:
         self.script_skips = []
         self.script_partial = []
         self.ast_dir = None
+        self.gen_scripts = {}     # Codename script rel -> generated module id (None: not transpiled)
+        self.gen_code = {}        # class name -> .hxc source
+        self.cne_chars = {}       # `new Character(name)` -> V-Slice id
+        self.cne_images = {}      # literal image key -> runtime path (when not just bh/<key>)
+        self.cne_literals = {}    # Paths kind -> literal keys
+        self.gen_imports = {}     # script rel -> importScript() targets
 
     def dump_script_asts(self):
         """Parse every stage/song script once with Polymod's HScript parser (tools/astdump)."""
@@ -445,7 +451,7 @@ class Converter:
             return
         mod = self.src.mod
         files = []
-        for sub in ('data/stages', 'songs'):
+        for sub in ('data/stages', 'songs', 'data/scripts'):
             for dp, _, fs in os.walk(os.path.join(mod, sub)):
                 for f in fs:
                     if f.endswith('.hx'):
@@ -473,6 +479,47 @@ class Converter:
 
     def log(self, msg):
         self.report.append(msg)
+
+    def transpile_script(self, rel, ast, props):
+        """Codename script -> generated BHS_* module (tools/cne_transpile.py); its module id or None."""
+        if rel in self.gen_scripts:
+            return self.gen_scripts[rel]
+        src_path = find_ci_path(self.src.mod, rel)
+        src = ''
+        if src_path and os.path.isfile(src_path):
+            with open(src_path, encoding='utf-8', errors='replace') as fh:
+                src = fh.read()
+        try:
+            t, code = cne_transpile.transpile(rel, ast, props, src)
+        except Exception as e:  # noqa: BLE001 - any failure falls back to the timeline compiler
+            self.log('script %s not transpiled: %s' % (rel, e))
+            self.gen_scripts[rel] = None
+            return None
+        self.gen_code[t.cls] = code
+        self.gen_scripts[rel] = t.mod_id
+        for kind, keys in t.literals.items():
+            self.cne_literals.setdefault(kind, set()).update(keys)
+            if kind in ('image', 'getSparrowAtlas', 'getPackerAtlas', 'getFrames'):
+                for k in keys:
+                    ref = self.src.image(k)
+                    if ref is not None and ref.vslice_path != '%s/%s' % (PREFIX, k):
+                        self.cne_images[k] = ref.vslice_path
+            if kind == 'video':
+                for k in keys:
+                    self.used_videos.add(k)
+        for name, pl in sorted(t.char_news):
+            try:
+                vid = self.variant(name, pl, pl, 1.0, 0.0, 0.0, False)
+            except Exception as e:  # noqa: BLE001
+                self.log('script character %s not converted: %s' % (name, e))
+                vid = None
+            if vid:
+                self.cne_chars.setdefault(name, vid)
+        self.gen_imports[rel] = ['%s.hx' % i if not i.endswith('.hx') else i for i in t.imports]
+        return t.mod_id
+
+    def script_imports(self, rel):
+        return self.gen_imports.get(rel, [])
 
     # -- characters -----------------------------------------------------------
     def char(self, name):
@@ -756,6 +803,8 @@ class Converter:
         for song in self.songs:
             song.write(wjson)
             level_songs.append(song.song_id)
+        for vid, data in self.variant_data.items():   # characters the scripts create
+            wjson('data/characters/%s.json' % vid, data)
         wjson('data/levels/%s.json' % MOD_ID, {
             'version': '1.0.1',
             'name': 'BIKINI HORRORS',
@@ -889,6 +938,7 @@ class Converter:
         for key, srcf in sorted(self.script_sounds.items()):
             self.media_jobs.append((media.audio_job, srcf, os.path.join(out, 'sounds', 'bh', key + '.ogg')))
         self.write_intro(wjson, copy)
+        self.write_cne_scripts(wjson)
         wjson('data/bh/config.json', {'mobile': media.MOBILE, 'maxTexture': MAX_TEX})
         icon = find_ci_path(mod, 'images/menus/icon.png')
         if icon:
@@ -904,6 +954,48 @@ class Converter:
             'mod_version': '4.0.0',
             'license': 'All rights to the original authors',
         })
+
+    # images the scripts may build paths to at runtime: everything but the menus
+    SCRIPT_IMAGE_SKIP = ('menus/', 'states/', 'credits/', 'logos/', 'tcards/', 'icons/', 'title-bg')
+
+    def write_cne_scripts(self, wjson):
+        """Generated script modules + every asset a Codename script can reach through Paths."""
+        out = self.out
+        mod = self.src.mod
+        gdir = os.path.join(out, 'scripts', 'bh', 'gen')
+        os.makedirs(gdir, exist_ok=True)
+        for cls, code in sorted(self.gen_code.items()):
+            with open(os.path.join(gdir, cls + '.hxc'), 'w', encoding='utf-8') as fh:
+                fh.write(code)
+        if not self.gen_code:
+            return
+        wjson('data/bh/imagemap.json', self.cne_images)
+        wjson('data/bh/chars.json', self.cne_chars)
+        idir = os.path.join(mod, 'images')
+        n = 0
+        for dp, _, fs in os.walk(idir):
+            for fn in fs:
+                if not fn.lower().endswith('.png'):
+                    continue
+                rel = os.path.relpath(os.path.join(dp, fn), idir)[:-4].replace(os.sep, '/')
+                if rel.lower().startswith(self.SCRIPT_IMAGE_SKIP):
+                    continue
+                if self.src.image(rel) is not None:
+                    n += 1
+        self.log('script images available: %d' % n)
+        for sub, dst_sub, ext in (('sounds', 'sounds/bh/script', '.ogg'), ('music', 'music/bh', '.ogg'),
+                                  ('shaders', 'shaders/bh', '.frag'), ('shaders', 'shaders/bh', '.vert')):
+            d = os.path.join(mod, sub)
+            for dp, _, fs in os.walk(d):
+                for fn in fs:
+                    if not fn.endswith(ext):
+                        continue
+                    srcf = os.path.join(dp, fn)
+                    rel = os.path.relpath(srcf, d).replace(os.sep, '/')
+                    dst = os.path.join(out, dst_sub, rel)
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    if not os.path.exists(dst):
+                        shutil.copyfile(srcf, dst)
 
     def write_notestyles(self, wjson):
         nd = os.path.join(self.src.mod, 'images', 'game', 'notes')
@@ -1053,6 +1145,7 @@ def common_prefix(names):
 
 from song_port import SongPort  # noqa: E402
 import script_port  # noqa: E402
+import cne_transpile  # noqa: E402
 import media  # noqa: E402
 
 

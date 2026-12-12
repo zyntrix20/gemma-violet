@@ -25,6 +25,7 @@ class BHIntro extends Module
   var ps:PlayState = null;
   var shownFor:PlayState = null;
   var running:Bool = false;
+  public var disabled:Bool = false; // set by test harnesses
   var phase:Int = 0; // 1 title card, 2 cutscene
   var waitInput:Float = 0;
 
@@ -57,7 +58,7 @@ class BHIntro extends Module
   {
     super.onCountdownStart(event);
     var inst:PlayState = PlayState.instance;
-    if (inst == null || inst.currentSong == null || running) return;
+    if (inst == null || inst.currentSong == null || running || disabled) return;
     if (shownFor == inst) return; // retry: straight to the song
     var data:Dynamic = loadIntro();
     if (data == null) return;

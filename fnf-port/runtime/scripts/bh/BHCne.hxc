@@ -1,0 +1,1843 @@
+import flixel.FlxBasic;
+import flixel.FlxCamera;
+import flixel.FlxObject;
+import flixel.FlxSprite;
+import flixel.group.FlxGroup.FlxTypedGroup;
+import flixel.math.FlxPoint.FlxBasePoint;
+import flixel.math.FlxMath;
+import flixel.text.FlxText;
+import flixel.text.FlxText.FlxTextBorderStyle;
+import flixel.tweens.FlxEase;
+import flixel.tweens.FlxTween;
+import flixel.util.FlxTimer;
+import flixel.addons.display.FlxRuntimeShader;
+import openfl.filters.ShaderFilter;
+import haxe.ds.StringMap;
+import StringTools;
+import funkin.Conductor;
+import funkin.Highscore;
+import funkin.audio.FunkinSound;
+import funkin.data.character.CharacterData.CharacterDataParser;
+import funkin.graphics.FunkinSprite;
+import funkin.graphics.video.FunkinVideoSprite;
+import funkin.modding.module.Module;
+import funkin.modding.module.ModuleHandler;
+import funkin.play.PlayState;
+import funkin.play.character.BaseCharacter;
+import funkin.play.character.BaseCharacter.CharacterType;
+import funkin.play.notes.NoteSprite;
+import funkin.play.notes.StrumlineNote;
+import funkin.util.ReflectUtil;
+
+/**
+ * Codename Engine compatibility layer for the stage/song scripts that
+ * tools/cne_transpile.py turns into `BHS_*` modules. The generated code
+ * reaches it as `bh`. Driven by BHCore (setup, update, beats, notes, events).
+ *
+ * Nothing here may throw: an error escaping a scripted function shows a
+ * popup in V-Slice, so every entry point catches and logs.
+ */
+class BHCne extends Module
+{
+  public var core:Dynamic = null;
+  public var ps:PlayState = null;
+  public var scripts:Array<Dynamic> = [];
+  var cbs:StringMap<Array<Dynamic>>;
+  var errCount:StringMap<Int>;
+
+  // fast Codename globals (read straight by the generated code)
+  public var bf:Dynamic = null;
+  public var dad:Dynamic = null;
+  public var gf:Dynamic = null;
+  public var camGame:FlxCamera = null;
+  public var camHUD:FlxCamera = null;
+  public var camFollow:FlxObject = null;
+  public var strumLines:Dynamic = null;
+  public var playerStrums:Dynamic = null;
+  public var cpuStrums:Dynamic = null;
+  public var stage:Dynamic = null;
+  public var dummy:Dynamic = null;
+  public var scriptsObj:Dynamic = null;
+  public var options:Dynamic = null;
+  public var fsave:Dynamic = null;
+  public var flxColor:Dynamic = null;
+  public var paths:Dynamic = null;
+  public var G:Dynamic = null;
+
+  // Codename HUD of the mod (songs/PlayScripts.hx)
+  public var scoreTxt:FlxText = null;
+  public var missesTxt:FlxText = null;
+  public var accuracyTxt:FlxText = null;
+  var hudOn:Bool = false;
+
+  var slWrap:Array<Dynamic> = [];
+  var pending:Array<Dynamic> = [];
+  var owned:Array<Dynamic> = [];
+  var tweens:Array<FlxTween> = [];
+  var timers:Array<FlxTimer> = [];
+  var camFilters:Array<Dynamic> = [];
+  var shaderInfo:Array<Dynamic> = [];
+  var globals:StringMap<Dynamic>;
+  var imageMap:Dynamic = null;
+  var lastFollowX:Float = 0;
+  var lastFollowY:Float = 0;
+  var adds:Int = 0;
+  var inCallback:Bool = false;
+
+  static var SAVE_DEFAULTS:Dynamic = null;
+
+  public function new()
+  {
+    super('bh-cne', 101);
+  }
+
+  // ====================================================================
+  // lifecycle (called by BHCore)
+  // ====================================================================
+
+  public function setup(c:Dynamic):Void
+  {
+    try
+    {
+      core = c;
+      ps = PlayState.instance;
+      scripts = [];
+      cbs = new StringMap();
+      errCount = new StringMap();
+      globals = new StringMap();
+      pending = [];
+      owned = [];
+      tweens = [];
+      timers = [];
+      camFilters = [];
+      shaderInfo = [];
+      adds = 0;
+      G = this;
+      camGame = FlxG.camera;
+      camHUD = ps.camHUD;
+      camFollow = new FlxObject(ps.cameraFollowPoint.x, ps.cameraFollowPoint.y, 1, 1);
+      lastFollowX = camFollow.x;
+      lastFollowY = camFollow.y;
+      dummy = {};
+      scriptsObj = {getByName: function(n) { return null; }};
+      options = {gameplayShaders: true, flashingMenu: Preferences.flashingLights, downscroll: Preferences.downscroll,
+        antialiasing: true, lowMemoryMode: false, camZoomOnBeat: Preferences.zoomCamera, ghostTapping: true,
+        naughtyness: Preferences.naughtyness, framerate: 60, autoPause: true, splashesEnabled: true};
+      if (fsave == null)
+      {
+        fsave = {data: {mech: false, priv: true, bloom: false, fc: false, pm: false, clearedSongs: null}, flush: function() {
+          return true;
+        }};
+      }
+      flxColor = {BLACK: 0xFF000000, WHITE: 0xFFFFFFFF, TRANSPARENT: 0};
+      paths = {};
+      stage = {getSprite: function(n) {
+        return prop(n);
+      }, stageXML: null, stageSprites: null};
+      if (imageMap == null) imageMap = core.loadJson('bh/imagemap');
+      buildStrumlines();
+      refreshChars();
+      setupHud();
+
+      var list:Array<Dynamic> = core.f(core.cfg, 'scripts');
+      if (list == null) list = [];
+      for (id in list)
+      {
+        var m:Dynamic = ModuleHandler.getModule(id);
+        if (m == null)
+        {
+          trace('[BH] missing script module ' + id);
+          continue;
+        }
+        scripts.push(m);
+        var fns:Array<String> = m.bhFns;
+        for (fn in fns)
+        {
+          var l = cbs.get(fn);
+          if (l == null)
+          {
+            l = [];
+            cbs.set(fn, l);
+          }
+          l.push(m);
+        }
+      }
+      trace('[BH] scripts: ' + scripts.length);
+      for (m in scripts)
+        m.bhInit(this);
+      flush();
+      callAll('create', []);
+      flush();
+      callAll('postCreate', []);
+      flush();
+    }
+    catch (e:Dynamic)
+    {
+      trace('[BH] script setup failed: ' + Std.string(e));
+    }
+  }
+
+  public function shutdown():Void
+  {
+    try
+    {
+      if (core == null) return;
+      callAll('destroy', []);
+      for (t in tweens)
+        if (t != null && !t.finished) t.cancel();
+      for (t in timers)
+        if (t != null) t.cancel();
+      tweens = [];
+      timers = [];
+      for (o in owned)
+      {
+        if (o == null) continue;
+        if (ps != null)
+        {
+          ps.remove(o, true);
+          if (ps.currentStage != null) ps.currentStage.remove(o, true);
+        }
+      }
+      owned = [];
+      pending = [];
+      camFilters = [];
+      if (scoreTxt != null && ps != null)
+      {
+        ps.remove(scoreTxt, true);
+        ps.remove(missesTxt, true);
+        ps.remove(accuracyTxt, true);
+      }
+      scoreTxt = missesTxt = accuracyTxt = null;
+      hudOn = false;
+      scripts = [];
+      cbs = new StringMap();
+    }
+    catch (e:Dynamic)
+    {
+      trace('[BH] script shutdown: ' + Std.string(e));
+    }
+    core = null;
+    ps = null;
+  }
+
+  public function hasCallback(name:String):Bool
+  {
+    if (cbs == null) return false;
+    var l = cbs.get(name);
+    return l != null && l.length > 0;
+  }
+
+  public function callAll(name:String, args:Array<Dynamic>):Dynamic
+  {
+    var r:Dynamic = null;
+    if (cbs == null) return null;
+    var l:Array<Dynamic> = cbs.get(name);
+    if (l == null) return null;
+    for (m in l)
+    {
+      var v:Dynamic = m.bhCall(name, args);
+      if (v != null) r = v;
+    }
+    return r;
+  }
+
+  public function update(elapsed:Float):Void
+  {
+    if (core == null) return;
+    try
+    {
+      refreshChars();
+      refreshStrumlines();
+      callAll('update', [elapsed]);
+      flush();
+      // Codename moves camFollow between update() and postUpdate() (unless onCameraMove cancels)
+      var px:Float = camFollow.x;
+      var py:Float = camFollow.y;
+      var moved:Bool = px != lastFollowX || py != lastFollowY;
+      if (!moved)
+      {
+        camFollow.setPosition(ps.cameraFollowPoint.x, ps.cameraFollowPoint.y);
+        if (hasCallback('onCameraMove'))
+        {
+          var pt = new FlxBasePoint(camFollow.x, camFollow.y);
+          var ev:Dynamic = makeEvent();
+          ev.position = pt;
+          ev.strumLine = slWrapper(core.camTarget);
+          callAll('onCameraMove', [ev]);
+          if (ev.cancelled == true) camFollow.setPosition(px, py);
+          else
+            camFollow.setPosition(pt.x, pt.y);
+        }
+      }
+      callAll('postUpdate', [elapsed]);
+      flush();
+      if (camFollow.x != ps.cameraFollowPoint.x || camFollow.y != ps.cameraFollowPoint.y)
+      {
+        ps.cameraFollowPoint.setPosition(camFollow.x, camFollow.y);
+      }
+      lastFollowX = camFollow.x;
+      lastFollowY = camFollow.y;
+      updateHud();
+    }
+    catch (e:Dynamic)
+    {
+      logErr('update', e);
+    }
+  }
+
+  public function beat(b:Int):Void
+  {
+    if (core == null) return;
+    callAll('beatHit', [b]);
+    if (b % 4 == 0) callAll('measureHit', [Std.int(b / 4)]);
+    flush();
+  }
+
+  public function step(s:Int):Void
+  {
+    if (core == null) return;
+    callAll('stepHit', [s]);
+    flush();
+  }
+
+  public function songStart():Void
+  {
+    if (core == null) return;
+    callAll('onSongStart', []);
+    callAll('onStartSong', []);
+    flush();
+  }
+
+  public function songEnd():Void
+  {
+    if (core == null) return;
+    callAll('onSongEnd', []);
+  }
+
+  public function countdown(n:Int):Void
+  {
+    if (core == null || !hasCallback('onCountdown')) return;
+    var ev:Dynamic = makeEvent();
+    ev.swagCounter = n;
+    ev.scale = 1;
+    ev.volume = 1;
+    callAll('onCountdown', [ev]);
+    flush();
+  }
+
+  /** Returns true when a script cancelled the sing animation. */
+  public function noteHit(event:Dynamic, sl:Int, mustHit:Bool, dir:Int):Bool
+  {
+    if (core == null) return false;
+    if (!hasCallback('onNoteHit') && !hasCallback('onPlayerHit') && !hasCallback('onDadHit')) return false;
+    try
+    {
+      var note:Dynamic = event.note;
+      var ev:Dynamic = makeEvent();
+      ev.note = note;
+      ev.direction = dir;
+      ev.strumID = dir;
+      ev.noteType = note.noteData.kind;
+      ev.player = mustHit;
+      ev.isSustainNote = false;
+      ev.strumLineID = sl;
+      ev.strumLine = slWrapper(sl);
+      var w:Dynamic = ev.strumLine;
+      ev.characters = w.characters;
+      ev.character = w.characters.length > 0 ? w.characters[0] : null;
+      ev.rating = event.judgement;
+      ev.ratingScale = 0.7;
+      ev.showSplash = true;
+      ev.animCancelled = false;
+      ev.healthGain = 0;
+      ev.score = 0;
+      ev.accuracy = 1;
+      ev.countAsCombo = true;
+      ev.animSuffix = '';
+      ev.preventAnim = function() {
+        ev.animCancelled = true;
+      };
+      ev.cancelAnim = ev.preventAnim;
+      callAll('onNoteHit', [ev]);
+      callAll(mustHit ? 'onPlayerHit' : 'onDadHit', [ev]);
+      flush();
+      if (ev.cancelled == true) event.cancelEvent();
+      return ev.animCancelled == true || ev.cancelled == true;
+    }
+    catch (e:Dynamic)
+    {
+      logErr('noteHit', e);
+    }
+    return false;
+  }
+
+  public function noteMiss(event:Dynamic, sl:Int, dir:Int):Void
+  {
+    if (core == null || !hasCallback('onPlayerMiss')) return;
+    try
+    {
+      var ev:Dynamic = makeEvent();
+      ev.note = event.note;
+      ev.direction = dir;
+      ev.strumID = dir;
+      ev.noteType = event.note.noteData.kind;
+      ev.strumLine = slWrapper(sl);
+      ev.characters = ev.strumLine.characters;
+      ev.character = ev.characters.length > 0 ? ev.characters[0] : null;
+      ev.animCancelled = false;
+      ev.preventAnim = function() {
+        ev.animCancelled = true;
+      };
+      ev.healthGain = -0.0475;
+      callAll('onPlayerMiss', [ev]);
+      flush();
+    }
+    catch (e:Dynamic)
+    {
+      logErr('noteMiss', e);
+    }
+  }
+
+  public function songEvent(name:String, params:Array<Dynamic>, time:Float):Void
+  {
+    if (core == null) return;
+    try
+    {
+      if (name == 'HScript Call' && params != null && params.length > 0)
+      {
+        var args:Array<Dynamic> = [];
+        if (params.length > 1 && params[1] != null && Std.string(params[1]) != '')
+        {
+          for (s in Std.string(params[1]).split(','))
+            args.push(s);
+        }
+        callFn(Std.string(params[0]), args);
+        flush();
+        return;
+      }
+      if (!hasCallback('onEvent')) return;
+      var ev:Dynamic = makeEvent();
+      ev.event = {name: name, params: params == null ? [] : params, time: time};
+      callAll('onEvent', [ev]);
+      flush();
+    }
+    catch (e:Dynamic)
+    {
+      logErr('event', e);
+    }
+  }
+
+  function makeEvent():Dynamic
+  {
+    var ev:Dynamic = {cancelled: false};
+    ev.cancel = function(?c:Dynamic) {
+      ev.cancelled = true;
+    };
+    return ev;
+  }
+
+  // ====================================================================
+  // errors / logging
+  // ====================================================================
+
+  public function scriptError(file:String, fn:String, e:Dynamic):Void
+  {
+    var key:String = file + ':' + fn;
+    var n:Int = errCount == null ? 0 : (errCount.exists(key) ? errCount.get(key) : 0);
+    if (errCount != null) errCount.set(key, n + 1);
+    if (n < 3) trace('[BH] script error ' + key + ': ' + Std.string(e));
+  }
+
+  function logErr(where:String, e:Dynamic):Void
+  {
+    scriptError('BHCne', where, e);
+  }
+
+  public function log(args:Array<Dynamic>):Void
+  {
+    // Codename trace(): silent in the port
+  }
+
+  // ====================================================================
+  // characters / strumlines
+  // ====================================================================
+
+  function mainChar(role:String):Dynamic
+  {
+    var ent:Dynamic = core.actor(core.tlMainKey(role));
+    return ent == null ? null : ent.char;
+  }
+
+  function refreshChars():Void
+  {
+    bf = mainChar('bf');
+    dad = mainChar('dad');
+    gf = mainChar('gf');
+    if (bf == null) bf = ps.currentStage.getBoyfriend();
+    if (dad == null) dad = ps.currentStage.getDad();
+    if (gf == null) gf = ps.currentStage.getGirlfriend();
+  }
+
+  function slVSlice(i:Int):Dynamic
+  {
+    return core.tlStrumline(i);
+  }
+
+  function buildStrumlines():Void
+  {
+    slWrap = [];
+    var sls:Array<Dynamic> = core.f(core.cfg, 'strumlines');
+    var n:Int = sls == null ? 2 : sls.length;
+    for (i in 0...n)
+    {
+      var vs:Dynamic = slVSlice(i);
+      var w:Dynamic = {
+        ID: i,
+        members: vs != null ? vs.strumlineNotes.members : [],
+        characters: [],
+        notes: vs != null ? vs.notes : null,
+        cpu: vs != null ? !vs.isPlayer : true,
+        visible: true,
+        alpha: 1,
+        animSuffix: '',
+        strumScale: 1,
+        scrollSpeed: ps.currentChart != null ? ps.currentChart.scrollSpeed : 1,
+        downscroll: Preferences.downscroll,
+        cameras: [ps.camHUD],
+        length: vs != null ? vs.strumlineNotes.members.length : 0,
+        vocals: vocalsFor(vs),
+        onNoteUpdate: {add: function(f) {}, remove: function(f) {}},
+        onHit: {add: function(f) {}, remove: function(f) {}},
+        onMiss: {add: function(f) {}, remove: function(f) {}},
+        vs: vs
+      };
+      w.forEach = function(fn) {
+        for (s in w.members)
+          fn(s);
+      };
+      slWrap.push(w);
+    }
+    strumLines = {members: slWrap, length: slWrap.length};
+    var pi:Int = Std.int(core.num(core.f(core.cfg, 'P'), 1));
+    var oi:Int = Std.int(core.num(core.f(core.cfg, 'O'), 0));
+    playerStrums = pi < slWrap.length ? slWrap[pi] : {members: []};
+    cpuStrums = oi < slWrap.length ? slWrap[oi] : {members: []};
+    refreshStrumlines();
+  }
+
+  function vocalsFor(vs:Dynamic):Dynamic
+  {
+    var v:Dynamic = null;
+    try
+    {
+      if (ps.vocals != null)
+      {
+        var list:Dynamic = (vs != null && vs.isPlayer) ? ps.vocals.playerVoices : ps.vocals.opponentVoices;
+        if (list != null && list.members != null && list.members.length > 0) v = list.members[0];
+      }
+    }
+    catch (e:Dynamic) {}
+    if (v == null) v = {volume: 1, time: 0};
+    return v;
+  }
+
+  function refreshStrumlines():Void
+  {
+    for (i in 0...slWrap.length)
+    {
+      var w:Dynamic = slWrap[i];
+      var keys:Array<String> = core.currentActors(i);
+      var chars:Array<Dynamic> = w.characters;
+      var same:Bool = chars.length == keys.length;
+      if (same)
+      {
+        for (j in 0...keys.length)
+        {
+          var ent:Dynamic = core.actor(keys[j]);
+          if (ent == null || chars[j] != ent.char) same = false;
+        }
+      }
+      if (!same)
+      {
+        chars.splice(0, chars.length);
+        for (k in keys)
+        {
+          var ent:Dynamic = core.actor(k);
+          if (ent != null) chars.push(ent.char);
+        }
+      }
+    }
+  }
+
+  public function slWrapper(i:Dynamic):Dynamic
+  {
+    var n:Int = Std.int(core.num(i, -1));
+    if (n < 0 || n >= slWrap.length) return {characters: [], members: [], animSuffix: ''};
+    return slWrap[n];
+  }
+
+  // ====================================================================
+  // the mod's HUD (songs/PlayScripts.hx on Codename's score texts)
+  // ====================================================================
+
+  function setupHud():Void
+  {
+    hudOn = false;
+    if (ps.healthBarBG == null) return;
+    var font:String = core.fontPath('KrabbyPatty.otf');
+    var y:Float = ps.healthBarBG.y + 30;
+    var x:Float = 390;
+    var w:Int = Std.int(ps.healthBarBG.width - 100);
+    var list:Array<FlxText> = [];
+    for (i in 0...3)
+    {
+      var t:FlxText = new FlxText(ps.healthBarBG.x + 50, y, w, i == 0 ? 'Accuracy:-% - N/A' : (i == 1 ? 'Misses:0' : 'Score:0'), 16);
+      if (font != null) t.setFormat(font, 75, 0xFFFFFFFF, 'left');
+      else
+        t.size = 75;
+      t.borderStyle = FlxTextBorderStyle.OUTLINE;
+      t.borderColor = 0xFF000000;
+      t.borderSize = 7;
+      t.scale.set(0.2, 0.2);
+      t.antialiasing = true;
+      t.fieldWidth = t.fieldWidth * 2;
+      t.updateHitbox();
+      t.x = x;
+      x += t.width + 10;
+      t.cameras = [ps.camHUD];
+      t.scrollFactor.set(0, 0);
+      ps.add(t);
+      list.push(t);
+    }
+    accuracyTxt = list[0];
+    missesTxt = list[1];
+    scoreTxt = list[2];
+    hudOn = true;
+    updateHud();
+  }
+
+  function updateHud():Void
+  {
+    if (!hudOn) return;
+    if (ps.scoreText != null) ps.scoreText.visible = false;
+    var t:Dynamic = Highscore.tallies;
+    var misses:Int = t.missed;
+    var hits:Int = t.sick + t.good + t.bad + t.shit;
+    var total:Float = hits + misses;
+    var acc:String = '-%';
+    var rating:String = 'N/A';
+    if (total > 0)
+    {
+      var a:Float = (t.sick * 1.0 + t.good * 0.75 + t.bad * 0.5 + t.shit * 0.25) / total;
+      acc = (Math.round(a * 10000) / 100) + '%';
+      rating = a >= 1 ? 'S++' : (a >= 0.95 ? 'S' : (a >= 0.9 ? 'A' : (a >= 0.85 ? 'B' : (a >= 0.8 ? 'C' : (a >= 0.7 ? 'D' : (a >= 0.5 ? 'E' : 'F'))))));
+    }
+    var s1:String = 'Score:' + ps.songScore;
+    var s2:String = 'Misses:' + misses;
+    var s3:String = 'Accuracy:' + acc + ' - ' + rating;
+    if (scoreTxt.text != s1) scoreTxt.text = s1;
+    if (missesTxt.text != s2) missesTxt.text = s2;
+    if (accuracyTxt.text != s3) accuracyTxt.text = s3;
+    var a:Float = ps.healthBar != null ? ps.healthBar.alpha : 1;
+    var v:Bool = ps.healthBar == null || ps.healthBar.visible;
+  }
+
+  // ====================================================================
+  // globals
+  // ====================================================================
+
+  public function prop(name:String):Dynamic
+  {
+    if (ps == null || ps.currentStage == null) return null;
+    return ps.currentStage.getNamedProp(name);
+  }
+
+  public function members():Dynamic
+  {
+    var self = this;
+    return {
+      indexOf: function(o) {
+        return self.indexOfMember(o);
+      },
+      length: ps.currentStage.members.length + ps.members.length,
+      contains: function(o) {
+        return self.indexOfMember(o) >= 0;
+      }
+    };
+  }
+
+  static var STAGE_BASE:Int = 1000000;
+
+  public function indexOfMember(o:Dynamic):Int
+  {
+    if (o == null) return -1;
+    for (p in pending)
+      if (p.o == o) return p.idx;
+    if (ps.currentStage.members.indexOf(o) >= 0)
+    {
+      var z:Int = Std.int(core.num(o.zIndex, 0));
+      return STAGE_BASE + z * 4 + 2;
+    }
+    return ps.members.indexOf(o);
+  }
+
+  /** Codename global reads that are not plain fields. */
+  public function cg(name:String):Dynamic
+  {
+    try
+    {
+      switch (name)
+      {
+        case 'health':
+          return ps.health;
+        case 'maxHealth':
+          return 2.0;
+        case 'camZooming':
+          return core.camZooming;
+        case 'defaultCamZoom':
+          return core.defZoom;
+        case 'defaultHudZoom':
+          return core.hudDefZoom;
+        case 'songScore':
+          return ps.songScore;
+        case 'misses':
+          return Highscore.tallies.missed;
+        case 'combo':
+          return Highscore.tallies.combo;
+        case 'accuracy':
+          var t:Dynamic = Highscore.tallies;
+          var tot:Float = t.sick + t.good + t.bad + t.shit + t.missed;
+          return tot <= 0 ? -1 : (t.sick + t.good * 0.75 + t.bad * 0.5 + t.shit * 0.25) / tot;
+        case 'healthBar':
+          return ps.healthBar;
+        case 'healthBarBG':
+          return ps.healthBarBG;
+        case 'iconP1':
+          return ps.iconP1;
+        case 'iconP2':
+          return ps.iconP2;
+        case 'scoreTxt':
+          return scoreTxt;
+        case 'missesTxt':
+          return missesTxt;
+        case 'accuracyTxt':
+          return accuracyTxt;
+        case 'comboGroup':
+          return ps.comboPopUps;
+        case 'inst':
+          return FlxG.sound.music;
+        case 'vocals':
+          return vocalsFor(ps.playerStrumline);
+        case 'downscroll':
+          return Preferences.downscroll;
+        case 'curSong':
+          return ps.currentSong.id;
+        case 'SONG':
+          return {meta: {name: ps.currentSong.id, displayName: ps.currentSong.songName}, stage: ps.currentStageId};
+        case 'difficulty':
+          return ps.currentDifficulty;
+        case 'variation':
+          return ps.currentVariation;
+        case 'isStoryMode':
+          return false;
+        case 'paused':
+          return ps.subState != null;
+        case 'startingSong':
+          return ps.startingSong;
+        case 'generatedMusic':
+          return true;
+        case 'canPause':
+          return true;
+        case 'doIconBop':
+          return true;
+        case 'minDigitDisplay':
+          return 0;
+        case 'camZoomingInterval':
+          return 4;
+        case 'camZoomingStrength':
+          return 1;
+        case 'songLength':
+          return FlxG.sound.music != null ? FlxG.sound.music.length : 0;
+        case 'instance', 'game', 'state':
+          return this;
+        case 'members':
+          return members();
+        case 'stage':
+          return stage;
+        case 'scripts':
+          return scriptsObj;
+        case 'sonicMode':
+          return false;
+        case 'sl', 'player':
+          return null;
+        case 'healthColors':
+          return [0xFF000000, 0xFF000000];
+        case 'camMoveOffset':
+          return 15;
+        case 'camAngleOffset':
+          return 0.3;
+        case 'timeBar', 'timePassedTxt', 'totalTimeTxt', 'rankTxt', 'cinematicTOP', 'cinematicLOWER':
+          return null;
+      }
+      if (globals.exists(name)) return globals.get(name);
+      for (m in scripts)
+      {
+        var vars:Array<String> = m.bhVars;
+        if (vars.indexOf(name) >= 0) return m.bhGet(name);
+      }
+      var p = prop(name);
+      if (p != null) return p;
+    }
+    catch (e:Dynamic)
+    {
+      logErr('get ' + name, e);
+    }
+    return null;
+  }
+
+  public function cs(name:String, v:Dynamic):Dynamic
+  {
+    try
+    {
+      switch (name)
+      {
+        case 'health':
+          ps.health = v;
+          return v;
+        case 'camZooming':
+          core.camZooming = v == true;
+          return v;
+        case 'defaultCamZoom':
+          core.defZoom = v;
+          return v;
+        case 'defaultHudZoom':
+          core.hudDefZoom = v;
+          return v;
+        case 'songScore':
+          ps.songScore = Std.int(v);
+          return v;
+        case 'curStep', 'curBeat':
+          return v;
+      }
+      for (m in scripts)
+      {
+        var vars:Array<String> = m.bhVars;
+        if (vars.indexOf(name) >= 0)
+        {
+          m.bhSet(name, v);
+          return v;
+        }
+      }
+      globals.set(name, v);
+    }
+    catch (e:Dynamic)
+    {
+      logErr('set ' + name, e);
+    }
+    return v;
+  }
+
+  /** A function another script made public (Codename shares them). */
+  public function callFn(name:String, args:Array<Dynamic>):Dynamic
+  {
+    var r:Dynamic = null;
+    for (m in scripts)
+    {
+      var fns:Array<String> = m.bhFns;
+      if (fns.indexOf(name) >= 0) r = m.bhCall(name, args);
+    }
+    return r;
+  }
+
+  public function cc(name:String, args:Array<Dynamic>):Dynamic
+  {
+    try
+    {
+      switch (name)
+      {
+        case 'saveSongScore', 'clockFormat', 'spawnSonicRating', 'spawnHitMsText':
+          return null;
+        case 'getStrumOrder':
+          return [0, 1, 2, 3];
+      }
+      var g:Dynamic = globals.get(name);
+      if (g != null && ReflectUtil.isFunction(g)) return ReflectUtil.callMethod({fn: g}, 'fn', args);
+      return callFn(name, args);
+    }
+    catch (e:Dynamic)
+    {
+      logErr('call ' + name, e);
+    }
+    return null;
+  }
+
+  /** Static field of an engine class the port does not have. */
+  public function sf(cls:String, f:String):Dynamic
+  {
+    if (cls == 'FlxEmitterMode') return f == 'CIRCLE' ? ReflectUtil.resolveEnum('flixel.effects.particles.FlxEmitter.FlxEmitterMode') : null;
+    if (cls == 'Note' && f == 'swagWidth') return 112;
+    if (cls == 'StrumLine' || cls == 'Strum') return null;
+    return null;
+  }
+
+  /** Static call on an engine class the port does not have: no-op. */
+  public function sc(cls:String, f:String, args:Array<Dynamic>):Dynamic
+  {
+    try
+    {
+      if (cls == 'Assets' && f == 'exists') return args.length > 0 && Assets.exists(Std.string(args[0]));
+      if (cls == 'Options') return null;
+    }
+    catch (e:Dynamic) {}
+    return null;
+  }
+
+  public function option(name:String):Dynamic
+  {
+    return ReflectUtil.getAnonymousField(options, name);
+  }
+
+  public function mapOf(keys:Array<Dynamic>, values:Array<Dynamic>):Dynamic
+  {
+    var m:StringMap<Dynamic> = new StringMap();
+    for (i in 0...keys.length)
+      m.set(Std.string(keys[i]), values[i]);
+    return m;
+  }
+
+  // ====================================================================
+  // add / insert / remove (Codename PlayState members)
+  // ====================================================================
+
+  public function g_add(a:Array<Dynamic>):Dynamic
+  {
+    var o:Dynamic = a[0];
+    if (o == null) return null;
+    queue(o, -1);
+    return o;
+  }
+
+  public function g_insert(a:Array<Dynamic>):Dynamic
+  {
+    var o:Dynamic = a[1];
+    if (o == null) return null;
+    queue(o, Std.int(core.num(a[0], 0)));
+    return o;
+  }
+
+  public function g_remove(a:Array<Dynamic>):Dynamic
+  {
+    var o:Dynamic = a[0];
+    if (o == null) return null;
+    try
+    {
+      for (p in pending)
+        if (p.o == o) pending.remove(p);
+      ps.remove(o, true);
+      ps.currentStage.remove(o, true);
+    }
+    catch (e:Dynamic) {}
+    return o;
+  }
+
+  function queue(o:Dynamic, idx:Int):Void
+  {
+    for (p in pending)
+      if (p.o == o) pending.remove(p);
+    if (ps.members.indexOf(o) >= 0 || ps.currentStage.members.indexOf(o) >= 0)
+    {
+      g_remove([o]);
+    }
+    pending.push({o: o, idx: idx});
+    if (owned.indexOf(o) < 0) owned.push(o);
+  }
+
+  /** Pending adds join the stage (game camera sprites, z-sorted) or the state (other cameras). */
+  public function flush():Void
+  {
+    if (pending.length == 0 || ps == null) return;
+    var list = pending;
+    pending = [];
+    var stageGrp = ps.currentStage;
+    var refresh:Bool = false;
+    for (p in list)
+    {
+      try
+      {
+        var o:Dynamic = p.o;
+        var idx:Int = p.idx;
+        var cams:Array<FlxCamera> = Std.isOfType(o, FlxBasic) ? o.cameras : null;
+        var onGame:Bool = cams == null || cams.length == 0 || cams[0] == FlxG.camera;
+        if (!onGame || !Std.isOfType(o, FlxSprite))
+        {
+          if (idx >= 0 && idx < STAGE_BASE / 2) ps.insert(idx, o);
+          else
+            ps.add(o);
+          continue;
+        }
+        adds++;
+        var z:Int = 100000 + adds;
+        if (idx >= STAGE_BASE / 2)
+        {
+          var r:Int = idx - STAGE_BASE;
+          var q:Int = Math.floor(r / 4);
+          var rem:Int = r - q * 4;
+          z = rem == 3 ? q : q - 1;
+        }
+        else if (idx >= 0 && idx <= 1)
+          z = -100000 + adds;
+        else if (idx >= 0)
+        {
+          // an index among the state's members: keep the order relative to the stage
+          z = 100000 + adds;
+        }
+        var keepCams = cams;
+        o.zIndex = z;
+        stageGrp.add(o);
+        if (keepCams != null && keepCams.length > 0) o.cameras = keepCams;
+        refresh = true;
+      }
+      catch (e:Dynamic)
+      {
+        logErr('add', e);
+      }
+    }
+    if (refresh) stageGrp.refresh();
+  }
+
+  public function g_gameOver(a:Array<Dynamic>):Dynamic
+  {
+    try
+    {
+      ps.health = -1;
+    }
+    catch (e:Dynamic) {}
+    return null;
+  }
+
+  public function g_importScript(a:Array<Dynamic>):Dynamic
+  {
+    return null;
+  }
+
+  public function g_trace(a:Array<Dynamic>):Dynamic
+  {
+    return null;
+  }
+
+  public function g_print(a:Array<Dynamic>):Dynamic
+  {
+    return null;
+  }
+
+  public function g_startVideo(a:Array<Dynamic>):Dynamic
+  {
+    try
+    {
+      core.playVideoByName(Std.string(a[0]));
+    }
+    catch (e:Dynamic) {}
+    return null;
+  }
+
+  public function g_endSong(a:Array<Dynamic>):Dynamic
+  {
+    return null;
+  }
+
+  public function g_nextSong(a:Array<Dynamic>):Dynamic
+  {
+    return null;
+  }
+
+  public function g_playCutscene(a:Array<Dynamic>):Dynamic
+  {
+    return null;
+  }
+
+  public function g_startCutscene(a:Array<Dynamic>):Dynamic
+  {
+    return null;
+  }
+
+  public function g_disableScript(a:Array<Dynamic>):Dynamic
+  {
+    return null;
+  }
+
+  public function g_executeEvent(a:Array<Dynamic>):Dynamic
+  {
+    return null;
+  }
+
+  public function g_switchState(a:Array<Dynamic>):Dynamic
+  {
+    return null;
+  }
+
+  public function g_resetState(a:Array<Dynamic>):Dynamic
+  {
+    return null;
+  }
+
+  public function g_openURL(a:Array<Dynamic>):Dynamic
+  {
+    return null;
+  }
+
+  // ====================================================================
+  // Paths / colours / CoolUtil
+  // ====================================================================
+
+  function imageKey(k:String):String
+  {
+    if (k == null) return null;
+    if (imageMap != null)
+    {
+      var m:Dynamic = ReflectUtil.getAnonymousField(imageMap, k);
+      if (m != null) return m;
+    }
+    return 'bh/' + k;
+  }
+
+  public function path(kind:String, a:Array<Dynamic>):Dynamic
+  {
+    try
+    {
+      var k:String = a.length > 0 && a[0] != null ? Std.string(a[0]) : '';
+      switch (kind)
+      {
+        case 'image':
+          return Paths.image(imageKey(k));
+        case 'getSparrowAtlas':
+          return Paths.getSparrowAtlas(imageKey(k));
+        case 'getPackerAtlas':
+          return Paths.getPackerAtlas(imageKey(k));
+        case 'getFrames':
+          var key:String = imageKey(k);
+          if (Assets.exists(Paths.file('images/' + key + '.xml'))) return Paths.getSparrowAtlas(key);
+          if (Assets.exists(Paths.file('images/' + key + '.txt'))) return Paths.getPackerAtlas(key);
+          return null;
+        case 'sound':
+          return Paths.sound('bh/script/' + k);
+        case 'soundRandom':
+          var lo:Int = Std.int(core.num(a[1], 0));
+          var hi:Int = Std.int(core.num(a[2], 0));
+          return Paths.sound('bh/script/' + k + FlxG.random.int(lo, hi));
+        case 'music':
+          return Paths.music('bh/' + k);
+        case 'inst':
+          return Paths.inst(ps.currentSong.id);
+        case 'voices':
+          return Paths.voices(ps.currentSong.id);
+        case 'font':
+          var fp:String = core.fontPath(k);
+          return fp != null ? fp : Paths.font(k);
+        case 'video':
+          return Paths.videos(k);
+        case 'json':
+          return Paths.json('bh/cne/' + k);
+        case 'txt':
+          return Paths.txt('bh/cne/' + k);
+        case 'xml':
+          return Paths.xml('bh/cne/' + k);
+        case 'file', 'getPath':
+          return Paths.file(k);
+        case 'fragShaderPath', 'frag':
+          return Paths.frag(k);
+        case 'vertShaderPath', 'vert':
+          return Paths.vert(k);
+        case 'getFolderContent':
+          return [];
+        case 'exists':
+          return Assets.exists(k);
+      }
+    }
+    catch (e:Dynamic)
+    {
+      logErr('Paths.' + kind, e);
+    }
+    return null;
+  }
+
+  public function color(kind:String, a:Array<Dynamic>):Dynamic
+  {
+    try
+    {
+      switch (kind)
+      {
+        case 'fromRGB':
+          var al:Int = a.length > 3 ? Std.int(a[3]) : 255;
+          return (al << 24) | (Std.int(a[0]) << 16) | (Std.int(a[1]) << 8) | Std.int(a[2]);
+        case 'fromRGBFloat':
+          var al2:Float = a.length > 3 ? a[3] : 1.0;
+          return (Std.int(al2 * 255) << 24) | (Std.int(a[0] * 255) << 16) | (Std.int(a[1] * 255) << 8) | Std.int(a[2] * 255);
+        case 'fromInt':
+          return Std.int(a[0]);
+        case 'fromString':
+          return core.toColor(a[0], 0xFFFFFFFF);
+        case 'interpolate':
+          var c1:Int = Std.int(a[0]);
+          var c2:Int = Std.int(a[1]);
+          var t:Float = a.length > 2 ? a[2] : 0.5;
+          return lerpColor(c1, c2, t);
+        case 'fromHSB':
+          return hsb(a[0], a[1], a[2], a.length > 3 ? a[3] : 1.0);
+      }
+    }
+    catch (e:Dynamic)
+    {
+      logErr('FlxColor.' + kind, e);
+    }
+    return 0xFFFFFFFF;
+  }
+
+  function lerpColor(c1:Int, c2:Int, t:Float):Int
+  {
+    var a1:Int = (c1 >> 24) & 0xFF;
+    var r1:Int = (c1 >> 16) & 0xFF;
+    var g1:Int = (c1 >> 8) & 0xFF;
+    var b1:Int = c1 & 0xFF;
+    var a2:Int = (c2 >> 24) & 0xFF;
+    var r2:Int = (c2 >> 16) & 0xFF;
+    var g2:Int = (c2 >> 8) & 0xFF;
+    var b2:Int = c2 & 0xFF;
+    return (Std.int(a1 + (a2 - a1) * t) << 24) | (Std.int(r1 + (r2 - r1) * t) << 16) | (Std.int(g1 + (g2 - g1) * t) << 8)
+      | Std.int(b1 + (b2 - b1) * t);
+  }
+
+  function hsb(h:Float, s:Float, b:Float, al:Float):Int
+  {
+    var c:Float = b * s;
+    var hh:Float = (h % 360) / 60;
+    var x:Float = c * (1 - Math.abs(hh % 2 - 1));
+    var r:Float = 0;
+    var g:Float = 0;
+    var bl:Float = 0;
+    if (hh < 1) { r = c; g = x; }
+    else if (hh < 2) { r = x; g = c; }
+    else if (hh < 3) { g = c; bl = x; }
+    else if (hh < 4) { g = x; bl = c; }
+    else if (hh < 5) { r = x; bl = c; }
+    else { r = c; bl = x; }
+    var m:Float = b - c;
+    return (Std.int(al * 255) << 24) | (Std.int((r + m) * 255) << 16) | (Std.int((g + m) * 255) << 8) | Std.int((bl + m) * 255);
+  }
+
+  public function cool(kind:String, a:Array<Dynamic>):Dynamic
+  {
+    try
+    {
+      switch (kind)
+      {
+        case 'fpsLerp':
+          return FlxMath.lerp(a[0], a[1], Math.min(1.0, a[2] * 60 * FlxG.elapsed));
+        case 'boundTo', 'bound':
+          return Math.max(a[1], Math.min(a[2], a[0]));
+        case 'quantize':
+          return Math.round(a[0] * a[1]) / a[1];
+        case 'playMenuSong':
+          return null;
+        case 'coolTextFile':
+          return [];
+        case 'last':
+          var arr:Array<Dynamic> = a[0];
+          return arr == null || arr.length == 0 ? null : arr[arr.length - 1];
+        case 'getDefault':
+          return a[0] == null ? a[1] : a[0];
+        case 'playMusic':
+          return null;
+      }
+    }
+    catch (e:Dynamic)
+    {
+      logErr('CoolUtil.' + kind, e);
+    }
+    return null;
+  }
+
+  // ====================================================================
+  // tweens (tracked, camera zoom aware, character position aware)
+  // ====================================================================
+
+  function trackTween(t:FlxTween):FlxTween
+  {
+    if (t != null) tweens.push(t);
+    if (tweens.length > 400)
+    {
+      var keep:Array<FlxTween> = [];
+      for (x in tweens)
+        if (x != null && !x.finished) keep.push(x);
+      tweens = keep;
+    }
+    return t;
+  }
+
+  function actorEnt(o:Dynamic):Dynamic
+  {
+    if (o == null || !Std.isOfType(o, BaseCharacter)) return null;
+    for (key in core.actorKeys)
+    {
+      var ent:Dynamic = core.actors.get(key);
+      if (ent.char == o) return ent;
+    }
+    return null;
+  }
+
+  public function tw_tween(a:Array<Dynamic>):Dynamic
+  {
+    try
+    {
+      var target:Dynamic = a[0];
+      var values:Dynamic = a[1];
+      var dur:Float = core.num(a[2], 1);
+      var opts:Dynamic = a.length > 3 ? a[3] : null;
+      if (target == null || values == null) return null;
+      if (target == FlxG.camera && ReflectUtil.hasAnonymousField(values, 'zoom'))
+      {
+        // V-Slice re-applies currentCameraZoom every frame: tween that instead
+        var z:Float = ReflectUtil.getAnonymousField(values, 'zoom');
+        ReflectUtil.deleteAnonymousField(values, 'zoom');
+        var self = this;
+        var nt = FlxTween.num(ps.currentCameraZoom, z, dur, opts, function(v:Float) {
+          self.ps.currentCameraZoom = v;
+        });
+        trackTween(nt);
+        if (ReflectUtil.getAnonymousFieldsOf(values).length == 0) return nt;
+        opts = copyOpts(opts);
+      }
+      return trackTween(FlxTween.tween(target, values, dur, opts));
+    }
+    catch (e:Dynamic)
+    {
+      logErr('tween', e);
+    }
+    return null;
+  }
+
+  function copyOpts(o:Dynamic):Dynamic
+  {
+    if (o == null) return null;
+    var c:Dynamic = {};
+    for (k in ReflectUtil.getAnonymousFieldsOf(o))
+      if (k != 'onComplete' && k != 'onUpdate' && k != 'onStart') ReflectUtil.setAnonymousField(c, k, ReflectUtil.getAnonymousField(o, k));
+    return c;
+  }
+
+  public function tw_num(a:Array<Dynamic>):Dynamic
+  {
+    try
+    {
+      return trackTween(FlxTween.num(core.num(a[0], 0), core.num(a[1], 1), core.num(a[2], 1), a.length > 3 ? a[3] : null, a.length > 4 ? a[4] : null));
+    }
+    catch (e:Dynamic)
+    {
+      logErr('tween num', e);
+    }
+    return null;
+  }
+
+  public function tw_color(a:Array<Dynamic>):Dynamic
+  {
+    try
+    {
+      if (a[0] == null) return null;
+      return trackTween(FlxTween.color(a[0], core.num(a[1], 1), Std.int(a[2]), Std.int(a[3]), a.length > 4 ? a[4] : null));
+    }
+    catch (e:Dynamic)
+    {
+      logErr('tween color', e);
+    }
+    return null;
+  }
+
+  public function tw_angle(a:Array<Dynamic>):Dynamic
+  {
+    try
+    {
+      if (a[0] == null) return null;
+      return trackTween(FlxTween.angle(a[0], core.num(a[1], 0), core.num(a[2], 0), core.num(a[3], 1), a.length > 4 ? a[4] : null));
+    }
+    catch (e:Dynamic)
+    {
+      logErr('tween angle', e);
+    }
+    return null;
+  }
+
+  // ====================================================================
+  // new X(...) for Codename classes
+  // ====================================================================
+
+  public function newObj(cls:String, a:Array<Dynamic>):Dynamic
+  {
+    try
+    {
+      switch (cls)
+      {
+        case 'FunkinSprite':
+          var s:FunkinSprite = new FunkinSprite(core.num(a[0], 0), core.num(a[1], 0));
+          if (a.length > 2 && a[2] != null) s.loadGraphic(a[2]);
+          return s;
+        case 'FunkinText':
+          var t:FlxText = new FlxText(core.num(a[0], 0), core.num(a[1], 0), Std.int(core.num(a[2], 0)), a.length > 3 && a[3] != null ? Std.string(a[3]) : '', Std.int(core.num(a[4], 16)));
+          var font:String = core.fontPath('vcr.ttf');
+          if (font != null) t.font = font;
+          if (a.length < 6 || a[5] != false)
+          {
+            t.borderStyle = FlxTextBorderStyle.OUTLINE;
+            t.borderColor = 0xFF000000;
+            t.borderSize = 1;
+          }
+          return t;
+        case 'HudCamera':
+          var c = new FlxCamera();
+          c.bgColor = 0;
+          return c;
+        case 'CustomShader', 'FunkinShader', 'FlxRuntimeShader':
+          return newShader(a.length > 0 ? Std.string(a[0]) : '');
+        case 'FlxPoint':
+          return new FlxBasePoint(core.num(a[0], 0), core.num(a[1], 0));
+        case 'Character':
+          return newChar(core.num(a[0], 0), core.num(a[1], 0), Std.string(a[2]), a.length > 3 && a[3] == true);
+        case 'FlxVideoSprite', 'FlxVideo':
+          var v = new FunkinVideoSprite(core.num(a[0], 0), core.num(a[1], 0));
+          return v;
+        case 'FlxSound':
+          return new FunkinSound();
+        case 'Alphabet':
+          return new FlxText(core.num(a[0], 0), core.num(a[1], 0), 0, a.length > 2 ? Std.string(a[2]) : '', 32);
+      }
+    }
+    catch (e:Dynamic)
+    {
+      logErr('new ' + cls, e);
+    }
+    return null;
+  }
+
+  function newChar(x:Float, y:Float, id:String, isPlayer:Bool):Dynamic
+  {
+    var key:String = core.actorKeyForId(id);
+    if (key != null)
+    {
+      var ent:Dynamic = core.actor(key);
+      if (ent != null) return ent.char;
+    }
+    var ch:BaseCharacter = CharacterDataParser.fetchCharacter(core.charIdFor(id));
+    if (ch == null) return null;
+    ch.resetCharacter(true);
+    ch.x = x - ch.characterOrigin.x;
+    ch.y = y - ch.characterOrigin.y;
+    if (isPlayer) ch.flipX = !ch.getDataFlipX();
+    return ch;
+  }
+
+  // ====================================================================
+  // shaders (Codename CustomShader: uniforms as fields)
+  // ====================================================================
+
+  public function newShader(name:String):Dynamic
+  {
+    var path:String = Paths.frag('bh/' + name);
+    if (!Assets.exists(path)) path = Paths.frag(name);
+    if (!Assets.exists(path))
+    {
+      trace('[BH] missing shader ' + name);
+      return new FlxRuntimeShader(null, null);
+    }
+    var src:String = Assets.getText(path);
+    var vpath:String = Paths.vert('bh/' + name);
+    var vsrc:String = Assets.exists(vpath) ? Assets.getText(vpath) : null;
+    var sh:FlxRuntimeShader = new FlxRuntimeShader(src, vsrc);
+    var types:StringMap<String> = new StringMap();
+    var re = new EReg('uniform\\s+(\\w+)\\s+(\\w+)', 'g');
+    var pos:Int = 0;
+    var s:String = src;
+    while (re.match(s))
+    {
+      types.set(re.matched(2), re.matched(1));
+      s = re.matchedRight();
+    }
+    shaderInfo.push({sh: sh, types: types, vals: new StringMap()});
+    return sh;
+  }
+
+  function infoOf(sh:Dynamic):Dynamic
+  {
+    for (i in shaderInfo)
+      if (i.sh == sh) return i;
+    return null;
+  }
+
+  public function shs(sh:Dynamic, name:String, v:Dynamic):Dynamic
+  {
+    if (sh == null) return v;
+    try
+    {
+      var info:Dynamic = infoOf(sh);
+      var t:String = info != null ? info.types.get(name) : null;
+      if (info != null) info.vals.set(name, v);
+      if (t == null)
+      {
+        if (Std.isOfType(v, Bool)) t = 'bool';
+        else if (Std.isOfType(v, Array)) t = 'vec';
+        else
+          t = 'float';
+      }
+      switch (t)
+      {
+        case 'bool':
+          sh.setBool(name, v == true);
+        case 'int':
+          sh.setInt(name, Std.int(v));
+        case 'float':
+          sh.setFloat(name, v);
+        case 'sampler2D':
+          sh.setSampler2D(name, v);
+        case 'ivec2', 'ivec3', 'ivec4':
+          sh.setIntArray(name, v);
+        case 'bvec2', 'bvec3', 'bvec4':
+          sh.setBoolArray(name, v);
+        default:
+          sh.setFloatArray(name, v);
+      }
+    }
+    catch (e:Dynamic)
+    {
+      logErr('shader ' + name, e);
+    }
+    return v;
+  }
+
+  public function shg(sh:Dynamic, name:String):Dynamic
+  {
+    if (sh == null) return null;
+    var info:Dynamic = infoOf(sh);
+    if (info != null && info.vals.exists(name)) return info.vals.get(name);
+    try
+    {
+      var t:String = info != null ? info.types.get(name) : 'float';
+      if (t == 'float') return sh.getFloat(name);
+      if (t == 'int') return sh.getInt(name);
+      if (t == 'bool') return sh.getBool(name);
+      return sh.getFloatArray(name);
+    }
+    catch (e:Dynamic) {}
+    return null;
+  }
+
+  /** Codename FlxCamera.addShader filters, merged into BHCore's own filters. */
+  public function filtersFor(cam:Dynamic):Array<Dynamic>
+  {
+    var out:Array<Dynamic> = [];
+    for (f in camFilters)
+      if (f.cam == cam) out.push(f.filter);
+    return out;
+  }
+
+  // ====================================================================
+  // Codename-only methods and fields
+  // ====================================================================
+
+  public function cm(o:Dynamic, name:String, a:Array<Dynamic>):Dynamic
+  {
+    if (o == null) return null;
+    try
+    {
+      switch (name)
+      {
+        case 'playAnim':
+          return playAnim(o, a[0], a.length > 1 && a[1] == true, a.length > 2 ? a[2] : null, a.length > 3 && a[3] == true, a.length > 4 ? Std.int(core.num(a[4], 0)) : 0);
+        case 'playSingAnim':
+          if (Std.isOfType(o, BaseCharacter))
+          {
+            o.playSingAnimation(Std.int(core.num(a[0], 0)), false, a.length > 1 && a[1] != null ? Std.string(a[1]) : '');
+            o.holdTimer = 0;
+          }
+          return null;
+        case 'getSingAnim':
+          var dirs = ['singLEFT', 'singDOWN', 'singUP', 'singRIGHT'];
+          return dirs[Std.int(core.num(a[0], 0)) % 4];
+        case 'hasAnim':
+          if (Std.isOfType(o, BaseCharacter)) return o.hasAnimation(a[0]);
+          return o.animation != null && o.animation.exists(a[0]);
+        case 'addAnim':
+          return addAnim(o, a);
+        case 'preventAnim':
+          o.animCancelled = true;
+          return null;
+        case 'addShader':
+          if (Std.isOfType(o, FlxCamera) && a[0] != null)
+          {
+            camFilters.push({cam: o, shader: a[0], filter: new ShaderFilter(a[0])});
+            core.updateFilters();
+          }
+          return null;
+        case 'removeShader':
+          for (f in camFilters.copy())
+            if (f.cam == o && f.shader == a[0]) camFilters.remove(f);
+          core.updateFilters();
+          return null;
+        case 'setFilters':
+          if (Std.isOfType(o, FlxCamera))
+          {
+            for (f in camFilters.copy())
+              if (f.cam == o) camFilters.remove(f);
+            var arr:Array<Dynamic> = a[0];
+            if (arr != null) for (fl in arr)
+              camFilters.push({cam: o, shader: null, filter: fl});
+            core.updateFilters();
+          }
+          return null;
+        case 'getSprite':
+          return prop(a[0]);
+        case 'getCameraPosition':
+          if (Std.isOfType(o, BaseCharacter)) return new FlxBasePoint(o.cameraFocusPoint.x, o.cameraFocusPoint.y);
+          return new FlxBasePoint(o.x, o.y);
+        case 'setIcon', 'getIcon', 'beatHit', 'stepHit', 'measureHit', 'loadSong', 'resetText', 'fixChar', 'getAvatar',
+          'getDisplay', 'getText', 'switchOffset', 'hset':
+          return null;
+        case 'addOffset':
+          return null;
+        case 'getAnimName':
+          if (Std.isOfType(o, BaseCharacter)) return o.getCurrentAnimation();
+          return o.animation != null && o.animation.curAnim != null ? o.animation.curAnim.name : null;
+        case 'isAnimFinished':
+          if (Std.isOfType(o, BaseCharacter)) return o.isAnimationFinished();
+          return o.animation == null || o.animation.curAnim == null || o.animation.curAnim.finished;
+        case 'getNameList':
+          return o.animation != null ? o.animation.getNameList() : [];
+      }
+      return ReflectUtil.callMethod(o, name, a);
+    }
+    catch (e:Dynamic)
+    {
+      logErr('call .' + name, e);
+    }
+    return null;
+  }
+
+  function playAnim(o:Dynamic, anim:String, force:Bool, ctx:Dynamic, reversed:Bool, frame:Int):Dynamic
+  {
+    if (anim == null) return null;
+    if (Std.isOfType(o, BaseCharacter))
+    {
+      var ch:BaseCharacter = o;
+      if (!ch.hasAnimation(anim))
+      {
+        if (StringTools.endsWith(anim, '-alt') && ch.hasAnimation(anim.substr(0, anim.length - 4))) anim = anim.substr(0, anim.length - 4);
+        else
+          return null;
+      }
+      var lock:Bool = ctx == 'LOCK';
+      ch.playAnimation(anim, force, lock, reversed);
+      if (StringTools.startsWith(anim, 'sing') || ctx == 'SING')
+      {
+        ch.holdTimer = 0;
+        var ent = actorEnt(ch);
+        if (ent != null) ent.holdUntil = Conductor.instance.songPosition + Conductor.instance.stepLengthMs * 4;
+      }
+      return null;
+    }
+    if (Std.isOfType(o, StrumlineNote))
+    {
+      var sn:Dynamic = o;
+      switch (anim)
+      {
+        case 'static':
+          sn.playStatic();
+        case 'pressed':
+          sn.playPress();
+        case 'confirm':
+          sn.playConfirm();
+        default:
+          if (sn.animation.exists(anim)) sn.animation.play(anim, force, reversed, frame);
+      }
+      return null;
+    }
+    if (o.animation != null && o.animation.exists(anim))
+    {
+      o.animation.play(anim, force, reversed, frame);
+      return null;
+    }
+    if (Std.isOfType(o, FunkinSprite))
+    {
+      var fs:Dynamic = o;
+      if (fs.hasAnimation != null && fs.hasAnimation(anim)) fs.playAnimation(anim, force, false, reversed);
+    }
+    return null;
+  }
+
+  function addAnim(o:Dynamic, a:Array<Dynamic>):Dynamic
+  {
+    if (o.animation == null) return null;
+    var name:String = a[0];
+    var prefix:String = a[1];
+    var fps:Float = a.length > 2 ? core.num(a[2], 24) : 24;
+    var loop:Bool = a.length > 3 && a[3] == true;
+    var indices:Array<Int> = a.length > 5 ? a[5] : null;
+    if (indices != null && indices.length > 0) o.animation.addByIndices(name, prefix, indices, '', fps, loop);
+    else
+      o.animation.addByPrefix(name, prefix, fps, loop);
+    return null;
+  }
+
+  function isAnon(o:Dynamic):Bool
+  {
+    return ReflectUtil.isObject(o) && ReflectUtil.getClassNameOf(o) == 'Unknown';
+  }
+
+  public function cf(o:Dynamic, name:String):Dynamic
+  {
+    if (o == null) return null;
+    try
+    {
+      if (isAnon(o))
+      {
+        return ReflectUtil.getAnonymousField(o, name);
+      }
+      if (Std.isOfType(o, BaseCharacter)) return charField(o, name);
+      if (Std.isOfType(o, NoteSprite)) return noteField(o, name);
+      if (Std.isOfType(o, StrumlineNote))
+      {
+        switch (name)
+        {
+          case 'strumID', 'ID', 'noteData':
+            return o.direction;
+        }
+      }
+      if (Std.isOfType(o, FlxCamera))
+      {
+        switch (name)
+        {
+          case 'downscroll':
+            return Preferences.downscroll;
+          case 'zoom':
+            return o == FlxG.camera ? ps.currentCameraZoom : o.zoom;
+        }
+      }
+      if (name == 'zoomFactor') return 1.0;
+      return ReflectUtil.getProperty(o, name);
+    }
+    catch (e:Dynamic)
+    {
+      logErr('get .' + name, e);
+    }
+    return null;
+  }
+
+  public function cfs(o:Dynamic, name:String, v:Dynamic):Dynamic
+  {
+    if (o == null) return v;
+    try
+    {
+      if (isAnon(o))
+      {
+        ReflectUtil.setAnonymousField(o, name, v);
+        return v;
+      }
+      if (Std.isOfType(o, BaseCharacter))
+      {
+        switch (name)
+        {
+          case 'idleSuffix':
+            o.idleSuffix = v;
+          case 'danceOnBeat':
+            var ent = actorEnt(o);
+            if (ent != null) ent.noDance = v == false;
+          case 'curCharacter', 'cameraOffset', 'globalOffset', 'isPlayer', 'stunned', 'lastHit', 'holdTime', 'iconColor', 'debugMode', 'isGF':
+          default:
+            ReflectUtil.setProperty(o, name, v);
+        }
+        return v;
+      }
+      if (Std.isOfType(o, FlxCamera) && name == 'zoom')
+      {
+        if (o == FlxG.camera) ps.currentCameraZoom = v;
+        else
+          o.zoom = v;
+        return v;
+      }
+      if (name == 'zoomFactor' || name == 'downscroll') return v;
+      ReflectUtil.setProperty(o, name, v);
+    }
+    catch (e:Dynamic)
+    {
+      logErr('set .' + name, e);
+    }
+    return v;
+  }
+
+  function charField(ch:Dynamic, name:String):Dynamic
+  {
+    switch (name)
+    {
+      case 'curCharacter':
+        return core.cneCharName(ch);
+      case 'cameraOffset':
+        var ent = actorEnt(ch);
+        if (ent == null) return new FlxBasePoint(0, 0);
+        if (ent.camOff == null) ent.camOff = new FlxBasePoint(0, 0);
+        return ent.camOff;
+      case 'globalOffset':
+        return new FlxBasePoint(0, 0);
+      case 'isPlayer':
+        return ch.characterType == CharacterType.BF;
+      case 'isGF':
+        return ch.characterType == CharacterType.GF;
+      case 'stunned', 'debugMode':
+        return false;
+      case 'lastHit':
+        return -5000;
+      case 'holdTime':
+        return 4;
+      case 'danceOnBeat':
+        var ent = actorEnt(ch);
+        return ent == null || ent.noDance != true;
+      case 'idleSuffix':
+        return ch.idleSuffix;
+      case 'iconColor':
+        return 0xFFFFFFFF;
+      case 'animateAtlas', 'xml', 'playerOffsets', 'animOffsets':
+        return null;
+    }
+    return ReflectUtil.getProperty(ch, name);
+  }
+
+  function noteField(n:Dynamic, name:String):Dynamic
+  {
+    switch (name)
+    {
+      case 'strumTime':
+        return n.strumTime;
+      case 'noteData', 'strumID':
+        return n.direction;
+      case 'isSustainNote':
+        return false;
+      case 'mustPress':
+        return n.noteData.getMustHitNote();
+      case 'noteType':
+        return n.noteData.kind;
+      case 'sustainLength':
+        return n.length;
+      case 'wasGoodHit':
+        return n.hasBeenHit;
+      case 'tooLate':
+        return n.hasMissed;
+      case 'avoid':
+        return false;
+      case 'strumLine':
+        var pi:Int = Std.int(core.num(core.f(core.cfg, 'P'), 1));
+        var oi:Int = Std.int(core.num(core.f(core.cfg, 'O'), 0));
+        return slWrapper(n.noteData.getMustHitNote() ? pi : oi);
+      case 'extra':
+        return new StringMap();
+      case 'noteTypeID':
+        return 0;
+      case 'nextNote', 'prevNote', 'sustainParent', 'nextSustain', 'splash', 'strum', 'holdCover':
+        return null;
+    }
+    return ReflectUtil.getProperty(n, name);
+  }
+}
