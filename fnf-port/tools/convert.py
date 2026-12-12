@@ -63,12 +63,19 @@ def fix_name(rel):
     return rel
 
 
+def ascii_name(rel):
+    import unicodedata
+    out = unicodedata.normalize('NFKD', rel).encode('ascii', 'ignore').decode('ascii')
+    return out or 'img'
+
+
 class ImageRef:
     def __init__(self, src, png, xml, rel):
         self.src = src
         self.png = png
         self.xml = xml
-        self.rel = rel  # path relative to images/, real case, no extension
+        # path relative to images/, no extension; ASCII only: V-Slice does not find 'montaña.png' on every platform
+        self.rel = ascii_name(rel)
         self.vslice_path = '%s/%s' % (PREFIX, rel)
         src.need_image(self)
         src.path_info[self.vslice_path] = (self, 1.0)
@@ -821,7 +828,7 @@ class Converter:
         for name in sorted(self.used_videos):
             vp = find_ci_path(mod, 'videos/%s.mp4' % name)
             if vp and os.path.isfile(vp):
-                self.media_jobs.append((media.video_job, vp, os.path.join(out, 'videos', name + '.mp4')))
+                self.media_jobs.append((media.video_job, vp, os.path.join(out, 'videos', 'videos', name + '.mp4')))  # V-Slice reads videos:assets/videos/videos/
             else:
                 self.log('runtime asset missing: videos/%s.mp4' % name)
         for key, srcf in sorted(self.script_sounds.items()):
