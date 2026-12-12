@@ -11,6 +11,7 @@ import flixel.util.FlxTimer;
 import flixel.addons.display.FlxRuntimeShader;
 import openfl.filters.ShaderFilter;
 import haxe.Json;
+import StringTools;
 import haxe.ds.StringMap;
 import funkin.Conductor;
 import funkin.audio.FunkinSound;
@@ -2192,11 +2193,12 @@ class BHCore extends Module
     var h:Array<Dynamic> = [];
     for (key in shaders.keys())
     {
-      var active:Bool;
-      if (key == 'saturation') active = num(shaderValues.get('sat'), 1) != 1 || num(shaderValues.get('contrast'), 1) != 1;
+      // never name a local like a Module field (active, state...): the script interpreter writes the field
+      var fxOn:Bool = false;
+      if (key == 'saturation') fxOn = num(shaderValues.get('sat'), 1) != 1 || num(shaderValues.get('contrast'), 1) != 1;
       else
-        active = num(shaderValues.get(key), 1) != 1;
-      if (!active) continue;
+        fxOn = num(shaderValues.get(key), 1) != 1;
+      if (!fxOn) continue;
       var fl:Array<Dynamic> = shaderFilters.get(key);
       g.push(fl[0]);
       if (!mobile) h.push(fl[1]);
