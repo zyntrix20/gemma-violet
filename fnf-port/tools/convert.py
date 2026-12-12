@@ -919,9 +919,19 @@ class Converter:
             with open(dst + '.xml', 'w', encoding='utf-8') as f:
                 f.write(txt)
 
+        # only copies that some data file really references (fit_character supersedes the first guess)
+        blob = []
+        for dp, _, fs in os.walk(os.path.join(self.out, 'data')):
+            for fn in fs:
+                if fn.endswith('.json'):
+                    with open(os.path.join(dp, fn), encoding='utf-8') as fh:
+                        blob.append(fh.read())
+        blob = '\n'.join(blob)
+        jobs = [j for j in self.src.scaled_jobs.items() if '"%s/%s"' % (PREFIX, j[1][2]) in blob]
+        self.log('scaled copies: %d of %d referenced' % (len(jobs), len(self.src.scaled_jobs)))
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max(2, os.cpu_count() or 2)) as ex:
-            list(ex.map(scale_job, list(self.src.scaled_jobs.items())))
+            list(ex.map(scale_job, jobs))
 
     def write_icons(self):
         for icon, info in self.icons.items():
