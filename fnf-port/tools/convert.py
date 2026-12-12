@@ -22,7 +22,8 @@ from convert_chars import CneCharacter, compute_variant, codename_camera  # noqa
 
 # Largest texture side of the port. Phones guarantee 4096 and run out of memory long before that:
 # bigger atlases are downscaled and every user of them (characters, props...) compensates its scale.
-MAX_TEX = int(os.environ.get('BH_MAX_TEX', '2048'))
+# 16384 = GL_MAX_TEXTURE_SIZE of current phones (Adreno 740): only textures larger than that get resampled
+MAX_TEX = int(os.environ.get('BH_MAX_TEX', '16384'))
 
 MOD_ID = 'bikini-horrors'
 PREFIX = 'bh'
@@ -76,7 +77,7 @@ class ImageRef:
         self.xml = xml
         # path relative to images/, no extension; ASCII only: V-Slice does not find 'montaña.png' on every platform
         self.rel = ascii_name(rel)
-        self.vslice_path = '%s/%s' % (PREFIX, rel)
+        self.vslice_path = '%s/%s' % (PREFIX, self.rel)
         src.need_image(self)
         src.path_info[self.vslice_path] = (self, 1.0)
 
@@ -795,6 +796,60 @@ class Converter:
         with open(os.path.join(out, '..', 'script-partial.txt'), 'w', encoding='utf-8') as f:
             f.write('\n'.join(self.script_partial) + '\n')
 
+    # pre-song cutscene videos of the mod's freeplay (data/states/FreeplayV2.hx + shop_data/behaviour.hx)
+    SONG_CUTSCENES = {'pool-parti': 'pizza_tower', 'for-you-someday': 'for-you-someday', 'fertility': 'fertility-5',
+                      'kaka': 'vent-art', 'steamunlocked': 'sirope/cinematicaintrosirope',
+                      'online.bob': 'SiNoLesGustaComanPito', 'la-odisea-de-cobalea': 'rika-era-el-impostor',
+                      'perdizone': 'perdizone_intro'}
+
+    def write_intro(self, wjson, copy):
+        """The mod's loading screen (data/states/StartCredits.hx): title card, credits, intro music, cutscene."""
+        mod = self.src.mod
+        cards = {}
+        tp = find_ci_path(mod, 'data/config/tcards.json')
+        if tp:
+            try:
+                cards = {k.lower(): v for k, v in json.load(open(tp, encoding='utf-8')).items()}
+            except Exception as e:
+                self.log('tcards.json: %s' % e)
+        intro = {}
+        for song in self.songs:
+            names = [str(song.meta.get('name', '')).lower(), song.folder.lower(), song.song_id.lower()]
+            entry = {}
+            for n in names:
+                if not n:
+                    continue
+                if 'credits' not in entry and n in cards:
+                    entry['credits'] = cards[n]
+                if 'img' not in entry:
+                    ip = find_ci_path(mod, 'images/tcards/%s.png' % n)
+                    if ip and os.path.isfile(ip):
+                        copy('images/tcards/%s.png' % os.path.basename(ip)[:-4], 'images/bh/tcards/%s.png' % song.song_id)
+                        entry['img'] = 'bh/tcards/%s' % song.song_id
+                if 'music' not in entry:
+                    mp = find_ci_path(mod, 'music/intros/%s.ogg' % n)
+                    if mp and os.path.isfile(mp):
+                        self.media_jobs.append((media.audio_job, mp, os.path.join(self.out, 'music', 'bhintros', song.song_id + '.ogg')))
+                        entry['music'] = 'bhintros/' + song.song_id
+                if 'cutscene' not in entry and n in self.SONG_CUTSCENES:
+                    v = self.SONG_CUTSCENES[n]
+                    vp = find_ci_path(mod, 'videos/%s.mp4' % v)
+                    if vp and os.path.isfile(vp):
+                        self.media_jobs.append((media.video_job, vp, os.path.join(self.out, 'videos', 'videos', 'bhcut', song.song_id + '.mp4')))
+                        entry['cutscene'] = 'bhcut/' + song.song_id
+            if entry.get('img') or entry.get('credits'):
+                intro[song.song_id] = entry
+        for img in ('bg', 'guater'):
+            copy('images/tcards/%s.png' % img, 'images/bh/tcards/%s.png' % img)
+        copy('sounds/bubbles.ogg', 'sounds/bh/bubbles.ogg')
+        copy('shaders/waterDistortion.frag', 'shaders/bh_water.frag')
+        copy('shaders/NebulaGreenscreen.frag', 'shaders/bh_green.frag')
+        vp = find_ci_path(mod, 'videos/bubbleTrans.mp4')
+        if vp:
+            self.media_jobs.append((media.video_job, vp, os.path.join(self.out, 'videos', 'videos', 'bhcut', 'bubbleTrans.mp4')))
+        wjson('data/bh/intro.json', intro)
+        self.log('intro screens: %d songs (%d with a cutscene)' % (len(intro), sum(1 for e in intro.values() if 'cutscene' in e)))
+
     def write_runtime(self, wjson):
         """Scripts of the port, plus the sounds/fonts/shaders/videos/images they use."""
         out = self.out
@@ -833,6 +888,7 @@ class Converter:
                 self.log('runtime asset missing: videos/%s.mp4' % name)
         for key, srcf in sorted(self.script_sounds.items()):
             self.media_jobs.append((media.audio_job, srcf, os.path.join(out, 'sounds', 'bh', key + '.ogg')))
+        self.write_intro(wjson, copy)
         wjson('data/bh/config.json', {'mobile': media.MOBILE, 'maxTexture': MAX_TEX})
         icon = find_ci_path(mod, 'images/menus/icon.png')
         if icon:

@@ -1,0 +1,406 @@
+import flixel.FlxCamera;
+import flixel.FlxSprite;
+import flixel.text.FlxText;
+import flixel.tweens.FlxEase;
+import flixel.tweens.FlxTween;
+import flixel.util.FlxTimer;
+import flixel.addons.display.FlxRuntimeShader;
+import haxe.Json;
+import funkin.audio.FunkinSound;
+import funkin.graphics.video.FunkinVideoSprite;
+import funkin.modding.module.Module;
+import funkin.play.PlayState;
+import funkin.util.TouchUtil;
+import funkin.util.ReflectUtil;
+
+/**
+ * The mod's loading screen before every song (data/states/StartCredits.hx of the original):
+ * title card, credits, intro music and the bubble transition, then the song's cutscene video
+ * (data/states/EnterSongCutscene.hx). A tap, ENTER or SPACE skips the current part.
+ * The countdown waits until it is over; a retry of the same song does not show it again.
+ */
+class BHIntro extends Module
+{
+  var intro:Dynamic = null;
+  var ps:PlayState = null;
+  var shownFor:PlayState = null;
+  var running:Bool = false;
+  var phase:Int = 0; // 1 title card, 2 cutscene
+  var waitInput:Float = 0;
+
+  var cam:FlxCamera = null;
+  var items:Array<FlxSprite> = [];
+  var tweens:Array<FlxTween> = [];
+  var timers:Array<FlxTimer> = [];
+  var music:FunkinSound = null;
+  var water:FlxRuntimeShader = null;
+  var waterTime:Float = 0;
+  var video:FunkinVideoSprite = null;
+  var bubble:FunkinVideoSprite = null;
+  var fade:FlxSprite = null;
+
+  public function new()
+  {
+    super('bh-intro', 50);
+  }
+
+  function loadIntro():Dynamic
+  {
+    if (intro != null) return intro;
+    var path:String = Paths.json('bh/intro');
+    if (!Assets.exists(path)) return null;
+    intro = Json.parse(Assets.getText(path));
+    return intro;
+  }
+
+  public override function onCountdownStart(event)
+  {
+    super.onCountdownStart(event);
+    var inst:PlayState = PlayState.instance;
+    if (inst == null || inst.currentSong == null || running) return;
+    if (shownFor == inst) return; // retry: straight to the song
+    var data:Dynamic = loadIntro();
+    if (data == null) return;
+    var entry:Dynamic = ReflectUtil.getAnonymousField(data, inst.currentSong.id);
+    shownFor = inst;
+    if (entry == null) return;
+    ps = inst;
+    event.cancel();
+    running = true;
+    cam = new FlxCamera();
+    cam.bgColor = 0xFF000000;
+    FlxG.cameras.add(cam, false);
+    showTitleCard(entry);
+  }
+
+  // ------------------------------------------------------------------
+  // title card (StartCredits.hx)
+  // ------------------------------------------------------------------
+
+  function addItem(s:FlxSprite):FlxSprite
+  {
+    s.cameras = [cam];
+    s.scrollFactor.set(0, 0);
+    s.antialiasing = true;
+    items.push(s);
+    ps.add(s);
+    return s;
+  }
+
+  function tw(target:Dynamic, values:Dynamic, dur:Float, delay:Float, done:Void->Void):Void
+  {
+    tweens.push(FlxTween.tween(target, values, dur, {
+      startDelay: delay,
+      onComplete: function(_) {
+        if (running && done != null) done();
+      }
+    }));
+  }
+
+  function wait(sec:Float, done:Void->Void):Void
+  {
+    timers.push(new FlxTimer().start(sec, function(_) {
+      if (running) done();
+    }));
+  }
+
+  function section(label:String, names:Array<Dynamic>):Array<FlxText>
+  {
+    var font:String = Paths.font('KrabbyPatty.otf');
+    var namesStr:String = (names != null && names.length > 0) ? names.join('\n') : '';
+    var t:FlxText = new FlxText(0, 0, 0, label);
+    t.setFormat(font, 45, 0xFF4646FA, 'center');
+    t.updateHitbox();
+    var n:FlxText = new FlxText(0, 0, 0, namesStr);
+    n.setFormat(font, 80, 0xFF4646FA, 'center');
+    n.updateHitbox();
+    var gap:Float = 20;
+    var initY:Float = (FlxG.height / 2) - ((t.height + gap + n.height) / 2);
+    t.y = initY;
+    n.y = t.y + t.height + gap;
+    t.screenCenter(0x01);
+    t.x -= 50;
+    n.x = t.x + (t.width / 2) - (n.width / 2) + 35;
+    t.angle = -10;
+    n.angle = -10;
+    t.alpha = 0;
+    n.alpha = 0;
+    addItem(t);
+    addItem(n);
+    return [t, n];
+  }
+
+  function showTitleCard(entry:Dynamic):Void
+  {
+    var img:String = ReflectUtil.getAnonymousField(entry, 'img');
+    var credits:Dynamic = ReflectUtil.getAnonymousField(entry, 'credits');
+    if (img == null && credits == null)
+    {
+      showCutscene(entry);
+      return;
+    }
+    phase = 1;
+    waitInput = 0;
+
+    var bg:FlxSprite = new FlxSprite(0, 0).loadGraphic(Paths.image('bh/tcards/bg'));
+    bg.updateHitbox();
+    bg.screenCenter();
+    addItem(bg);
+    var guater:FlxSprite = new FlxSprite(0, 0).loadGraphic(Paths.image('bh/tcards/guater'));
+    guater.scale.set(0.7, 0.7);
+    guater.alpha = 0.3;
+    guater.updateHitbox();
+    guater.screenCenter();
+    addItem(guater);
+    var frag:String = Paths.frag('bh_water');
+    if (Assets.exists(frag))
+    {
+      water = new FlxRuntimeShader(Assets.getText(frag));
+      water.setFloat('strength', 0.5);
+      waterTime = FlxG.random.float(100, 1000);
+      water.setFloat('time', waterTime);
+      guater.shader = water;
+      bg.shader = water;
+    }
+
+    var c:Dynamic = credits != null ? credits : {};
+    var mus:Array<FlxText> = section('MUSIC', ReflectUtil.getAnonymousField(c, 'musicians'));
+    var art:Array<FlxText> = section('ART', ReflectUtil.getAnonymousField(c, 'artists'));
+    var code:Array<FlxText> = section('CODING', ReflectUtil.getAnonymousField(c, 'coders'));
+    var chart:Array<FlxText> = section('CHART', ReflectUtil.getAnonymousField(c, 'charters'));
+
+    var portrait:FlxSprite = null;
+    if (img != null && Assets.exists(Paths.image(img)))
+    {
+      portrait = new FlxSprite(0, 0).loadGraphic(Paths.image(img));
+      portrait.screenCenter();
+      addItem(portrait);
+    }
+
+    fade = new FlxSprite(0, 0).makeGraphic(FlxG.width, FlxG.height, 0xFF000000);
+    addItem(fade);
+
+    var mpath:String = ReflectUtil.getAnonymousField(entry, 'music');
+    if (mpath != null)
+    {
+      music = FunkinSound.load(Paths.music(mpath), 1.0, false, false, true);
+    }
+
+    var showPair = function(pair:Array<FlxText>, delay:Float, done:Void->Void) {
+      tw(pair[0], {alpha: 1}, 0.4, delay, null);
+      tw(pair[1], {alpha: 1}, 0.4, delay, done);
+    };
+    var hidePair = function(pair:Array<FlxText>) {
+      tw(pair[0], {alpha: 0}, 0.4, 1.8, null);
+      tw(pair[1], {alpha: 0}, 0.4, 1.8, null);
+    };
+
+    tw(fade, {alpha: 0}, 0.6, 0, function() {
+      tw(fade, {alpha: 1}, 0.5, 1.5, function() {
+        if (portrait != null) portrait.alpha = 0;
+        mus[0].alpha = 1;
+        mus[1].alpha = 1;
+        tw(fade, {alpha: 0}, 0.4, 0, function() {
+          hidePair(mus);
+          showPair(art, 2.2, function() {
+            hidePair(art);
+            showPair(code, 2.2, function() {
+              hidePair(code);
+              showPair(chart, 2.2, function() {
+                FunkinSound.playOnce(Paths.sound('bh/bubbles'), 1.0);
+                startBubble();
+                tw(fade, {alpha: 1}, 0.6, 1.5, function() {
+                  wait(1.0, function() {
+                    endTitleCard(entry);
+                  });
+                });
+              });
+            });
+          });
+        });
+      });
+    });
+  }
+
+  function startBubble():Void
+  {
+    var path:String = Paths.videos('bhcut/bubbleTrans');
+    if (!Assets.exists(path)) return;
+    bubble = new FunkinVideoSprite(0, 0);
+    bubble.antialiasing = true;
+    var gfrag:String = Paths.frag('bh_green');
+    if (Assets.exists(gfrag)) bubble.shader = new FlxRuntimeShader(Assets.getText(gfrag));
+    bubble.bitmap.onFormatSetup.add(function() {
+      if (bubble == null || bubble.bitmap == null || bubble.bitmap.bitmapData == null) return;
+      bubble.setGraphicSize(FlxG.width, FlxG.height);
+      bubble.updateHitbox();
+      bubble.screenCenter();
+    });
+    bubble.visible = false;
+    addItem(bubble);
+    if (bubble.load(path))
+    {
+      bubble.play();
+      wait(0.05, function() {
+        if (bubble != null) bubble.visible = true;
+      });
+    }
+  }
+
+  function clearItems():Void
+  {
+    for (t in tweens)
+      if (t != null) t.cancel();
+    for (t in timers)
+      if (t != null) t.cancel();
+    tweens = [];
+    timers = [];
+    if (bubble != null)
+    {
+      bubble.stop();
+      bubble = null;
+    }
+    for (s in items)
+    {
+      if (s == null) continue;
+      ps.remove(s, true);
+      s.destroy();
+    }
+    items = [];
+    fade = null;
+    water = null;
+  }
+
+  function endTitleCard(entry:Dynamic):Void
+  {
+    if (music != null)
+    {
+      music.stop();
+      music = null;
+    }
+    clearItems();
+    showCutscene(entry);
+  }
+
+  // ------------------------------------------------------------------
+  // cutscene video (EnterSongCutscene.hx)
+  // ------------------------------------------------------------------
+
+  function showCutscene(entry:Dynamic):Void
+  {
+    var name:String = ReflectUtil.getAnonymousField(entry, 'cutscene');
+    var path:String = name != null ? Paths.videos(name) : null;
+    if (path == null || !Assets.exists(path))
+    {
+      finish();
+      return;
+    }
+    phase = 2;
+    waitInput = 0;
+    // black frame behind the video so letterboxed sides stay black
+    var back:FlxSprite = new FlxSprite(0, 0).makeGraphic(FlxG.width, FlxG.height, 0xFF000000);
+    addItem(back);
+    video = new FunkinVideoSprite(0, 0);
+    video.antialiasing = true;
+    video.bitmap.onFormatSetup.add(function() {
+      if (video == null || video.bitmap == null || video.bitmap.bitmapData == null) return;
+      var bw:Float = video.bitmap.bitmapData.width;
+      var bh:Float = video.bitmap.bitmapData.height;
+      var scale:Float = Math.min(FlxG.width / bw, FlxG.height / bh);
+      video.setGraphicSize(Std.int(bw * scale), Std.int(bh * scale));
+      video.updateHitbox();
+      video.screenCenter();
+    });
+    video.bitmap.onEndReached.add(function() {
+      if (running && phase == 2) finish();
+    });
+    addItem(video);
+    if (video.load(path)) video.play();
+    else
+      finish();
+  }
+
+  function finish():Void
+  {
+    if (!running) return;
+    running = false;
+    phase = 0;
+    if (music != null)
+    {
+      music.stop();
+      music = null;
+    }
+    if (video != null)
+    {
+      video.stop();
+      video = null;
+    }
+    clearItems();
+    if (cam != null)
+    {
+      if (FlxG.cameras.list.indexOf(cam) >= 0) FlxG.cameras.remove(cam, true);
+      cam = null;
+    }
+    var inst:PlayState = ps;
+    ps = null;
+    if (inst != null && inst == PlayState.instance) inst.startCountdown();
+  }
+
+  public override function onUpdate(event)
+  {
+    super.onUpdate(event);
+    if (!running) return;
+    if (ps == null || ps != PlayState.instance)
+    {
+      running = false;
+      clearItemsSafe();
+      return;
+    }
+    if (water != null)
+    {
+      waterTime += event.elapsed;
+      water.setFloat('time', waterTime);
+    }
+    waitInput += event.elapsed;
+    if (waitInput < 0.25) return;
+    var skip:Bool = FlxG.keys.justPressed.ENTER || FlxG.keys.justPressed.SPACE || TouchUtil.justPressed;
+    if (!skip) return;
+    waitInput = 0;
+    if (phase == 1)
+    {
+      var data:Dynamic = loadIntro();
+      var entry:Dynamic = data != null ? ReflectUtil.getAnonymousField(data, ps.currentSong.id) : null;
+      endTitleCard(entry != null ? entry : {});
+    }
+    else
+      finish();
+  }
+
+  function clearItemsSafe():Void
+  {
+    for (t in tweens)
+      if (t != null) t.cancel();
+    for (t in timers)
+      if (t != null) t.cancel();
+    tweens = [];
+    timers = [];
+    items = [];
+    if (music != null) music.stop();
+    music = null;
+    if (video != null) video.stop();
+    video = null;
+    if (bubble != null) bubble.stop();
+    bubble = null;
+    if (cam != null && FlxG.cameras.list.indexOf(cam) >= 0) FlxG.cameras.remove(cam, true);
+    cam = null;
+    ps = null;
+  }
+
+  public override function onStateChangeBegin(event)
+  {
+    super.onStateChangeBegin(event);
+    if (running) clearItemsSafe();
+    running = false;
+    phase = 0;
+  }
+}

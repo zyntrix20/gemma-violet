@@ -99,6 +99,7 @@ class BHCore extends Module
   var hudFilters:Array<Dynamic>;
   var videos:StringMap<FunkinVideoSprite>;
   var currentVideo:FunkinVideoSprite = null;
+  var videoBack:FlxSprite = null;
   var camVideo:FlxCamera = null;
   var drainOn:Bool = false;
   var drainAmount:Float = 0.01;
@@ -273,6 +274,7 @@ class BHCore extends Module
       FlxG.cameras.remove(camVideo, true);
       camVideo = null;
     }
+    videoBack = null;
     clearTimeline();
     tl = null;
     FlxG.camera.filters = [];
@@ -807,6 +809,7 @@ class BHCore extends Module
       if (p.zf != 1) applyZoomFactor(p);
 
     updateTimeline();
+    if (videoBack != null) videoBack.visible = currentVideo != null && currentVideo.visible;
     if (hudAlphaUsed) applyHudAlpha();
     if (coverer != null && coverer.visible)
     {
@@ -2169,6 +2172,18 @@ class BHCore extends Module
       camVideo = new FlxCamera();
       camVideo.bgColor = 0;
       FlxG.cameras.insert(camVideo, FlxG.cameras.list.indexOf(ps.camHUD), false);
+      // full-screen black frame behind the videos: letterboxed sides stay black
+      videoBack = new FlxSprite(0, 0).makeGraphic(FlxG.width, FlxG.height, 0xFF000000);
+      videoBack.scrollFactor.set(0, 0);
+      videoBack.cameras = [camVideo];
+      videoBack.visible = false;
+      var firstVid:Int = ps.members.length;
+      for (vid in videos)
+      {
+        var i:Int = ps.members.indexOf(vid);
+        if (i >= 0 && i < firstVid) firstVid = i;
+      }
+      ps.insert(firstVid, videoBack);
       for (vid in videos)
         vid.cameras = [camVideo];
     }

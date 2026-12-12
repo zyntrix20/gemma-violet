@@ -5,6 +5,8 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
 MOBILE = os.environ.get('BH_MOBILE', '1') != '0'
+# Videos keep their original quality unless BH_VIDEO_REENCODE=1.
+REENCODE_VIDEO = os.environ.get('BH_VIDEO_REENCODE', '0') == '1'
 VIDEO_HEIGHT = int(os.environ.get('BH_VIDEO_HEIGHT', '480'))
 
 
@@ -32,7 +34,7 @@ def audio_job(src, dst):
 
 def video_job(src, dst):
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    if not MOBILE:
+    if not (MOBILE and REENCODE_VIDEO):
         shutil.copyfile(src, dst)
         return True
     cmd = ['ffmpeg', '-v', 'error', '-y', '-i', src,
