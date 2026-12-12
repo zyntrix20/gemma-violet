@@ -627,7 +627,8 @@ class SongPort:
         sc_dir = os.path.join(self.sdir, 'scripts')
         if os.path.isdir(sc_dir):
             for fn in sorted(os.listdir(sc_dir)):
-                if fn.endswith('.hx'):
+                # titlecard.hx: the pre-song title card, done by BHIntro for every song
+                if fn.endswith('.hx') and fn.lower() != 'titlecard.hx':
                     scripts.append('songs/%s/scripts/%s' % (self.folder, fn))
         asts = [(r, conv.script_ast(r)) for r in scripts]
         asts = [(r, a) for r, a in asts if a is not None]

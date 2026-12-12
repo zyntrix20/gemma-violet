@@ -71,6 +71,7 @@ class BHCne extends Module
   var hudOn:Bool = false;
 
   var slWrap:Array<Dynamic> = [];
+  var comboStub:Dynamic = null;
   var strumBase:Array<Dynamic> = [];
   var pending:Array<Dynamic> = [];
   var owned:Array<Dynamic> = [];
@@ -845,7 +846,14 @@ class BHCne extends Module
         case 'accuracyTxt':
           return accuracyTxt;
         case 'comboGroup':
-          return ps.comboPopUps;
+          // V-Slice pops ratings itself: a stand-in the scripts can move and iterate
+          if (comboStub == null) comboStub = {x: 0, y: 0, alpha: 1, visible: true, members: [], length: 0,
+            setPosition: function(x, y) {}, forEachAlive: function(f) {}, forEach: function(f) {}, add: function(o) {
+              return o;
+            }, remove: function(o, s) {
+              return o;
+            }, cameras: null};
+          return comboStub;
         case 'inst':
           return FlxG.sound.music;
         case 'vocals':
@@ -1158,8 +1166,49 @@ class BHCne extends Module
     return null;
   }
 
+  /** Codename importScript(): the generated module of that script (it already gets the callbacks). */
   public function g_importScript(a:Array<Dynamic>):Dynamic
   {
+    try
+    {
+      var rel:String = Std.string(a[0]);
+      if (!StringTools.endsWith(rel, '.hx')) rel += '.hx';
+      rel = rel.substr(0, rel.length - 3);
+      var id:String = 'bhs-';
+      var sep:Bool = false;
+      var started:Bool = false;
+      for (i in 0...rel.length)
+      {
+        var c:String = rel.charAt(i);
+        var ok:Bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        if (ok)
+        {
+          if (sep && started) id += '-';
+          id += c.toLowerCase();
+          sep = false;
+          started = true;
+        }
+        else
+          sep = true;
+      }
+      var m:Dynamic = ModuleHandler.getModule(id);
+      if (m == null) return null;
+      return {
+        call: function(n:String, ?args:Array<Dynamic>) {
+          return m.bhCall(n, args == null ? [] : args);
+        },
+        get: function(n:String) {
+          return m.bhGet(n);
+        },
+        set: function(n:String, v:Dynamic) {
+          return m.bhSet(n, v);
+        }
+      };
+    }
+    catch (e:Dynamic)
+    {
+      logErr('importScript', e);
+    }
     return null;
   }
 

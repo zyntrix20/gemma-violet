@@ -97,7 +97,7 @@ CNE_FIELDS = {'curCharacter', 'cameraOffset', 'globalOffset', 'isPlayer', 'stunn
               'noteType', 'strumTime', 'sustainLength', 'isSustainNote', 'noteData', 'mustPress',
               'strumLine', 'wasGoodHit', 'tooLate', 'avoid', 'latePressWindow', 'earlyPressWindow',
               'nextNote', 'prevNote', 'sustainParent', 'nextSustain', 'noteTypeID', 'splash', 'strum',
-              'holdCover', 'canBeHit', 'maxHealth', 'controls', 'currentMode', 'nativeAnim'}
+              'holdCover', 'canBeHit', 'maxHealth', 'controls', 'currentMode', 'nativeAnim', 'zoom'}
 # event/anon objects keep these names; only real objects need the helper
 SAFE_EVENT_ROOTS = set()
 SHADER_NATIVE = {'data', 'glFragmentSource', 'glVertexSource', 'bitmap', 'glProgram', 'precisionHint',
@@ -423,6 +423,10 @@ class Transpiler:
             sp = self.special_field(e, sc)
             if sp is not None:
                 return ('set', sp, 'bh.cs(%s, %%s)' % hx_str(f)) if sp.startswith('bh.cg(') else ('plain', sp)
+            if base[0] == 'EIdent' and (self.is_static_root(base[2], sc) or base[2] in (
+                    'window', 'WindowUtils', 'Note', 'PauseSubState', 'FunkinSave', 'Highscore', 'DiscordUtil',
+                    'GameOverSubstate', 'Framerate', 'Main', 'Flags', 'NativeAPI', 'CoolUtil', 'ModState')):
+                return ('set', 'null', '(%s)')   # engine statics the port does not have: no-op
             b = self.expr(base, sc)
             if f in ('x', 'y') and self.is_char_expr(base, sc):
                 return ('set', 'bh.ch%s(%s)' % (f, b), 'bh.chs%s(%s, %%s)' % (f, b))
@@ -462,7 +466,7 @@ class Transpiler:
     def is_shader_expr(self, e, sc):
         while e[0] == 'EParent':
             e = e[2]
-        if e[0] == 'EIdent' and e[2] in self.shader_vars:
+        if e[0] == 'EIdent' and (e[2] in self.shader_vars or 'shader' in e[2].lower()):
             return True
         if e[0] == 'EField' and e[3] == 'shader':
             return True
