@@ -48,8 +48,8 @@ def load_overrides():
     return _OVERRIDES
 
 
-SONG_STYLES = {'rumbeling': 'bh-combat', 'carmaland': 'bh-carma', 'carmaland-retake': 'bh-carma',
-               'flintstone': 'bh-flintstone', 'rempalago': 'bh-rempalago'}
+# The player asked for the stock V-Slice note skin in every song (special note kinds keep their look).
+SONG_STYLES = {}
 
 
 class Actor:
@@ -72,7 +72,7 @@ class SongPort:
         self.conv = conv
         self.folder = folder
         self.song_id = song_id
-        self.note_style = SONG_STYLES.get(song_id, 'bh-default')
+        self.note_style = SONG_STYLES.get(song_id, 'funkin')
         self.meta = meta
         self.ok = False
         self.sdir = os.path.join(conv.src.mod, 'songs', folder)
