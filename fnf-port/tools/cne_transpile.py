@@ -88,7 +88,7 @@ CNE_METHODS = {'shuffle', 'getObject', 'playAnim', 'playSingAnim', 'getSingAnim'
                'getAnimName', 'isAnimFinished', 'getNameList', 'fixChar', 'getAvatar', 'getText', 'getDisplay',
                'setup', 'updateBar', 'getByName_cne', 'hset', 'resize', 'load', 'getObject', 'getProperty',
                'setProperty', 'addByPrefix_cne', 'centerOffsets_cne', 'getStrumOrder', 'play_video'}
-CNE_FIELDS = {'curCharacter', 'cameraOffset', 'globalOffset', 'isPlayer', 'stunned', 'lastHit', 'holdTime',
+CNE_FIELDS = {'copyStrumAngle', 'curCharacter', 'cameraOffset', 'globalOffset', 'isPlayer', 'stunned', 'lastHit', 'holdTime',
               'danceOnBeat', 'iconColor', 'animateAtlas', 'debugMode', 'isGF', 'playerOffsets', 'animOffsets',
               'zoomFactor', 'zoomMultiplier', 'beatInterval', 'beatOffset', 'skipNegativeBeats', 'lastAnimContext', 'singAnims',
               'strumScale', 'vocals', 'characters', 'cpu', 'animSuffix', 'downscroll', 'strumID', 'iNumber',
@@ -732,6 +732,8 @@ class Transpiler:
         s2.names.add(v)
         if self.is_char_list(it):
             self.char_names.add(v)
+        if it[0] != 'EBinop' or it[2] != '...':
+            its = 'bh.iter(%s)' % its   # strumline wrappers, groups, arrays alike
         return 'for (l_%s in %s) %s' % (v, its, self.sub(body, s2))
 
     def x_EForGen(self, e, sc, stmt):

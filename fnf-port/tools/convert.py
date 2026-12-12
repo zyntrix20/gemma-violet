@@ -1002,6 +1002,16 @@ class Converter:
                 fh.write(code)
         if not self.gen_code:
             return
+        # data/config/*.json|txt the scripts read (Paths.json('config/x'), Assets.getText)
+        cfg_src = find_ci_path(mod, 'data/config')
+        if cfg_src and os.path.isdir(cfg_src):
+            for dp, _, fs in os.walk(cfg_src):
+                for fn in fs:
+                    if fn.lower().endswith(('.json', '.txt')):
+                        sp = os.path.join(dp, fn)
+                        dst = os.path.join(out, 'data/bh/cne/config', os.path.relpath(sp, cfg_src))
+                        os.makedirs(os.path.dirname(dst), exist_ok=True)
+                        shutil.copyfile(sp, dst)
         wjson('data/bh/imagemap.json', self.cne_images)
         wjson('data/bh/chars.json', self.cne_chars)
         idir = os.path.join(mod, 'images')

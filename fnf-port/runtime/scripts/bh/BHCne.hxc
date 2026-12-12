@@ -1019,6 +1019,21 @@ class BHCne extends Module
   }
 
   /** Static field of an engine class the port does not have. */
+  /** What a `for (x in v)` of a script walks: arrays, strumline wrappers, groups. */
+  public function iter(v:Dynamic):Dynamic
+  {
+    if (v == null) return [];
+    if (Std.isOfType(v, Array)) return v;
+    var m:Dynamic = null;
+    try
+    {
+      m = isAnon(v) ? ReflectUtil.getAnonymousField(v, 'members') : (Std.isOfType(v, FlxBasic) ? v.members : null);
+    }
+    catch (e:Dynamic) {}
+    if (m != null && Std.isOfType(m, Array)) return m;
+    return v; // maps, iterators, ranges: left to the script engine
+  }
+
   public function sf(cls:String, f:String):Dynamic
   {
     try
@@ -1046,6 +1061,11 @@ class BHCne extends Module
     try
     {
       if (cls == 'Assets' && f == 'exists') return args.length > 0 && Assets.exists(Std.string(args[0]));
+      if (cls == 'Assets' && f == 'getText')
+      {
+        var p:String = args.length > 0 && args[0] != null ? Std.string(args[0]) : '';
+        return p != '' && Assets.exists(p) ? Assets.getText(p) : null;
+      }
       if (cls == 'Options') return null;
       if (cls == 'Reflect' || cls == 'Type')
       {
@@ -1381,6 +1401,7 @@ class BHCne extends Module
         case 'xml':
           return Paths.xml('bh/cne/' + k);
         case 'file', 'getPath':
+          if (StringTools.startsWith(k, 'data/config/')) return Paths.file('data/bh/cne/config/' + k.substr(12));
           return Paths.file(k);
         case 'fragShaderPath', 'frag':
           return Paths.frag(k);
@@ -2123,7 +2144,7 @@ class BHCne extends Module
           o.zoom = v;
         return v;
       }
-      if (name == 'zoomFactor' || name == 'downscroll' || name == 'zoomMultiplier') return v;
+      if (name == 'zoomFactor' || name == 'downscroll' || name == 'zoomMultiplier' || name == 'copyStrumAngle') return v;
       ReflectUtil.setProperty(o, name, v);
     }
     catch (e:Dynamic)
