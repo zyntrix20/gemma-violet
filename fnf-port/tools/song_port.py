@@ -308,6 +308,58 @@ class SongPort:
         self.conv.notekinds[kind] = flags
         return kind
 
+    @staticmethod
+    def fold_six(notes, window=3.0, max_chord=3):
+        """6 lanes -> 4 playable lanes (V-Slice has 4 and a phone has 4 buttons).
+
+        Notes sharing a moment form a chord. The 4 base lanes keep their place; each extra lane (4, 5)
+        moves to the nearest free lane (4 -> left side, 5 -> right side) so that nothing is stacked,
+        and a chord never exceeds `max_chord` notes (extra-lane notes go first). Returns
+        (notes, moved, dropped); the input notes are not modified.
+        """
+        order = sorted(notes, key=lambda n: fnum(n.get('time'), 0.0))
+        out, moved, dropped = [], 0, 0
+        i = 0
+        while i < len(order):
+            t0 = fnum(order[i].get('time'), 0.0)
+            j = i
+            while j < len(order) and fnum(order[j].get('time'), 0.0) - t0 <= window:
+                j += 1
+            chord = order[i:j]
+            i = j
+            used = {}
+            base = [n for n in chord if int(fnum(n.get('id'), 0)) < 4]
+            extra = [n for n in chord if int(fnum(n.get('id'), 0)) >= 4]
+            for n in base:
+                lane = int(fnum(n.get('id'), 0))
+                if lane in used:
+                    dropped += 1
+                    continue
+                used[lane] = n
+            for n in extra:
+                if len(used) >= max_chord:
+                    dropped += 1
+                    continue
+                pref = [0, 1, 2, 3] if int(fnum(n.get('id'), 0)) == 4 else [3, 2, 1, 0]
+                lane = next((l for l in pref if l not in used), None)
+                if lane is None:
+                    dropped += 1
+                    continue
+                used[lane] = n
+                moved += 1
+            while len(used) > max_chord:
+                # too many base notes: drop the ones from the middle lanes first
+                for lane in (1, 2, 0, 3):
+                    if lane in used:
+                        del used[lane]
+                        dropped += 1
+                        break
+            for lane, n in used.items():
+                m = dict(n)
+                m['id'] = lane
+                out.append(m)
+        return out, moved, dropped
+
     def build_notes(self):
         sls = self.strumlines
         # Alt animation timelines per strumline.
@@ -330,24 +382,21 @@ class SongPort:
 
         notes = []
         remapped = 0
+        chord_cut = 0
         dropped = 0
         seen = {}
         for si, s in enumerate(sls):
             player_lane = s.get('type', 0) == 1 and (si == self.P or not s.get('characters') or True)
             # type 1 strumlines are player-controlled in Codename; extra ones share the player lanes.
             kc = int(s.get('keyCount') or 4)
-            for nd in s.get('notes', []):
+            src_notes = s.get('notes', [])
+            if kc == 6:
+                src_notes, rm, cut = self.fold_six(src_notes)
+                remapped += rm
+                chord_cut += cut
+            for nd in src_notes:
                 t = fnum(nd.get('time'), 0.0)
-                lane = int(fnum(nd.get('id'), 0))
-                if kc == 6:
-                    # 6-key strumline (rempalago): the two extra lanes fold onto left/right.
-                    if lane == 4:
-                        lane = 0
-                        remapped += 1
-                    elif lane == 5:
-                        lane = 3
-                        remapped += 1
-                lane %= 4
+                lane = int(fnum(nd.get('id'), 0)) % 4
                 d = lane if player_lane else lane + 4
                 ti = int(fnum(nd.get('type'), 0) or 0)
                 tname = self.note_types[ti - 1] if 1 <= ti <= len(self.note_types) else ''
@@ -372,7 +421,9 @@ class SongPort:
         notes.sort(key=lambda n: (n['t'], n['d']))
         self.notes = notes
         if remapped:
-            self.log('6-key strumline: %d notes of the extra lanes folded onto left/right' % remapped)
+            self.log('6-key strumline: %d notes of the extra lanes moved to free lanes' % remapped)
+        if chord_cut:
+            self.log('6-key strumline: %d notes dropped to keep chords playable on 4 buttons (max 3 at once)' % chord_cut)
         if dropped:
             self.log('%d stacked notes (same time and lane after merging strumlines) dropped' % dropped)
 
