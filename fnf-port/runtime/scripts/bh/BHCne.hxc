@@ -71,6 +71,7 @@ class BHCne extends Module
   var hudOn:Bool = false;
 
   var slWrap:Array<Dynamic> = [];
+  var strumBase:Array<Dynamic> = [];
   var pending:Array<Dynamic> = [];
   var owned:Array<Dynamic> = [];
   var tweens:Array<FlxTween> = [];
@@ -277,6 +278,7 @@ class BHCne extends Module
       }
       lastFollowX = camFollow.x;
       lastFollowY = camFollow.y;
+      alignNotes();
       updateHud();
     }
     catch (e:Dynamic)
@@ -287,42 +289,91 @@ class BHCne extends Module
 
   public function beat(b:Int):Void
   {
-    if (core == null) return;
-    callAll('beatHit', [b]);
-    if (b % 4 == 0) callAll('measureHit', [Std.int(b / 4)]);
-    flush();
+    try
+    {
+      if (core == null) return;
+      callAll('beatHit', [b]);
+      if (b % 4 == 0) callAll('measureHit', [Std.int(b / 4)]);
+      flush();
+    }
+    catch (e:Dynamic)
+    {
+      logErr('beat', e);
+    }
   }
 
   public function step(s:Int):Void
   {
-    if (core == null) return;
-    callAll('stepHit', [s]);
-    flush();
+    try
+    {
+      if (core == null) return;
+      callAll('stepHit', [s]);
+      flush();
+    }
+    catch (e:Dynamic)
+    {
+      logErr('step', e);
+    }
   }
 
   public function songStart():Void
   {
-    if (core == null) return;
-    callAll('onSongStart', []);
-    callAll('onStartSong', []);
-    flush();
+    try
+    {
+      if (core == null) return;
+      // the countdown fade-in moved the strums 10px: re-read their rest position
+      for (i in 0...strumBase.length)
+      {
+        var vs:Dynamic = slWrap[i].vs;
+        if (vs == null) continue;
+        var base:Array<Dynamic> = strumBase[i];
+        var strums:Array<Dynamic> = vs.strumlineNotes.members;
+        for (d in 0...base.length)
+        {
+          var b:Dynamic = base[d];
+          var st:Dynamic = strums[d];
+          if (b != null && st != null && b.x == st.x && Math.abs(st.y - b.y) <= 10.5) b.y = st.y;
+        }
+      }
+      callAll('onSongStart', []);
+      callAll('onStartSong', []);
+      flush();
+    }
+    catch (e:Dynamic)
+    {
+      logErr('songStart', e);
+    }
   }
 
   public function songEnd():Void
   {
-    if (core == null) return;
-    callAll('onSongEnd', []);
+    try
+    {
+      if (core == null) return;
+      callAll('onSongEnd', []);
+    }
+    catch (e:Dynamic)
+    {
+      logErr('songEnd', e);
+    }
   }
 
   public function countdown(n:Int):Void
   {
-    if (core == null || !hasCallback('onCountdown')) return;
-    var ev:Dynamic = makeEvent();
-    ev.swagCounter = n;
-    ev.scale = 1;
-    ev.volume = 1;
-    callAll('onCountdown', [ev]);
-    flush();
+    try
+    {
+      if (core == null || !hasCallback('onCountdown')) return;
+      var ev:Dynamic = makeEvent();
+      ev.swagCounter = n;
+      ev.scale = 1;
+      ev.volume = 1;
+      callAll('onCountdown', [ev]);
+      flush();
+    }
+    catch (e:Dynamic)
+    {
+      logErr('countdown', e);
+    }
   }
 
   /** Returns true when a script cancelled the sing animation. */
@@ -523,6 +574,63 @@ class BHCne extends Module
     playerStrums = pi < slWrap.length ? slWrap[pi] : {members: []};
     cpuStrums = oi < slWrap.length ? slWrap[oi] : {members: []};
     refreshStrumlines();
+    recordStrumBase();
+  }
+
+  function recordStrumBase():Void
+  {
+    strumBase = [];
+    for (w in slWrap)
+    {
+      var base:Array<Dynamic> = [];
+      var vs:Dynamic = w.vs;
+      if (vs != null)
+      {
+        for (st in (vs.strumlineNotes.members:Array<Dynamic>))
+          base.push(st == null ? null : {x: st.x, y: st.y});
+      }
+      strumBase.push(base);
+    }
+  }
+
+  /** V-Slice places notes from the strumline, Codename from each strum: follow strums the scripts moved. */
+  function alignNotes():Void
+  {
+    for (i in 0...slWrap.length)
+    {
+      var vs:Dynamic = slWrap[i].vs;
+      if (vs == null || i >= strumBase.length) continue;
+      var base:Array<Dynamic> = strumBase[i];
+      var strums:Array<Dynamic> = vs.strumlineNotes.members;
+      var dxs:Array<Float> = [];
+      var dys:Array<Float> = [];
+      var any:Bool = false;
+      for (d in 0...strums.length)
+      {
+        var st:Dynamic = strums[d];
+        var b:Dynamic = d < base.length ? base[d] : null;
+        var ddx:Float = (st == null || b == null) ? 0 : st.x - b.x;
+        var ddy:Float = (st == null || b == null) ? 0 : st.y - b.y;
+        dxs.push(ddx);
+        dys.push(ddy);
+        if (ddx != 0 || ddy != 0) any = true;
+      }
+      if (!any) continue;
+      for (n in (vs.notes.members:Array<Dynamic>))
+      {
+        if (n == null || !n.alive) continue;
+        var d:Int = n.direction % dxs.length;
+        n.x += dxs[d];
+        n.y += dys[d];
+      }
+      for (h in (vs.holdNotes.members:Array<Dynamic>))
+      {
+        if (h == null || !h.alive) continue;
+        var d2:Int = h.noteDirection % dxs.length;
+        h.x += dxs[d2];
+        h.y += dys[d2];
+      }
+    }
   }
 
   function vocalsFor(vs:Dynamic):Dynamic
@@ -654,31 +762,45 @@ class BHCne extends Module
 
   public function members():Dynamic
   {
-    var self = this;
-    return {
-      indexOf: function(o) {
-        return self.indexOfMember(o);
-      },
-      length: ps.currentStage.members.length + ps.members.length,
-      contains: function(o) {
-        return self.indexOfMember(o) >= 0;
-      }
-    };
+    try
+    {
+      var self = this;
+      return {
+        indexOf: function(o) {
+          return self.indexOfMember(o);
+        },
+        length: ps.currentStage.members.length + ps.members.length,
+        contains: function(o) {
+          return self.indexOfMember(o) >= 0;
+        }
+      };
+    }
+    catch (e:Dynamic)
+    {
+      logErr('members', e);
+    }
   }
 
   static var STAGE_BASE:Int = 1000000;
 
   public function indexOfMember(o:Dynamic):Int
   {
-    if (o == null) return -1;
-    for (p in pending)
-      if (p.o == o) return p.idx;
-    if (ps.currentStage.members.indexOf(o) >= 0)
+    try
     {
-      var z:Int = Std.int(core.num(o.zIndex, 0));
-      return STAGE_BASE + z * 4 + 2;
+      if (o == null) return -1;
+      for (p in pending)
+        if (p.o == o) return p.idx;
+      if (ps.currentStage.members.indexOf(o) >= 0)
+      {
+        var z:Int = Std.int(core.num(o.zIndex, 0));
+        return STAGE_BASE + z * 4 + 2;
+      }
+      return ps.members.indexOf(o);
     }
-    return ps.members.indexOf(o);
+    catch (e:Dynamic)
+    {
+      logErr('indexOf', e);
+    }
   }
 
   /** Codename global reads that are not plain fields. */
@@ -874,10 +996,17 @@ class BHCne extends Module
   /** Static field of an engine class the port does not have. */
   public function sf(cls:String, f:String):Dynamic
   {
-    if (cls == 'FlxEmitterMode') return f == 'CIRCLE' ? ReflectUtil.resolveEnum('flixel.effects.particles.FlxEmitter.FlxEmitterMode') : null;
-    if (cls == 'Note' && f == 'swagWidth') return 112;
-    if (cls == 'StrumLine' || cls == 'Strum') return null;
-    return null;
+    try
+    {
+      if (cls == 'FlxEmitterMode') return f == 'CIRCLE' ? ReflectUtil.resolveEnum('flixel.effects.particles.FlxEmitter.FlxEmitterMode') : null;
+      if (cls == 'Note' && f == 'swagWidth') return 112;
+      if (cls == 'StrumLine' || cls == 'Strum') return null;
+      return null;
+    }
+    catch (e:Dynamic)
+    {
+      logErr('sf', e);
+    }
   }
 
   /** Static call on an engine class the port does not have: no-op. */
@@ -911,18 +1040,32 @@ class BHCne extends Module
 
   public function g_add(a:Array<Dynamic>):Dynamic
   {
-    var o:Dynamic = a[0];
-    if (o == null) return null;
-    queue(o, -1);
-    return o;
+    try
+    {
+      var o:Dynamic = a[0];
+      if (o == null) return null;
+      queue(o, -1);
+      return o;
+    }
+    catch (e:Dynamic)
+    {
+      logErr('add', e);
+    }
   }
 
   public function g_insert(a:Array<Dynamic>):Dynamic
   {
-    var o:Dynamic = a[1];
-    if (o == null) return null;
-    queue(o, Std.int(core.num(a[0], 0)));
-    return o;
+    try
+    {
+      var o:Dynamic = a[1];
+      if (o == null) return null;
+      queue(o, Std.int(core.num(a[0], 0)));
+      return o;
+    }
+    catch (e:Dynamic)
+    {
+      logErr('insert', e);
+    }
   }
 
   public function g_remove(a:Array<Dynamic>):Dynamic
@@ -1284,6 +1427,65 @@ class BHCne extends Module
     return null;
   }
 
+  // Codename character positions: the scripts use Codename's, V-Slice places characters by their feet
+  public function chx(o:Dynamic):Dynamic
+  {
+    try
+    {
+      if (o == null) return null;
+      var ent = actorEnt(o);
+      return ent == null ? o.x : o.x - ent.dx;
+    }
+    catch (e:Dynamic)
+    {
+      logErr('chx', e);
+    }
+  }
+
+  public function chy(o:Dynamic):Dynamic
+  {
+    try
+    {
+      if (o == null) return null;
+      var ent = actorEnt(o);
+      return ent == null ? o.y : o.y - ent.dy;
+    }
+    catch (e:Dynamic)
+    {
+      logErr('chy', e);
+    }
+  }
+
+  public function chsx(o:Dynamic, v:Dynamic):Dynamic
+  {
+    try
+    {
+      if (o == null) return v;
+      var ent = actorEnt(o);
+      o.x = ent == null ? v : v + ent.dx;
+      return v;
+    }
+    catch (e:Dynamic)
+    {
+      logErr('chsx', e);
+    }
+  }
+
+  public function chsy(o:Dynamic, v:Dynamic):Dynamic
+  {
+    try
+    {
+      if (o == null) return v;
+      var ent = actorEnt(o);
+      o.y = ent == null ? v : v + ent.dy;
+      return v;
+    }
+    catch (e:Dynamic)
+    {
+      logErr('chsy', e);
+    }
+  }
+
   public function tw_tween(a:Array<Dynamic>):Dynamic
   {
     try
@@ -1305,6 +1507,12 @@ class BHCne extends Module
         trackTween(nt);
         if (ReflectUtil.getAnonymousFieldsOf(values).length == 0) return nt;
         opts = copyOpts(opts);
+      }
+      var ent = actorEnt(target);
+      if (ent != null)
+      {
+        if (ReflectUtil.hasAnonymousField(values, 'x')) ReflectUtil.setAnonymousField(values, 'x', ReflectUtil.getAnonymousField(values, 'x') + ent.dx);
+        if (ReflectUtil.hasAnonymousField(values, 'y')) ReflectUtil.setAnonymousField(values, 'y', ReflectUtil.getAnonymousField(values, 'y') + ent.dy);
       }
       return trackTween(FlxTween.tween(target, values, dur, opts));
     }
@@ -1439,28 +1647,58 @@ class BHCne extends Module
 
   public function newShader(name:String):Dynamic
   {
-    var path:String = Paths.frag('bh/' + name);
-    if (!Assets.exists(path)) path = Paths.frag(name);
-    if (!Assets.exists(path))
+    try
     {
-      trace('[BH] missing shader ' + name);
-      return new FlxRuntimeShader(null, null);
+      var path:String = Paths.frag('bh/' + name);
+      if (!Assets.exists(path)) path = Paths.frag(name);
+      if (!Assets.exists(path))
+      {
+        trace('[BH] missing shader ' + name);
+        return new FlxRuntimeShader(null, null);
+      }
+      var src:String = Assets.getText(path);
+      var vpath:String = Paths.vert('bh/' + name);
+      var vsrc:String = Assets.exists(vpath) ? Assets.getText(vpath) : null;
+      var sh:FlxRuntimeShader = new FlxRuntimeShader(src, vsrc);
+      shaderInfo.push({sh: sh, types: uniformTypes(src), vals: new StringMap()});
+      return sh;
     }
-    var src:String = Assets.getText(path);
-    var vpath:String = Paths.vert('bh/' + name);
-    var vsrc:String = Assets.exists(vpath) ? Assets.getText(vpath) : null;
-    var sh:FlxRuntimeShader = new FlxRuntimeShader(src, vsrc);
+    catch (e:Dynamic)
+    {
+      logErr('shader ' + name, e);
+    }
+    return null;
+  }
+
+  /** uniform name -> GLSL type (no EReg in scripts). */
+  function uniformTypes(src:String):StringMap<String>
+  {
     var types:StringMap<String> = new StringMap();
-    var re = new EReg('uniform\\s+(\\w+)\\s+(\\w+)', 'g');
-    var pos:Int = 0;
-    var s:String = src;
-    while (re.match(s))
+    var parts:Array<String> = src.split('uniform ');
+    for (i in 1...parts.length)
     {
-      types.set(re.matched(2), re.matched(1));
-      s = re.matchedRight();
+      var words:Array<String> = [];
+      var cur:String = '';
+      var rest:String = parts[i];
+      var j:Int = 0;
+      while (j < rest.length && words.length < 3)
+      {
+        var c:String = rest.charAt(j);
+        var ident:Bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+        if (ident) cur += c;
+        else
+        {
+          if (cur != '') words.push(cur);
+          cur = '';
+          if (c == ';' || c == '[' || c == '=') break;
+        }
+        j++;
+      }
+      if (cur != '') words.push(cur);
+      if (words.length >= 2 && (words[0] == 'lowp' || words[0] == 'mediump' || words[0] == 'highp')) words.shift();
+      if (words.length >= 2) types.set(words[1], words[0]);
     }
-    shaderInfo.push({sh: sh, types: types, vals: new StringMap()});
-    return sh;
+    return types;
   }
 
   function infoOf(sh:Dynamic):Dynamic
@@ -1592,6 +1830,10 @@ class BHCne extends Module
           return null;
         case 'getSprite':
           return prop(a[0]);
+        case 'setPosition':
+          if (a.length > 0) chsx(o, core.num(a[0], 0));
+          if (a.length > 1) chsy(o, core.num(a[1], 0));
+          return o;
         case 'getCameraPosition':
           if (Std.isOfType(o, BaseCharacter)) return new FlxBasePoint(o.cameraFocusPoint.x, o.cameraFocusPoint.y);
           return new FlxBasePoint(o.x, o.y);

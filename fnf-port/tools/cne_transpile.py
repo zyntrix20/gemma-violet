@@ -184,6 +184,7 @@ class Transpiler:
         self.literals = {}      # Paths kind -> set of literal keys (assets the converter must ship)
         self.char_news = set()  # (name, isPlayer) of `new Character(...)`
         self.imports = []       # importScript("...") targets
+        self.char_names = set()  # locals/vars that hold characters (positions differ from V-Slice)
 
     # ------------------------------------------------------------------
     def warn(self, kind, name):
@@ -423,6 +424,8 @@ class Transpiler:
             if sp is not None:
                 return ('set', sp, 'bh.cs(%s, %%s)' % hx_str(f)) if sp.startswith('bh.cg(') else ('plain', sp)
             b = self.expr(base, sc)
+            if f in ('x', 'y') and self.is_char_expr(base, sc):
+                return ('set', 'bh.ch%s(%s)' % (f, b), 'bh.chs%s(%s, %%s)' % (f, b))
             if self.is_shader_expr(base, sc) and f not in SHADER_NATIVE:
                 return ('set', 'bh.shg(%s, %s)' % (b, hx_str(f)), 'bh.shs(%s, %s, %%s)' % (b, hx_str(f)))
             if f in CNE_FIELDS:
@@ -431,6 +434,30 @@ class Transpiler:
         if k == 'EArray':
             return ('plain', '%s[%s]' % (self.expr(e[2], sc), self.expr(e[3], sc)))
         return ('plain', self.expr(e, sc))
+
+    CHAR_GLOBALS = ('dad', 'boyfriend', 'bf', 'gf', 'girlfriend')
+
+    def is_char_expr(self, e, sc):
+        while e and self.node(e) and e[0] in ('EParent', 'ECast', 'ECheckType'):
+            e = e[2]
+        if not (e and self.node(e)):
+            return False
+        if e[0] == 'EIdent':
+            n = e[2]
+            if n in self.char_names:
+                return True
+            return n in self.CHAR_GLOBALS and not sc.has(n) and n not in self.vars
+        if e[0] == 'EArray':
+            b = e[2]
+            return b[0] == 'EField' and b[3] == 'characters'
+        if e[0] == 'EField' and e[3] in ('character',) :
+            return True
+        if e[0] == 'EField' and e[2][0] == 'EField' and e[2][3] == 'instance' and e[3] in self.CHAR_GLOBALS:
+            return True
+        return False
+
+    def is_char_list(self, e):
+        return e and self.node(e) and e[0] == 'EField' and e[3] == 'characters'
 
     def is_shader_expr(self, e, sc):
         while e[0] == 'EParent':
@@ -527,6 +554,8 @@ class Transpiler:
         init = e[4] if len(e) > 4 else None
         val = self.expr(init, sc) if init is not None else None
         sc.names.add(n)
+        if init is not None and self.is_char_expr(init, sc):
+            self.char_names.add(n)
         return 'var l_%s%s' % (n, (' = ' + val) if val is not None else ' = null')
 
     x_EFinal = x_EVar
@@ -554,6 +583,8 @@ class Transpiler:
                      'Application', 'Lib', 'MusicBeatState', 'StrumLine', 'Strum') or self.is_static_root(r, sc):
                 return 'bh.sf(%s, %s)' % (hx_str(r), hx_str(f))
         b = self.expr(base, sc)
+        if f in ('x', 'y') and self.is_char_expr(base, sc):
+            return 'bh.ch%s(%s)' % (f, b)
         if self.is_shader_expr(base, sc) and f not in SHADER_NATIVE:
             return 'bh.shg(%s, %s)' % (b, hx_str(f))
         if f in CNE_FIELDS:
@@ -653,7 +684,7 @@ class Transpiler:
                 return 'null'
             b = self.expr(base, sc)
             a = self.args(params, sc)
-            if m in CNE_METHODS:
+            if m in CNE_METHODS or (m == 'setPosition' and self.is_char_expr(base, sc)):
                 return 'bh.cm(%s, %s, [%s])' % (b, hx_str(m), a)
             if self.is_shader_expr(base, sc) and m not in SHADER_NATIVE:
                 return 'bh.cm(%s, %s, [%s])' % (b, hx_str(m), a)
@@ -687,6 +718,8 @@ class Transpiler:
         its = self.expr(it, sc)
         s2 = Scope(sc)
         s2.names.add(v)
+        if self.is_char_list(it):
+            self.char_names.add(v)
         return 'for (l_%s in %s) %s' % (v, its, self.sub(body, s2))
 
     def x_EForGen(self, e, sc, stmt):
