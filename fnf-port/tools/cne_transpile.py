@@ -90,7 +90,7 @@ CNE_METHODS = {'playAnim', 'playSingAnim', 'getSingAnim', 'addAnim', 'hasAnim', 
                'setProperty', 'addByPrefix_cne', 'centerOffsets_cne', 'getStrumOrder', 'play_video'}
 CNE_FIELDS = {'curCharacter', 'cameraOffset', 'globalOffset', 'isPlayer', 'stunned', 'lastHit', 'holdTime',
               'danceOnBeat', 'iconColor', 'animateAtlas', 'debugMode', 'isGF', 'playerOffsets', 'animOffsets',
-              'zoomFactor', 'beatInterval', 'beatOffset', 'skipNegativeBeats', 'lastAnimContext', 'singAnims',
+              'zoomFactor', 'zoomMultiplier', 'beatInterval', 'beatOffset', 'skipNegativeBeats', 'lastAnimContext', 'singAnims',
               'strumScale', 'vocals', 'characters', 'cpu', 'animSuffix', 'downscroll', 'strumID', 'iNumber',
               'iMirror', 'extra', 'sprites', 'stageXML', 'stageSprites', 'xml', 'gapFix', 'idleSuffix',
               'onNoteUpdate', 'onHit', 'onMiss', 'ghostTapping', 'notes', 'speedFactor', 'scrollSpeed',
@@ -200,6 +200,10 @@ class Transpiler:
                 k = e[0]
                 if k in ('EVar', 'EFinal') and len(e) > 4 and self.is_new_shader(e[4]):
                     names.add(e[2])
+                # temporaries of `shader?.field = v` (and other locals copied from a shader var)
+                if k in ('EVar', 'EFinal') and len(e) > 4 and e[4] and self.node(e[4]) and \
+                        e[4][0] == 'EIdent' and e[4][2] in names:
+                    names.add(e[2])
                 if k == 'EBinop' and e[2] == '=' and e[3][0] == 'EIdent' and self.is_new_shader(e[4]):
                     names.add(e[3][2])
             for x in e:
@@ -225,6 +229,7 @@ class Transpiler:
     def run(self):
         body = self.ast[2] if self.ast[0] == 'EBlock' else [self.ast]
         self.scan_shaders(self.ast, self.shader_vars)
+        self.scan_shaders(self.ast, self.shader_vars)  # second pass: copies of shader vars
         for e in body:
             k = e[0]
             if k in ('EVar', 'EFinal'):

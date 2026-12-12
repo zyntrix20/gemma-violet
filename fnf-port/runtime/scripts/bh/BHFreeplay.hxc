@@ -1,0 +1,101 @@
+import flixel.FlxG;
+import flixel.text.FlxText;
+import flixel.text.FlxText.FlxTextBorderStyle;
+import funkin.modding.module.Module;
+import funkin.data.story.level.LevelRegistry;
+import funkin.ui.freeplay.FreeplayState;
+
+/**
+ * Freeplay: the songs of the port are grouped per version of the mod (one level each:
+ * V1, V2, V3, V4, the DLC, extras). This writes the group of the selected song at the top,
+ * and opens Freeplay on Hard, the only difficulty of the port.
+ */
+class BHFreeplay extends Module
+{
+  var fp:Dynamic = null;
+  var label:FlxText = null;
+  var lastLevel:String = '';
+  var titles:Map<String, String> = [];
+  var diffSet:Bool = false;
+
+  public function new()
+  {
+    super('bh-freeplay', 100);
+  }
+
+  override function onUpdate(event)
+  {
+    super.onUpdate(event);
+    try
+    {
+      // the port's songs are Hard only: open Freeplay on Hard (once; the player can still change it)
+      if (!diffSet)
+      {
+        diffSet = true;
+        if (FreeplayState.rememberedDifficulty == 'normal') FreeplayState.rememberedDifficulty = 'hard';
+      }
+      var st:Dynamic = FlxG.state;
+      var sub:Dynamic = st == null ? null : st.subState;
+      if (sub == null || !Std.isOfType(sub, FreeplayState))
+      {
+        fp = null;
+        label = null;
+        return;
+      }
+      if (sub != fp)
+      {
+        fp = sub;
+        label = null;
+        lastLevel = '';
+      }
+      if (label == null) makeLabel();
+      var lvl:String = selectedLevel();
+      // the label takes the place of the "change characters" hint in the top bar
+      if (fp.charSelectHint != null) fp.charSelectHint.visible = !label.visible;
+      if (lvl == lastLevel) return;
+      lastLevel = lvl;
+      var title:String = titleOf(lvl);
+      label.text = title;
+      label.visible = title != '';
+      label.x = (FlxG.width - label.width) / 2;
+      if (fp.charSelectHint != null) fp.charSelectHint.visible = !label.visible;
+    }
+    catch (e:Dynamic)
+    {
+      trace('[BH] freeplay label: ' + e);
+      fp = null;
+      label = null;
+    }
+  }
+
+  function makeLabel():Void
+  {
+    label = new FlxText(0, 16, 0, '', 30);
+    label.setFormat(Paths.font('vcr.ttf'), 30, 0xFFFFE461, 'center', FlxTextBorderStyle.OUTLINE, 0xFF000000);
+    label.borderSize = 3;
+    label.antialiasing = true;
+    label.visible = false;
+    if (fp.funnyCam != null) label.cameras = [fp.funnyCam];
+    fp.add(label);
+  }
+
+  function selectedLevel():String
+  {
+    var caps:Dynamic = fp.grpCapsules;
+    if (caps == null) return '';
+    var cap:Dynamic = caps.members[fp.curSelected];
+    if (cap == null || cap.freeplayData == null) return '';
+    var id:Dynamic = cap.freeplayData.levelId;
+    return id == null ? '' : Std.string(id);
+  }
+
+  function titleOf(lvl:String):String
+  {
+    if (lvl == '' || lvl.indexOf('bikini-horrors-') != 0) return '';
+    if (titles.exists(lvl)) return titles.get(lvl);
+    var level:Dynamic = LevelRegistry.instance.fetchEntry(lvl);
+    var t:String = level == null ? '' : level.getTitle();
+    titles.set(lvl, t);
+    return t;
+  }
+}

@@ -70,6 +70,29 @@ def ascii_name(rel):
     return out or 'img'
 
 
+
+# Freeplay order of the original (data/states BaseFreeplay v1/v2/v3 lists, weeks/V4,
+# config/bundles.json DLC); everything else goes to the extras level.
+FREEPLAY_GROUPS = [
+    ('v1', 'BIKINI HORRORS V1', ['guater-game', 'f-is-for-fevil', 'infinete', 'sunderwater',
+                                 'catch-and-fish', 'bubbletwister']),
+    ('v2', 'BIKINI HORRORS V2', ['i-am-back', 'wordle', 'fertility', 'so-retro', 'no-phone-zone',
+                                 'chromosome', 'daddatel', 'try-and-trong', 'aloha-aloha', 'unheard',
+                                 'go-to-eat', 'pneumonoultramicroscopicsilicovolcanoconiosis',
+                                 'carmaland-retake', 'pop-a-corn', 'spotting', 'kaka', 'ayuda-por-favor',
+                                 'la-playa', 'for-you-someday', 'corre-corre-que-te-pillo']),
+    ('v3', 'BIKINI HORRORS V3', ['vash-a-morir', 'paracetamol', 'ups-me-caigo', 'rent-due', 'rumbeling',
+                                 'powerscaling', 'barnacles', 'made-in-china', 'steamunlocked',
+                                 'flintstone', 'pool-parti', 'mega-mortal-madness']),
+    ('v4', 'BIKINI HORRORS V4', ['those-two-know', 'cucarachabob']),
+    ('dlc', 'DLC: TERROR Y DIVERSION', ['sorry-missclick', 'miles-de-likes', 'redkiller', 'tu-puta-madre',
+                                        'finister-finds', 'perdizone', 'online-bob', 'rempalago', 'abuela',
+                                        'fortnite4', 'who', 'la-odisea-de-cobalea', 'kekkan-draiton',
+                                        'trick-or-trouble', 'guater-game-lefa-mix']),
+    ('extras', 'EXTRAS / SECRETOS', ['infinete-es-mix', 'wordle_lefa', 'those-who-know', 'realbobb',
+                                     'bibibi-jibabi-ku', 'carmaland', 'spongefunkin']),
+]
+
 class ImageRef:
     def __init__(self, src, png, xml, rel):
         self.src = src
@@ -805,15 +828,25 @@ class Converter:
             level_songs.append(song.song_id)
         for vid, data in self.variant_data.items():   # characters the scripts create
             wjson('data/characters/%s.json' % vid, data)
-        wjson('data/levels/%s.json' % MOD_ID, {
-            'version': '1.0.1',
-            'name': 'BIKINI HORRORS',
-            'titleAsset': 'storymenu/titles/week1',
-            'props': [],
-            'background': '#1A0B2E',
-            'songs': level_songs,
-            'visible': False,
-        })
+        # Freeplay lists levels in id order, then each level's songs in order: one level per
+        # version of the mod, in the original's order (BaseFreeplay lists + DLC bundle).
+        placed = set()
+        for i, (lid, title, ids) in enumerate(FREEPLAY_GROUPS):
+            songs = [x for x in ids if x in level_songs and x not in placed]
+            if lid == 'extras':
+                songs += sorted(x for x in level_songs if x not in placed and x not in songs)
+            placed.update(songs)
+            if not songs:
+                continue
+            wjson('data/levels/%s-%d-%s.json' % (MOD_ID, i + 1, lid), {
+                'version': '1.0.1',
+                'name': title,
+                'titleAsset': 'storymenu/titles/week1',
+                'props': [],
+                'background': '#1A0B2E',
+                'songs': songs,
+                'visible': False,
+            })
         # runtime config for the module
         stage_cfg = {}
         for sid, (_, prop_meta) in self.stage_out.items():

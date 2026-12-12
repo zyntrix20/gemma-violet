@@ -556,9 +556,23 @@ class BHCne extends Module
         for (s in w.members)
           fn(s);
       };
+      w.forEachAlive = function(fn) {
+        for (s in w.members)
+          if (s != null && s.alive) fn(s);
+      };
+      w.iterator = function() {
+        return w.members.iterator();
+      };
       slWrap.push(w);
     }
     strumLines = {members: slWrap, length: slWrap.length};
+    strumLines.iterator = function() {
+      return slWrap.iterator();
+    };
+    strumLines.forEach = function(fn) {
+      for (w in slWrap)
+        fn(w);
+    };
     var pi:Int = Std.int(core.num(core.f(core.cfg, 'P'), 1));
     var oi:Int = Std.int(core.num(core.f(core.cfg, 'O'), 0));
     playerStrums = pi < slWrap.length ? slWrap[pi] : {members: []};
@@ -737,6 +751,19 @@ class BHCne extends Module
   // ====================================================================
   // globals
   // ====================================================================
+
+  var missing:FlxSprite = null;
+
+  /** Stand-in for a stage sprite the current stage does not have (scripts poke at it freely). */
+  function missingProp():Dynamic
+  {
+    if (missing == null)
+    {
+      missing = new FlxSprite();
+      missing.visible = false;
+    }
+    return missing;
+  }
 
   public function prop(name:String):Dynamic
   {
@@ -1867,7 +1894,8 @@ class BHCne extends Module
           }
           return null;
         case 'getSprite':
-          return prop(a[0]);
+          var sp:Dynamic = prop(a[0]);
+          return sp != null ? sp : missingProp();
         case 'setPosition':
           if (a.length > 0) chsx(o, core.num(a[0], 0));
           if (a.length > 1) chsy(o, core.num(a[1], 0));
@@ -1995,6 +2023,8 @@ class BHCne extends Module
             return Preferences.downscroll;
           case 'zoom':
             return o == FlxG.camera ? ps.currentCameraZoom : o.zoom;
+          case 'zoomMultiplier':
+            return 1.0;
         }
       }
       if (name == 'zoomFactor') return 1.0;
@@ -2023,6 +2053,8 @@ class BHCne extends Module
         {
           case 'idleSuffix':
             o.idleSuffix = v;
+          case 'beatInterval':
+            o.danceEvery = Std.int(core.num(v, 1));
           case 'danceOnBeat':
             var ent = actorEnt(o);
             if (ent != null) ent.noDance = v == false;
@@ -2039,7 +2071,7 @@ class BHCne extends Module
           o.zoom = v;
         return v;
       }
-      if (name == 'zoomFactor' || name == 'downscroll') return v;
+      if (name == 'zoomFactor' || name == 'downscroll' || name == 'zoomMultiplier') return v;
       ReflectUtil.setProperty(o, name, v);
     }
     catch (e:Dynamic)

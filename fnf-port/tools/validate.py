@@ -297,10 +297,15 @@ def main(root):
                     for k in (e['v']['old'], e['v']['to']):
                         if k not in cfg['actors']:
                             err('song %s: swap references unknown actor %s' % (sid, k))
-    lvl = json.load(open(os.path.join(root, 'data/levels/bikini-horrors.json')))
+    in_levels = []
+    for lf in sorted(glob.glob(os.path.join(root, 'data/levels/bikini-horrors-*.json'))):
+        in_levels += json.load(open(lf))['songs']
     for s in songs:
-        if s not in lvl['songs']:
-            err('song %s not in level' % s)
+        if in_levels.count(s) != 1:
+            err('song %s is in %d freeplay levels' % (s, in_levels.count(s)))
+        d = json.load(open(os.path.join(root, 'data/songs/%s/%s-metadata.json' % (s, s))))['playData']['difficulties']
+        if d != ['hard']:
+            err('song %s: difficulties %s (expected hard only)' % (s, d))
 
     for w in warns[:40]:
         print('warn:', w)

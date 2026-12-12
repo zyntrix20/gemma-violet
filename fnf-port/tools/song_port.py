@@ -52,6 +52,9 @@ def load_overrides():
 SONG_STYLES = {}
 
 
+
+ALL_DIFFS = ('hard',)  # every song: Hard only
+
 class Actor:
     def __init__(self, key, cname, sl, slot, k, x, y, is_player, role):
         self.key = key
@@ -727,7 +730,8 @@ class SongPort:
             'offsets': {'instrumental': 0, 'altInstrumentals': {}, 'vocals': {}},
             'playData': {
                 'songVariations': [],
-                'difficulties': [self.diff],
+                # Hard only, for every song (also those charted as normal/easy in the original)
+                'difficulties': list(ALL_DIFFS),
                 'characters': {
                     'player': self.player_vid,
                     'girlfriend': self.gf_vid or '',
@@ -739,7 +743,7 @@ class SongPort:
                 },
                 'stage': self.stage_id,
                 'noteStyle': self.note_style,
-                'ratings': {self.diff: 0},
+                'ratings': {d: 0 for d in ALL_DIFFS},
                 'previewStart': 0,
                 'previewEnd': 15000,
             },
@@ -748,9 +752,9 @@ class SongPort:
         }
         chart = {
             'version': '2.0.0',
-            'scrollSpeed': {self.diff: self.scroll},
+            'scrollSpeed': {d: self.scroll for d in ALL_DIFFS},
             'events': self.vevents,
-            'notes': {self.diff: self.notes},
+            'notes': {d: self.notes for d in ALL_DIFFS},
             'generatedBy': 'Bikini Horrors CNE->V-Slice port',
         }
         wjson('data/songs/%s/%s-metadata.json' % (sid, sid), metadata)
