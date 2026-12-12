@@ -6,7 +6,6 @@ from concurrent.futures import ThreadPoolExecutor
 
 MOBILE = os.environ.get('BH_MOBILE', '1') != '0'
 VIDEO_HEIGHT = int(os.environ.get('BH_VIDEO_HEIGHT', '480'))
-AUDIO_QUALITY = os.environ.get('BH_AUDIO_Q', '3')   # libvorbis -q:a (3 ~ 110 kbit/s)
 
 
 def _run(cmd, src, dst):
@@ -26,11 +25,9 @@ def _run(cmd, src, dst):
 
 def audio_job(src, dst):
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    if not MOBILE:
-        shutil.copyfile(src, dst)
-        return True
-    cmd = ['ffmpeg', '-v', 'error', '-y', '-i', src, '-vn', '-c:a', 'libvorbis', '-q:a', AUDIO_QUALITY, '-f', 'ogg']
-    return _run(cmd, src, dst)
+    # Audio is never re-encoded: quality stays exactly as in the original mod.
+    shutil.copyfile(src, dst)
+    return True
 
 
 def video_job(src, dst):
@@ -41,7 +38,7 @@ def video_job(src, dst):
     cmd = ['ffmpeg', '-v', 'error', '-y', '-i', src,
            '-vf', "scale=-2:'min(%d,ih)',fps=30" % VIDEO_HEIGHT,
            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28', '-profile:v', 'main', '-pix_fmt', 'yuv420p',
-           '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', '-f', 'mp4']
+           '-c:a', 'copy', '-movflags', '+faststart', '-f', 'mp4']
     return _run(cmd, src, dst)
 
 
