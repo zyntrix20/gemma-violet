@@ -464,6 +464,7 @@ class Converter:
         self.cne_chars = {}       # `new Character(name)` -> V-Slice id
         self.cne_images = {}      # literal image key -> runtime path (when not just bh/<key>)
         self.cne_literals = {}    # Paths kind -> literal keys
+        self.gen_images = {}      # script module id -> runtime image keys it loads by name
         self.gen_imports = {}     # script rel -> importScript() targets
 
     def dump_script_asts(self):
@@ -520,16 +521,20 @@ class Converter:
             return None
         self.gen_code[t.cls] = code
         self.gen_scripts[rel] = t.mod_id
+        imgs = set()
         for kind, keys in t.literals.items():
             self.cne_literals.setdefault(kind, set()).update(keys)
             if kind in ('image', 'getSparrowAtlas', 'getPackerAtlas', 'getFrames'):
                 for k in keys:
                     ref = self.src.image(k)
+                    if ref is not None:
+                        imgs.add(ref.vslice_path)
                     if ref is not None and ref.vslice_path != '%s/%s' % (PREFIX, k):
                         self.cne_images[k] = ref.vslice_path
             if kind == 'video':
                 for k in keys:
                     self.used_videos.add(k)
+        self.gen_images[t.mod_id] = sorted(imgs)
         for name, pl in sorted(t.char_news):
             try:
                 vid = self.variant(name, pl, pl, 1.0, 0.0, 0.0, False)

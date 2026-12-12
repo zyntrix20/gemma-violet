@@ -76,6 +76,10 @@ class BHCne extends Module
   var comboStub:Dynamic = null;
   var strumBase:Array<Dynamic> = [];
   var songStarted:Bool = false;
+  var seenGen:Int = -1;
+  var hudKey:Int = -1;
+  var hasUpdate:Bool = false;
+  var hasPostUpdate:Bool = false;
   var pending:Array<Dynamic> = [];
   var owned:Array<Dynamic> = [];
   var tweens:Array<FlxTween> = [];
@@ -169,6 +173,9 @@ class BHCne extends Module
         }
       }
       trace('[BH] scripts: ' + scripts.length);
+      hasUpdate = hasCallback('update');
+      hasPostUpdate = hasCallback('postUpdate');
+      seenGen = -1;
       for (m in scripts)
         m.bhInit(this);
       flush();
@@ -217,6 +224,8 @@ class BHCne extends Module
       hudOn = false;
       scripts = [];
       cbs = new StringMap();
+      hasUpdate = hasPostUpdate = false;
+      seenGen = -1;
     }
     catch (e:Dynamic)
     {
@@ -252,9 +261,13 @@ class BHCne extends Module
     if (core == null) return;
     try
     {
-      refreshChars();
-      refreshStrumlines();
-      callAll('update', [elapsed]);
+      if (core.actorGen != seenGen)
+      {
+        seenGen = core.actorGen;
+        refreshChars();
+        refreshStrumlines();
+      }
+      if (hasUpdate) callAll('update', [elapsed]);
       flush();
       // Codename moves camFollow between update() and postUpdate() (unless onCameraMove cancels)
       var px:Float = camFollow.x;
@@ -275,15 +288,15 @@ class BHCne extends Module
             camFollow.setPosition(pt.x, pt.y);
         }
       }
-      callAll('postUpdate', [elapsed]);
-      flush();
+      if (hasPostUpdate) callAll('postUpdate', [elapsed]);
+      if (pending.length > 0) flush();
       if (camFollow.x != ps.cameraFollowPoint.x || camFollow.y != ps.cameraFollowPoint.y)
       {
         ps.cameraFollowPoint.setPosition(camFollow.x, camFollow.y);
       }
       lastFollowX = camFollow.x;
       lastFollowY = camFollow.y;
-      freezeStrums();
+      if (scripts.length > 0) freezeStrums();
       updateHud();
     }
     catch (e:Dynamic)
@@ -686,6 +699,7 @@ class BHCne extends Module
   function setupHud():Void
   {
     hudOn = false;
+    hudKey = -1;
     if (ps.healthBarBG == null) return;
     var font:String = core.fontPath('KrabbyPatty.otf');
     // phone: score/misses/accuracy at the top (under the health bar when V-Slice puts it there)
@@ -731,6 +745,10 @@ class BHCne extends Module
     var t:Dynamic = Highscore.tallies;
     var misses:Int = t.missed;
     var hits:Int = t.sick + t.good + t.bad + t.shit;
+    // only rebuild the texts when something changed
+    var key:Int = ps.songScore * 7 + hits * 131 + misses * 1009 + t.sick * 17 + t.good * 3;
+    if (key == hudKey) return;
+    hudKey = key;
     var total:Float = hits + misses;
     var acc:String = '-%';
     var rating:String = 'N/A';

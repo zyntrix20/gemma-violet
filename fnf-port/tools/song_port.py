@@ -794,6 +794,11 @@ class SongPort:
         }
         cfg['timeline'] = self.build_timeline()
         cfg['scripts'] = getattr(self, 'script_ids', [])
+        # images the scripts load by name: uploaded before the song starts (no mid-song hitches)
+        pre = set()
+        for mid in cfg['scripts']:
+            pre.update(self.conv.gen_images.get(mid, []))
+        cfg['preload'] = sorted(pre)
         wjson('data/%s/songs/%s.json' % (PREFIX, sid), cfg)
 
         out_dir = os.path.join(self.conv.out, 'songs', sid)

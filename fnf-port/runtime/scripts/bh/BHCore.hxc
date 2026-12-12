@@ -23,6 +23,7 @@ import funkin.modding.events.ScriptEventDispatcher;
 import funkin.modding.module.Module;
 import funkin.modding.module.ModuleHandler;
 import funkin.play.PlayState;
+import funkin.FunkinMemory;
 import funkin.play.character.BaseCharacter;
 import funkin.play.character.BaseCharacter.CharacterType;
 import funkin.util.ReflectUtil;
@@ -54,6 +55,8 @@ class BHCore extends Module
   var actors:StringMap<Dynamic>;
   var actorKeys:Array<String>;
   var slActors:Array<Array<String>>;
+  /** Bumped whenever the characters in use change (BHCne refreshes its lists only then). */
+  public var actorGen:Int = 0;
   var mainChars:StringMap<String>;  // V-Slice slot (bf/dad/gf) -> actor key in it
 
   // camera
@@ -74,6 +77,8 @@ class BHCore extends Module
 
   // effects
   var props:Array<Dynamic>;
+  var zfProps:Array<Dynamic> = [];
+  var beatProps:Array<Dynamic> = [];
   var hudAlpha:Float = 1;
   var hudAlphaTween:FlxTween = null;
   var hudAlphaUsed:Bool = false;
@@ -254,6 +259,7 @@ class BHCore extends Module
     setupEffects();
     setupTimeline();
     resetSongState();
+    preloadImages();
     cne = ModuleHandler.getModule('bh-cne');
     if (cne != null) cne.setup(this);
   }
@@ -348,6 +354,7 @@ class BHCore extends Module
       };
       actors.set(key, entry);
       actorKeys.push(key);
+      actorGen++;
     }
     stage.refresh();
   }
@@ -417,6 +424,22 @@ class BHCore extends Module
     return ch.characterId;
   }
 
+  /** Upload the images this song's scripts load by name now, not in the middle of the song. */
+  function preloadImages():Void
+  {
+    var list:Array<Dynamic> = f(cfg, 'preload');
+    if (list == null) return;
+    for (k in list)
+    {
+      try
+      {
+        var path:String = Paths.image(k);
+        if (Assets.exists(path)) FunkinMemory.cacheTexture(path);
+      }
+      catch (e:Dynamic) {}
+    }
+  }
+
   function actor(key:String):Dynamic
   {
     if (key == null || actors == null) return null;
@@ -440,6 +463,7 @@ class BHCore extends Module
   /** Puts the actor in the V-Slice slot of its role (bf/dad/gf). */
   function makeMain(ent:Dynamic):Void
   {
+    actorGen++;
     var role:String = ent.role;
     if (role != 'bf' && role != 'dad' && role != 'gf') return;
     var stage = ps.currentStage;
@@ -470,6 +494,7 @@ class BHCore extends Module
   {
     var sls:Array<Dynamic> = f(cfg, 'strumlines');
     slActors = [];
+    actorGen++;
     for (s in sls)
     {
       var list:Array<String> = [];
@@ -504,6 +529,7 @@ class BHCore extends Module
 
   function swapActor(sl:Int, oldKey:String, newKey:String):Void
   {
+    actorGen++;
     var list = currentActors(sl);
     var idx:Int = list.indexOf(oldKey);
     var oldEnt:Dynamic = actor(oldKey);
@@ -532,6 +558,8 @@ class BHCore extends Module
   function setupProps():Void
   {
     props = [];
+    zfProps = [];
+    beatProps = [];
     var list:Array<Dynamic> = f(stageCfg, ps.currentStageId);
     if (list == null) return;
     for (m in list)
@@ -539,7 +567,9 @@ class BHCore extends Module
       var prop = ps.currentStage.getNamedProp(f(m, 'name'));
       if (prop == null) continue;
       if (f(m, 'visible') == false) prop.visible = false;
-      props.push({
+      var anims:Array<Dynamic> = f(m, 'beat');
+      var iv:Int = Std.int(num(f(m, 'interval'), 2));
+      var pe:Dynamic = {
         prop: prop,
         meta: m,
         beat: 0,
@@ -547,8 +577,13 @@ class BHCore extends Module
         bx: prop.x,
         by: prop.y,
         bsx: prop.scale.x,
-        bsy: prop.scale.y
-      });
+        bsy: prop.scale.y,
+        anims: anims,
+        interval: iv <= 0 ? 1 : iv
+      };
+      props.push(pe);
+      if (pe.zf != 1) zfProps.push(pe);
+      if (anims != null && anims.length > 0) beatProps.push(pe);
     }
   }
 
@@ -848,8 +883,8 @@ class BHCore extends Module
     }
 
     // stage props with a Codename zoomFactor
-    for (p in props)
-      if (p.zf != 1) applyZoomFactor(p);
+    for (p in zfProps)
+      applyZoomFactor(p);
 
     updateTimeline();
     if (cne != null) cne.update(elapsed);
@@ -903,13 +938,10 @@ class BHCore extends Module
       if (!ent.native) ScriptEventDispatcher.callEvent(ent.char, event);
     }
     // Codename stage sprites with beat animations cycle through them every `interval` beats.
-    for (p in props)
+    for (p in beatProps)
     {
-      var anims:Array<Dynamic> = f(p.meta, 'beat');
-      if (anims == null || anims.length == 0) continue;
-      var interval:Int = Std.int(num(f(p.meta, 'interval'), 2));
-      if (interval <= 0) interval = 1;
-      if (event.beat % interval != 0) continue;
+      var anims:Array<Dynamic> = p.anims;
+      if (event.beat % p.interval != 0) continue;
       var name:String = anims[p.beat % anims.length];
       p.beat++;
       if (p.prop.animation != null && p.prop.animation.exists(name)) p.prop.animation.play(name, true);
@@ -2276,8 +2308,18 @@ class BHCore extends Module
       for (x in (cne.filtersFor(ps.camHUD):Array<Dynamic>))
         h.push(x);
     }
-    FlxG.camera.filters = g;
-    ps.camHUD.filters = h;
+    // reassigning filters rebuilds the cameras' render targets: only when the set changes
+    if (!sameFilters(FlxG.camera.filters, g)) FlxG.camera.filters = g;
+    if (!sameFilters(ps.camHUD.filters, h)) ps.camHUD.filters = h;
+  }
+
+  function sameFilters(cur:Array<Dynamic>, next:Array<Dynamic>):Bool
+  {
+    var n:Int = cur == null ? 0 : cur.length;
+    if (n != next.length) return false;
+    for (i in 0...n)
+      if (cur[i] != next[i]) return false;
+    return true;
   }
 
   public function playVideoByName(name:String):Void
@@ -2331,6 +2373,7 @@ class BHCore extends Module
     if (hudAlphaTween != null) hudAlphaTween.cancel();
     if (hudAlphaUsed) applyHudAlpha();
     hudAlphaUsed = false;
+    hudAlphaApplied = -1;
     for (t in barTweens)
       if (t != null) t.cancel();
     barTweens = [];
@@ -2432,10 +2475,27 @@ class BHCore extends Module
     return items;
   }
 
+  var hudAlphaApplied:Float = -1;
+
+  /** HUD alpha: everything once when it changes; afterwards only the notes that spawned since. */
   function applyHudAlpha():Void
   {
-    for (it in hudItems())
-      if (it != null) it.alpha = hudAlpha;
+    if (hudAlpha != hudAlphaApplied)
+    {
+      hudAlphaApplied = hudAlpha;
+      for (it in hudItems())
+        if (it != null) it.alpha = hudAlpha;
+      return;
+    }
+    if (hudAlpha == 1) return; // new notes already come in at full alpha
+    for (line in [ps.playerStrumline, ps.opponentStrumline])
+    {
+      if (line == null) continue;
+      for (n in line.notes.members)
+        if (n != null && n.alive && n.alpha != hudAlpha) n.alpha = hudAlpha;
+      for (h in line.holdNotes.members)
+        if (h != null && h.alive && h.alpha != hudAlpha) h.alpha = hudAlpha;
+    }
   }
 
   function fontPath(name:String):String
