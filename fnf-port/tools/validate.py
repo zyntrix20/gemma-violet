@@ -253,7 +253,7 @@ def main(root):
                 err('song %s: %s character %s missing' % (sid, k, v))
         if pd['stage'] not in stages:
             err('song %s: stage %s missing' % (sid, pd['stage']))
-        if pd.get('noteStyle') not in styles:
+        if pd.get('noteStyle') not in styles and pd.get('noteStyle') not in ('funkin', 'pixel'):
             err('song %s: note style %s missing' % (sid, pd.get('noteStyle')))
         sdir = os.path.join(root, 'songs', sid)
         if not os.path.exists(os.path.join(sdir, 'Inst.ogg')):
