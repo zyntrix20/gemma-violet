@@ -1,0 +1,64 @@
+[
+  {
+    "op": "add",
+    "path": "/assets/holdNoteCover",
+    "value": {
+      "assetPath": "",
+      "offsets": [
+        0,
+        0
+      ],
+      "data": {
+        "enabled": true,
+        "left": {
+          "assetPath": "shared:holdCoverPurple",
+          "start": {
+            "prefix": "holdCoverStartPurple"
+          },
+          "hold": {
+            "prefix": "holdCoverPurple"
+          },
+          "end": {
+            "prefix": "holdCoverEndPurple"
+          }
+        },
+        "right": {
+          "assetPath": "shared:holdCoverRed",
+          "start": {
+            "prefix": "holdCoverStartRed"
+          },
+          "hold": {
+            "prefix": "holdCoverRed"
+          },
+          "end": {
+            "prefix": "holdCoverEndRed"
+          }
+        },
+        "up": {
+          "assetPath": "shared:holdCoverGreen",
+          "start": {
+            "prefix": "holdCoverStartGreen"
+          },
+          "hold": {
+            "prefix": "holdCoverGreen"
+          },
+          "end": {
+            "prefix": "holdCoverEndGreen"
+          }
+        },
+        "down": {
+          "assetPath": "shared:holdCoverBlue",
+          "start": {
+            "prefix": "holdCoverStartBlue"
+          },
+          "hold": {
+            "prefix": "holdCoverBlue"
+          },
+          "end": {
+            "prefix": "holdCoverEndBlue"
+          }
+        }
+      }
+    }
+  }
+]
