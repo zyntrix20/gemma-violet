@@ -765,10 +765,17 @@ class BHCne extends Module
     return missing;
   }
 
-  public function prop(name:String):Dynamic
+  function stageProp(name:String):Dynamic
   {
     if (ps == null || ps.currentStage == null) return null;
     return ps.currentStage.getNamedProp(name);
+  }
+
+  /** A stage sprite for the scripts; a hidden stand-in when this stage does not have it. */
+  public function prop(name:String):Dynamic
+  {
+    var p:Dynamic = stageProp(name);
+    return p != null ? p : missingProp();
   }
 
   public function members():Dynamic
@@ -925,7 +932,7 @@ class BHCne extends Module
         var vars:Array<String> = m.bhVars;
         if (vars.indexOf(name) >= 0) return m.bhGet(name);
       }
-      var p = prop(name);
+      var p = stageProp(name);
       if (p != null) return p;
     }
     catch (e:Dynamic)
@@ -1040,6 +1047,30 @@ class BHCne extends Module
     {
       if (cls == 'Assets' && f == 'exists') return args.length > 0 && Assets.exists(Std.string(args[0]));
       if (cls == 'Options') return null;
+      if (cls == 'Reflect' || cls == 'Type')
+      {
+        var o:Dynamic = args.length > 0 ? args[0] : null;
+        var n:String = args.length > 1 ? Std.string(args[1]) : '';
+        switch (f)
+        {
+          case 'getProperty', 'field':
+            return o == null ? null : ReflectUtil.getProperty(o, n);
+          case 'setProperty', 'setField':
+            if (o != null) ReflectUtil.setProperty(o, n, args[2]);
+            return null;
+          case 'hasField':
+            return o != null && ReflectUtil.hasField(o, n);
+          case 'fields':
+            return o == null ? [] : ReflectUtil.fields(o);
+          case 'callMethod':
+            return o == null ? null : ReflectUtil.callMethod(o, args[1], args.length > 2 ? args[2] : []);
+          case 'getClassName':
+            return o == null ? null : ReflectUtil.getClassNameOf(o);
+          case 'isFunction':
+            return o != null && ReflectUtil.isFunction(o);
+        }
+        return null;
+      }
     }
     catch (e:Dynamic) {}
     return null;
@@ -1893,9 +1924,30 @@ class BHCne extends Module
             core.updateFilters();
           }
           return null;
+        case 'getObject':
+          var arr:Array<Dynamic> = a[0];
+          return arr == null || arr.length == 0 ? null : arr[FlxG.random.int(0, arr.length - 1)];
+        case 'shuffle':
+          var arr2:Array<Dynamic> = a[0];
+          if (arr2 != null)
+          {
+            var i:Int = arr2.length - 1;
+            while (i > 0)
+            {
+              var j:Int = FlxG.random.int(0, i);
+              var tmp:Dynamic = arr2[i];
+              arr2[i] = arr2[j];
+              arr2[j] = tmp;
+              i--;
+            }
+          }
+          return arr2;
+        case 'resize', 'move', 'focus', 'alert':
+          if (o == dummy || o == null) return null;
+          if (!Std.isOfType(o, FlxSprite)) return null;
+          return ReflectUtil.callMethod(o, name, a);
         case 'getSprite':
-          var sp:Dynamic = prop(a[0]);
-          return sp != null ? sp : missingProp();
+          return prop(a[0]);
         case 'setPosition':
           if (a.length > 0) chsx(o, core.num(a[0], 0));
           if (a.length > 1) chsy(o, core.num(a[1], 0));
@@ -2058,7 +2110,7 @@ class BHCne extends Module
           case 'danceOnBeat':
             var ent = actorEnt(o);
             if (ent != null) ent.noDance = v == false;
-          case 'curCharacter', 'cameraOffset', 'globalOffset', 'isPlayer', 'stunned', 'lastHit', 'holdTime', 'iconColor', 'debugMode', 'isGF':
+          case 'curCharacter', 'cameraOffset', 'globalOffset', 'isPlayer', 'stunned', 'lastHit', 'holdTime', 'iconColor', 'debugMode', 'isGF', 'zoomFactor', 'zoomMultiplier':
           default:
             ReflectUtil.setProperty(o, name, v);
         }

@@ -872,6 +872,7 @@ class BHCore extends Module
   function applyZoomFactor(p:Dynamic):Void
   {
     var spr = p.prop;
+    if (spr == null || spr.scale == null) return;
     var cam:FlxCamera = FlxG.camera;
     var z:Float = cam.zoom;
     if (z <= 0) return;

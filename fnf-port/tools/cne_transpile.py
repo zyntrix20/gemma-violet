@@ -82,7 +82,7 @@ FAST_GLOBALS = {'boyfriend': 'bf', 'bf': 'bf', 'dad': 'dad', 'gf': 'gf', 'girlfr
 GLOBAL_FUNCS = {'add', 'insert', 'remove', 'gameOver', 'importScript', 'trace', 'print', 'startVideo',
                 'endSong', 'nextSong', 'playCutscene', 'startCutscene', 'disableScript', 'executeEvent'}
 # Codename-only members routed through bh.cm / bh.cf / bh.cfs
-CNE_METHODS = {'playAnim', 'playSingAnim', 'getSingAnim', 'addAnim', 'hasAnim', 'preventAnim', 'addShader',
+CNE_METHODS = {'shuffle', 'getObject', 'playAnim', 'playSingAnim', 'getSingAnim', 'addAnim', 'hasAnim', 'preventAnim', 'addShader',
                'removeShader', 'setFilters', 'getSprite', 'setIcon', 'getIcon', 'getCameraPosition',
                'addOffset', 'switchOffset', 'beatHit', 'stepHit', 'measureHit', 'loadSong', 'resetText',
                'getAnimName', 'isAnimFinished', 'getNameList', 'fixChar', 'getAvatar', 'getText', 'getDisplay',
@@ -691,6 +691,9 @@ class Transpiler:
                 return self.x_ECall(['ECall', e[1], ['EIdent', e[1], m], params], sc, stmt)
             if base[0] == 'EField' and base[2][0] == 'EIdent' and base[2][2] == 'FlxG' and base[3] == 'save':
                 return 'null'
+            if base[0] == 'EIdent' and base[2] in ('Reflect', 'Type') and not sc.has(base[2]) \
+                    and base[2] not in self.vars:
+                return 'bh.sc(%s, %s, [%s])' % (hx_str(base[2]), hx_str(m), self.args(params, sc))
             b = self.expr(base, sc)
             a = self.args(params, sc)
             if m in CNE_METHODS or (m == 'setPosition' and self.is_char_expr(base, sc)):
@@ -814,7 +817,8 @@ class Transpiler:
         if short in NEW_DIRECT and short not in NEW_HELPER:
             if short in IMPORTS:
                 self.used_imports.add(short)
-            return 'new %s(%s)' % (short, a)
+            # parenthesised: the script parser reads `new A(x).f()` as `new (A(x).f)()`
+            return '(new %s(%s))' % (short, a)
         return 'bh.newObj(%s, [%s])' % (hx_str(short), a)
 
     def x_EThrow(self, e, sc, stmt):
